@@ -43,6 +43,14 @@ Write-Host '[2/5] build app (main/preload/renderer)...' -ForegroundColor Cyan
 pnpm build
 Assert-LastExit 'pnpm build'
 
+# electron-builder 打包时要下载 winCodeSign / nsis 等工具；GitHub 直连在本机经常超时
+# （表现为 `Timeout awaiting \"request\" for 600000ms` → 打包直接失败）。
+# 用 npmmirror 的二进制镜像；已经手动设置过就尊重用户的设置。
+if (-not $env:ELECTRON_BUILDER_BINARIES_MIRROR) {
+  $env:ELECTRON_BUILDER_BINARIES_MIRROR = 'https://npmmirror.com/mirrors/electron-builder-binaries/'
+  Write-Host ('      builder binaries mirror: ' + $env:ELECTRON_BUILDER_BINARIES_MIRROR) -ForegroundColor DarkGray
+}
+
 Write-Host '[3/5] package app folder (dir target)...' -ForegroundColor Cyan
 pnpm exec electron-builder --win dir --publish never
 Assert-LastExit 'electron-builder'

@@ -1,0 +1,243 @@
+# AI 接手说明 · v0.4.7 进行中（2026-12-04 交接）
+
+> 这份文档写给**下一个接手的 AI**。上一个模型在 v0.4.7 做到第 2 批时交接。
+> 读完这页就该知道：现在在哪、哪些已验证、下一步做什么、别踩哪些坑。
+>
+> 更完整的历史背景见 `docs/AI-接手说明-MiniMax.md`（那份写于 v0.4.6，仍然有效，
+> 讲的是项目定位、目录结构、能力矩阵）。**本文件只讲"v0.4.7 此刻的状态"，
+> 两份冲突时以本文件为准。**
+
+---
+
+## 一、30 秒状态摘要
+
+| 项 | 值 |
+| --- | --- |
+| 版本 | `version.json` = **0.4.7**（阶段文案：阶段 6 · 缺陷收口与体验打磨（开发版）） |
+| 当前分支 | **alpha**（开发线）。`main` 是发布台账，见 §六 |
+| 工作区 | 干净（本文档所在提交之后） |
+| alpha 最新提交 | 见 `git log --oneline -3`；本批为 v0.4.7 第 2 批（更新器 BOM 修复） |
+| 探针 | **71/71 通过**（940s，1 个重试后通过标 `PASS*`） |
+| 单测 | `pnpm test:unit` 全绿：表格 36 项 + 更新脚本 12 项 |
+| 打包 | **已完成**：`dist/BlockCanvas-0.4.7-win64.zip`（121 MB，顶层 `BlockCanvas\`，无 debug.log） |
+| 网页版 | **已构建**：`dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html`（2.19 MB / 829 KB gzip） |
+
+**一句话**：v0.4.7 的"缺陷收口"已完成两大块（探针全绿 + 更新器根因修复），产物已打出。
+剩下"真机验更新 → 剩余待办"。
+
+---
+
+## 二、先说结论：这版已经做完了什么
+
+### 2.1 三条长期"红探针"全部转绿 —— 而且**都是探针自己的错**
+
+v0.4.6 发版时留了三条"基线也失败、不阻塞发版"的遗留。v0.4.7 查清了，**没有一条是产品问题**。
+（详细成因见 `docs/v0.4.7-发行说明.md` §三，这里只列要点，避免你再花一遍时间）
+
+| 探针 | 真因（别再怀疑产品） | 修法 |
+| --- | --- | --- |
+| `probe-touch-canvas` ③④ | ② 的合成 `pointermove` 全在一个 JS 回合派发 → `dt≈0` → 甩动速度无穷大 → 惯性 rAF 跑 2 秒+，把探针写的 `scrollTop=0` 覆盖回去 → 长按坐标落到屏幕外（`y=-1015`），按在空白处清空了选区 | 合成移动每帧 `sleep(16)`；归零前轮询等惯性停稳并断言 `scrollTop===0` |
+| `probe-touch-canvas` ⑤⑥ | "空白点"取 `canvas-wrap` 右下角，实际命中情境栏 `SPAN.pt-ctx-label`（画布外）→ 手势层**正确**忽略该按下 | 新增 `findBlankPoint()`：网格扫描 + 必须无 `[data-bc-id]` |
+| `probe-session-thumb` | 探针在 412px 竖屏窗口跑，`activeBreakpoint=mobile`，样式写进 `responsive.mobile`；缩略图 iframe ~1116px 按**桌面档**渲染 → mobile 覆盖不生效 | 三处 `updateStyle` 显式传 `'desktop'` |
+| `probe-alt-interact` | 探针用 `.canvas` **边框盒**算中心，产品 `finishAltDrag` 用**父容器内容盒**；且 Alt 拖动有 6px 吸附 | 按产品算法取中心 + 迭代 3 次补残差（≤2px） |
+| `probe-v045-docmark` | 文档页平滑滚动，固定 `sleep(1600)` 不够（差 37px） | 轮询到 `scrollTop` 两帧不动 |
+
+**教训（务必带走）**：探针红 ≠ 产品坏。先复现、再归因，再决定改哪边。
+这次五条里五条都是测试的错 —— 如果当时"按红改产品"，会把好的行为改坏。
+
+### 2.2 更新器「能下载但不会替换、不会重启」——根因是 BOM，已修
+
+- **真因**：生成 `apply-update.ps1` 时用普通 `writeFileSync(..., 'utf-8')`，**没有 BOM**。
+  PowerShell 5.1 对无 BOM 文件按 GBK 解码，脚本里的中文把解析带偏 →
+  实测 `powershell -File script.ps1` **退出码 0 却一行都没执行**。
+  主进程以为脚本已拉起便 `app.exit(0)` 交锁 → 用户看到"下载完成，然后什么都没发生"。
+- **改法**：新增零依赖 `src/main/updateScript.ts`：
+  `buildWindowsUpdateScript(opts)` 生成文本、`writeScriptWithBom()` 强制 BOM 落盘；
+  `updater.ts` 改为调用（734 → 660 行，脚本逻辑未变）。
+  抽出来的原因：`updater.ts` 顶部 `import { app } from 'electron'`，单测进不去。
+- **回归保护**：`tests/unit/updater-script.test.mjs`（12 项，秒级，不启 Electron）
+  在临时目录造"旧版安装目录 + 解压好的新版"，**真的跑一遍脚本**，断言 BOM / 覆盖 /
+  新增 / PURGE / `data` 保留 / `.update` 清理 / **自动重启**（`.cmd` 替身写 marker）/ 日志。
+
+---
+
+## 三、下一步做什么（按建议顺序）
+
+### 3.1 第一件事：真机验一次自动更新（这是本版最该验的）
+
+> 打包本身已经通了（见 §五的镜像说明），下面直接验更新链路。
+
+本版的修复只在单测里验过"脚本能执行"。**真实链路要真机走一遍**：
+
+1. 用 v0.4.6 的便携包（`dist\BlockCanvas-0.4.6-win64.zip`，如果还在）解压到一个目录；
+2. 用 v0.4.7 的 zip 作为"新版本"，放在能被更新器下载到的地方
+   （最省事：临时把它上传到自己能访问的 URL，或用本地 http 服务 + 改镜像顺序不行就直连）；
+3. 用旧版点「检查更新 → 更新」，然后看：
+   - `data/logs/update-YYYYMMDD.log` 里应有 `robocopy 退出码: 0-7`、`文件替换完成`、`重新启动`；
+   - 程序目录里 `BlockCanvas.exe` 的版本变了；
+   - 程序**自己起来了**；
+   - `.update/` 目录被清掉；
+   - `data/` 里的工程还在。
+
+如果还是"不替换"，下一个怀疑对象是：**robocopy 找不到**（PATH 问题）或
+**脚本被安全软件拦**。可以让脚本失败时把 `robocopy` 的 stderr 也写进日志（目前没写）。
+
+### 3.2 第二件事：剩余待办（见 `docs/待办与已知问题.md`）
+
+| 优先级 | 项 | 说明 |
+| --- | --- | --- |
+| 中 | 损坏工程处理 | ZIP 读不出来时只报"不是有效的工程文件"，应给"尝试修复 / 从快照恢复 / 仅提取场景"三个出口。改动涉及 `src/main/projectFile.ts` + `ProjectsCenter` 的报错 UI |
+| 大 | 多页工程 | `SCHEMA_VERSION=2` 只有单页 `scene.json`；`kindOfManifest` 已按 `pageCount>1` 预留识别。要 `pages/` + 路由表 + 导出多 HTML |
+| 大 | 深色模式插件化 | 现状是全局 CSS 变量 + 5 个文件里的 `is-dark` 覆盖。计划做成 `extensions/theme-dark/` 注入变量表 |
+| 待真机 | macOS / Linux 更新分支 | `writePosixScript`（rsync/tar）逻辑有、没实测 |
+| 暂缓 | 安装程序 / 三端安装脚本 | 用户明确要求暂缓 |
+
+---
+
+## 四、仓库规矩与硬约束（**先读这一节再动手**）
+
+### 4.1 版本号
+
+- 唯一来源是根目录 `version.json`（`version` + `stage`）。改完跑 `node tools/sync-version.mjs`
+  同步进 `package.json`（`bcStage`）；`pnpm build` 的 prebuild 会自动跑一次。
+- **不要擅自改版本号**。当前是用户拍板的 **0.4.7**。
+
+### 4.2 分支
+
+- `alpha` = 开发线，**每轮提交都在这**。动手/提交前先 `git branch --show-current`
+  （用户会用 GitHub Desktop 切分支，曾误切 main）。
+- `main` = 发布台账，**一个小版本一条 commit**，只放"大版本提交"。
+  v0.4.6 时已把 main 重写成干净账本（9 条：v0.3.0 → v0.4.6），
+  当时删掉了一条非版本提交 `459eab6`（build: 打包产物清掉 debug.log 残留），
+  它只是 `build-exe.ps1` 里 4 行改动，内容早已在 alpha 里。
+- **`origin/main` 仍指向被删掉的旧提交**，所以：
+  - 推送 main 必须 `git push --force-with-lease origin main`；
+  - GitHub Desktop 的 `git pull` 会把旧提交合并回来并制造 `build-exe.ps1` 冲突
+    （交接时刚发生过一次，用 `git merge --abort` 处理即可 —— 本地版本是外来版本的超集）。
+- **AI 不擅自合并 / push / tag**。
+- 备份分支：`backup/main-before-v046`（重写 main 前的状态，确认不需要后可删）。
+- 还有两个历史 stash **没动过**，别擅自 drop：
+  `stash@{0}`＝`On alpha: tmp-bisect`（5 个源文件的二分残留）、
+  `stash@{1}`＝`On main: !!GitHub_Desktop<main>`（6 张生成截图）。
+
+### 4.3 生成物不入库
+
+- 规矩写在两处：`.gitignore` + `.git/info/exclude`（后者对**所有分支**生效）。
+- 体检：`pnpm git:doctor` / `node tools/git-ignore-doctor.mjs --fix`。
+- `tests/e2e/shots*/`、`report*.txt`、`dist/`、`dist-web/`、`*.log` 都不入库。
+
+### 4.4 编码陷阱（这版就栽在这上面）
+
+- **所有 `.ps1` 必须 UTF-8 带 BOM**（PS 5.1 否则按 GBK 解码）。
+  `build-exe.ps1` 用的是 `write` 工具改，改完要用字节确认 BOM 还在：
+  `$b=[IO.File]::ReadAllBytes($p); "{0:X2} {1:X2} {2:X2}" -f $b[0],$b[1],$b[2]` 应为 `EF BB BF`。
+- **更新的替换脚本也必须带 BOM** —— 这是 v0.4.7 修的核心 bug，用
+  `writeScriptWithBom()` 落盘，别改回 `writeFileSync`。
+- `docs/开发历程.md` 是 **CRLF**、时间倒序。
+- PowerShell 对中文/引号很敏感：**别用 `pwsh -Command` 内联长中文或 here-string**，
+  写成一次性 `.mjs` 脚本更稳（本版所有批量改动都是这么做的）。
+  用 `node -e` 时也不要内联中文。
+
+### 4.5 测试
+
+```bash
+pnpm typecheck      # 必须零错误
+pnpm test:unit      # 表格 36 + 场景 + 更新脚本 12
+node tests/e2e/run-probes.mjs          # 全量 71，约 15 分钟
+node tests/e2e/run-probes.mjs <filter> # 只跑名字含 filter 的
+```
+
+- 探针清单在 `tests/e2e/run-probes.mjs` 的 `PROBES` 数组，**加新探针要登记进去**。
+- 跑之前先清残留 Electron（单实例锁会让新实例直接退出）：
+  `Get-Process electron | Where-Object { $_.Path -like '*BlockCanvas\node_modules*' } | ForEach-Object { $_.Kill() }`
+  ——**只杀这个路径下的**，别动用户自己的程序。
+- 探针全量跑时偶有"单跑绿、全量红"的时序抖动，先单跑复核。
+
+---
+
+## 五、交接时的那一刻，仓库里到底是什么样
+
+```
+alpha HEAD = 9d46086  v0.4.7 第 2 批：修好"更新能下载但不会替换、不会重启"——根因是脚本缺 UTF-8 BOM
+            0fb92cd  v0.4.7 第 1 批：版本号推进 + 三条"历史红"探针全部转绿（全是探针缺陷）
+            2d66557  v0.4.6 第 48 批：图片比例 / 边框可见 / 属性卡片删不掉 + 宣传页工程生成器
+```
+
+本文档（`docs/AI-接手说明-v0.4.7.md`）与 `docs/v0.4.7-发行说明.md`、以及
+`docs/待办与已知问题.md` 的重写，**在交接时是"刚写完、可能尚未提交"的状态** ——
+先 `git status` 看一眼，该提交就提交（提交信息参考 `git log` 的既有风格：
+
+```
+v0.4.7 第 N 批：<一句话说清改了什么>
+```
+
+正文用中文，列"根因 / 改法 / 回归保护 / 验证"）。
+
+---
+
+## 六、产物位置
+
+| 产物 | 路径 | 状态 |
+| --- | --- | --- |
+| 桌面便携包 | `dist/BlockCanvas-0.4.7-win64.zip` | **已生成**，121 MB，116 条目，顶层 `BlockCanvas\`，无 debug.log |
+| 桌面旧版包 | `dist/BlockCanvas-0.4.6-win64.zip` | 121 MB，v0.4.6 的最终产物（真机验更新时拿它当"旧版"） |
+| 网页单文件 | `dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html` | 已构建（2.19 MB / 829 KB gzip） |
+| 宣传页工程 | `data/projects/BlockCanvas 宣传页.bcproj` | v0.4.6 交付，133 元素、导出 0 行内样式 |
+| 更新日志 | `data/logs/update-YYYYMMDD.log` | 验更新时看这里 |
+
+### 打包踩的坑（已修，别重踩）
+
+`build-exe.ps1` 在 `[3/5] electron-builder` 曾失败：
+
+```
+⨯ Timeout awaiting 'request' for 600000ms
+```
+
+原因不是代码，而是 **electron-builder 的工具缓存（`winCodeSign`）丢了**，
+它要去 GitHub 下载，本机直连超时 10 分钟。修法：在 `build-exe.ps1` 里给
+`ELECTRON_BUILDER_BINARIES_MIRROR` 设成 npmmirror 镜像（已加，且不覆盖用户手动设置）。
+镜像实测可达：
+
+```
+https://npmmirror.com/mirrors/electron-builder-binaries/
+```
+
+打包产物自检（每次都做，10 秒）：
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$z=[System.IO.Compression.ZipFile]::OpenRead((Resolve-Path 'dist\BlockCanvas-0.4.7-win64.zip'))
+$names=$z.Entries | ForEach-Object { $_.FullName }; $z.Dispose()
+"条目: $($names.Count)"                                    # ≈116
+"顶层: " + (($names | %{ ($_ -split '\\')[0] } | Select-Object -Unique) -join ',')  # 只有 BlockCanvas
+"debug.log: " + (($names | Where-Object { $_ -like '*debug.log' }).Count)          # 必须 0
+```
+
+---
+
+## 七、项目里已经踩过的坑（改了会立刻复发的，别碰）
+
+这一节只列**最容易复发**的，完整清单在 `docs/AI-接手说明-MiniMax.md` 和项目记忆里。
+
+- **`<img>` 默认 `display: inline`**：判断"行内碎片"不能只看 `display==='inline'`，
+  必须 `getClientRects().length > 1` 且排除替换元素，否则**选中图片没有橙框也不闪**（v0.4.7 修过）。
+- **`border-style` 初始值是 `none`**：只写 `border-*-width` 浏览器不画。
+  `simplifyStyle()` 里已有兜底（有宽度没样式就补 `solid`），别删。
+- **删属性卡片要清"断点层"**：`removeVisibleProp` 只清 `node.style` 不够，
+  值可能写在 `responsive.tablet/mobile`，否则**行会立刻回来**（表现为"删不掉"）。
+- **图片空 src 没有内在尺寸**：默认给 `minHeight` 当占位；一旦解码成功要写真实 `height`
+  **并清掉占位 `minHeight`**，否则 16:9 的图被 120px 兜住会变形 6%。
+- **`.pos-edges` 是两列网格**：`relative`/`sticky` 只有一行输入，需要 `grid-column: 1 / -1`。
+- **CSS `overflow` 两轴会退化**；Chromium 下 `scrollbar-width` 非 auto 会忽略 `::-webkit-scrollbar`。
+- **工具栏横向滚动区里的 `position:absolute` 弹层会被裁切** → 一律 Portal 到 body + fixed。
+- **zustand 选择器必须返回稳定值**（`(s)=>({a,b})` 会无限重渲染白屏），分开取。
+- **`useMemo(...,[])` 里别闭包 state**，可用性一律 `useScene.getState()` 现取。
+- **robocopy 判"文件没变"用「大小 + 秒级时间戳」**：写测试数据时新旧内容要长度不同。
+
+---
+
+## 八、给下一个 AI 的一句话
+
+这是一个**用户对"看起来能用但手感不对"极其敏感**的项目。他的验收方式是
+**自己上手点**，所以：能用硬指标（探针断言、尺寸数值、截图）证明的，就别只用文字说"改好了"；
+声称修好之前，先跑一遍对应的探针或单测；红了先怀疑测试，再怀疑产品。
