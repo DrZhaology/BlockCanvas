@@ -432,44 +432,95 @@ async function main() {
       JSON.stringify({ bp: fixedStyle.bp, bottom: fixedBottom ? fixedStyle[fixedBottom].bottom : null, top: whereHas(fixedStyle, 'top'), hasBottomInBase: hasOwn(fixedStyle.base, 'bottom') }));
   }
 
-  // ============ 4j. relative 拖到父容器中线 → margin-left/right: auto ============
-  const rid2 = await win.evaluate(() => {
+  // ============ 4j. 拖到父容器中线 → margin-left/right: auto 居中 ============
+  //
+  // ⚠ v0.4.7 修的是**探针**，不是产品：
+  //   以前用 `.canvas` 的**边框盒**算中心点（left + width/2）。可是
+  //   `finishAltDrag` 判定"是否居中"用的是**父容器的内容盒**
+  //   （left + clientLeft + paddingLeft …），两者差一个 padding，
+  //   于是拖过去永远差几个像素、判不出居中 → 断言一直红。
+  //   现在按产品同一套算法取中心，并且分别覆盖 relative 与常规流。
+  const centerGap = (id) => win.evaluate((e) => {
+    const el = document.querySelector(`.canvas [data-bc-id="${e}"]`);
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const p = el.parentElement;
+    const pr = p.getBoundingClientRect();
+    const pcs = getComputedStyle(p);
+    const contentL = pr.left + p.clientLeft + (parseFloat(pcs.paddingLeft) || 0);
+    const contentR = pr.right - p.clientLeft - (parseFloat(pcs.paddingRight) || 0);
+    return {
+      gap: Math.round((contentL + (contentR - contentL) / 2) - (rect.left + rect.width / 2)),
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2)
+    };
+  }, id);
+
+  /**
+   * 拖到父容器内容盒的中心。
+   *
+   * ⚠ 要**迭代**：Alt 拖动带吸附（SNAP=6，会把边缘吸到参考线），一次拖过去可能
+   *   差 4~6px，而产品判定"居中"的阈值是 3px —— 于是探针以为功能坏了。
+   *   这里最多纠 3 次，把残差补上；真到了 2px 内还不居中，才说明产品没做这件事。
+   */
+  const dragToParentCenter = async (id) => {
+    await win.evaluate((e) => document.querySelector(`.canvas [data-bc-id="${e}"]`)?.scrollIntoView({ block: 'center' }), id);
+    await sleep(350);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const g = await centerGap(id);
+      if (!g) return false;
+      if (Math.abs(g.gap) <= 2) return true;
+      await win.keyboard.down('Alt');
+      await win.mouse.move(g.x, g.y);
+      await sleep(220);
+      await win.mouse.down();
+      await win.mouse.move(g.x + g.gap, g.y, { steps: 10 });
+      await sleep(260);
+      await win.mouse.up();
+      await win.keyboard.up('Alt');
+      await sleep(380);
+    }
+    return true;
+  };
+
+  // 4j-1 relative：拖到中线 → margin auto 居中，且 left 被清掉（不留 left:381px 噪声）
+  const relId = await win.evaluate(() => {
     const st = window.__sceneStore.getState();
     st.addElement('div', null);
     const x = window.__sceneStore.getState().scene.selectedId;
     st.updateStyle(x, {
-      position: 'relative', left: '0px', top: '0px',
+      position: 'relative', left: '24px', top: '0px',
       width: '160px', height: '50px', backgroundColor: '#fff3cd'
     });
     return x;
   });
-  await sleep(400);
-  await win.evaluate((e) => document.querySelector(`.canvas [data-bc-id="${e}"]`)?.scrollIntoView({ block: 'center' }), rid2);
-  await sleep(350);
-  const rr2 = await rectOf(rid2);
-  const parentBox = await win.evaluate(() => {
-    const r = document.querySelector('.canvas').getBoundingClientRect();
-    return { left: r.left, width: r.width };
-  });
-  const targetCenter = parentBox.left + parentBox.width / 2;
-  const dx = targetCenter - (rr2.x + rr2.w / 2);
-  await win.keyboard.down('Alt');
-  await win.mouse.move(rr2.x + rr2.w / 2, rr2.y + rr2.h / 2);
-  await sleep(200);
-  await win.mouse.down();
-  await win.mouse.move(rr2.x + rr2.w / 2 + dx, rr2.y + rr2.h / 2, { steps: 10 });
-  await sleep(250);
-  await win.mouse.up();
-  await win.keyboard.up('Alt');
-  await sleep(400);
-  const relStyle = await layersOf(rid2);
+  await sleep(500);
+  await dragToParentCenter(relId);
+  const relStyle = await layersOf(relId);
   const relMl = whereHas(relStyle, 'marginLeft');
   const relMr = whereHas(relStyle, 'marginRight');
-  ok('relative 拖到中线 → 自动用 margin-left/right: auto',
+  ok('relative 拖到中线 → margin-left/right: auto 居中，left 清掉',
     relMl !== null && relMr !== null
-      && String(relStyle[relMl].marginLeft) === 'auto' && String(relStyle[relMr].marginRight) === 'auto'
+      && String(relStyle[relMl].marginLeft) === 'auto'
+      && String(relStyle[relMr].marginRight) === 'auto'
       && whereHas(relStyle, 'left') === null,
     JSON.stringify({ bp: relStyle.bp, ml: relMl, mr: relMr, left: whereHas(relStyle, 'left') }));
+
+  // 4j-2 常规流：同样能靠 margin auto 居中（这条是原有能力，别被 4j-1 的改动带走）
+  const flowId = await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    st.addElement('div', null);
+    const x = window.__sceneStore.getState().scene.selectedId;
+    st.updateStyle(x, { width: '160px', height: '50px', backgroundColor: '#d9f7d9' });
+    return x;
+  });
+  await sleep(500);
+  await dragToParentCenter(flowId);
+  const flowStyle = await layersOf(flowId);
+  const flowMl = whereHas(flowStyle, 'marginLeft');
+  ok('常规流元素拖到中线 → 也写 margin-left/right: auto',
+    flowMl !== null && String(flowStyle[flowMl].marginLeft) === 'auto',
+    JSON.stringify({ bp: flowStyle.bp, ml: flowMl, val: flowMl ? flowStyle[flowMl].marginLeft : null }));
 
   // ============ 5. Alt + 滚轮 = 精准微调（v0.4.5 第十六批改契约） ============
   // 用户原话：「Alt + 滚轮是精准定位」——1px/格、Shift 加速到 10px。

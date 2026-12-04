@@ -67,7 +67,7 @@ const main = async () => {
     const hero = r.children[r.children.length - 1];
     window.__sceneStore.getState().updateStyle(hero.id, {
       width: '100%', height: '220px', background: 'var(--pri)', borderRadius: '16px'
-    });
+    }, 'desktop');
     // ③ 纯内联样式：白底 + 2px 边框 + 圆角 + 阴影（"div 有没有画出来"的主判据）
     st.addElement('div');
     r = window.__sceneStore.getState().scene.root;
@@ -76,7 +76,7 @@ const main = async () => {
       width: '320px', height: '120px', background: '#ffffff', borderWidth: '2px',
       borderStyle: 'solid', borderColor: '#94a3b8', borderRadius: '12px',
       margin: '20px auto', boxShadow: '0 8px 24px rgba(0,0,0,.18)'
-    });
+    }, 'desktop');
     window.__sceneStore.getState().setText(card.id, '卡片里的字');
     // ④ 再来一块纯色，凑够三个可见块
     st.addElement('div');
@@ -84,7 +84,7 @@ const main = async () => {
     const band = r.children[r.children.length - 1];
     window.__sceneStore.getState().updateStyle(band.id, {
       width: '100%', height: '90px', background: '#fef3c7', padding: '12px'
-    });
+    }, 'desktop');
     window.__sceneStore.getState().setText(band.id, '黄色横条');
   });
   await sleep(900);

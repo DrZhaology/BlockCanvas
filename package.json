@@ -1,7 +1,7 @@
 {
   "name": "blockcanvas",
-  "version": "0.4.6",
-  "bcStage": "阶段 6 · 架构重构与 Web 版上线（正式版）",
+  "version": "0.4.7",
+  "bcStage": "阶段 6 · 缺陷收口与体验打磨（开发版）",
   "description": "BlockCanvas 积木画布 - 可视化静态网页构建工具",
   "main": "out/main/main.js",
   "author": "Dr.Zhaology",
@@ -16,7 +16,7 @@
     "prebuild": "node tools/sync-version.mjs && node tools/gen-icons.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "build:web": "vite build --config vite.web.config.ts",
+    "build:web": "vite build --config vite.web.config.ts && node tools/name-web-build.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:e2e": "pnpm build && node tests/e2e/gui.mjs",

@@ -140,12 +140,20 @@ async function main() {
     const w = document.querySelector('.canvas-wrap');
     return { l: w.scrollLeft, t: w.scrollTop, sh: w.scrollHeight, ch: w.clientHeight };
   });
-  await win.evaluate((p) => {
+  await win.evaluate(async (p) => {
     const fire = (type, x, y) => document.elementFromPoint(x, y)?.dispatchEvent(
       new PointerEvent(type, { pointerId: 12, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })
     );
     fire('pointerdown', p.x, p.y);
-    for (let i = 1; i <= 10; i++) fire('pointermove', p.x, p.y - i * 20);
+    /**
+     * ⚠ 每帧之间必须真的等一帧（≈16ms）：握手的合成事件如果在一个 JS 回合里
+     * 全部派发完，`dt ≈ 0` → 算出来的甩动速度无穷大 → 惯性滑行几秒钟停不下来，
+     * 后面的长按坐标就全错（③④ 长期红的真因）。
+     */
+    for (let i = 1; i <= 10; i++) {
+      await new Promise((r) => setTimeout(r, 16));
+      fire('pointermove', p.x, p.y - i * 20);
+    }
     fire('pointerup', p.x, p.y - 200);
   }, geo.empty);
   await sleep(300);
@@ -158,8 +166,34 @@ async function main() {
     `scrollTop ${scrollBefore.t} → ${scrollAfter.t}（可滚 ${scrollBefore.sh - scrollBefore.ch}）`);
 
   // ③ 长按元素 → 选中（先把平移归零，坐标才是稳定的）
+  //
+  // ⚠ v0.4.7 修的真实测试缺陷（③④ 长期红就是这个）：
+  //   ② 的快扫会触发**惯性滑行**（rAF 每帧写 scrollTop）。以前这里直接
+  //   `scrollTop = 0` 就往下走 —— 惯性 rAF 下一帧把它改回去，于是：
+  //     · 元素其实还在屏幕外（实测 y = -1015），
+  //     · "长按"按在空白处 → 选区被清空 → 断言 "长按元素选不中"。
+  //   产品本身没问题（单独长按是好的），是探针抢跑。
+  //   现在先等惯性真正停下，再归零，并**确认归零生效**才继续。
+  const settleScroll = async () => {
+    for (let i = 0; i < 40; i += 1) {
+      const moved = await win.evaluate(async () => {
+        const w = document.querySelector('.canvas-wrap');
+        if (!w) return true;
+        const before = w.scrollTop;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return Math.abs(w.scrollTop - before) > 0.5;
+      });
+      if (!moved) return true;
+      await sleep(60);
+    }
+    return false;
+  };
+  await settleScroll();
   await win.evaluate(() => { const w = document.querySelector('.canvas-wrap'); if (w) w.scrollTop = 0; });
-  await sleep(300);
+  await sleep(200);
+  await settleScroll();
+  const scrollReset = await win.evaluate(() => document.querySelector('.canvas-wrap')?.scrollTop ?? -1);
+  check('③ 准备：惯性停下且画布已回到顶部（坐标才可信）', scrollReset === 0, `scrollTop=${scrollReset}`);
   const g3 = await geoNow();
   geo = g3;
   await win.evaluate((p) => {
@@ -215,6 +249,38 @@ async function main() {
   check('⑦ 已选中元素上单击 → 选区不变（单击什么都不做）',
     afterTap.length === afterHoldB.length, `${JSON.stringify(afterHoldB)} → ${JSON.stringify(afterTap)}`);
 
+  /**
+   * 找**真正的空白点**：必须落在画布区域内、且那个点上没有 `[data-bc-id]` 元素。
+   *
+   * ⚠ v0.4.7 修的测试缺陷：
+   *   以前用 "canvas-wrap 右下角 -24px" 当空白点 —— 实测那里命中的是
+   *   `SPAN.pt-ctx-label`（竖屏情境栏的浮动标签）。手势层正确地忽略了
+   *   "按在画布外"的按下，于是长按既没清空也没选中，断言看起来像产品坏了。
+   *   现在改成扫描网格 + 双重判据（在 .canvas 内、且无元素命中）。
+   */
+  const findBlankPoint = () => win.evaluate(() => {
+    const canvas = document.querySelector('.canvas');
+    const wrap = document.querySelector('.canvas-wrap');
+    if (!canvas || !wrap) return null;
+    const cr = canvas.getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    const x0 = Math.max(cr.left + 8, wr.left + 8);
+    const x1 = Math.min(cr.right - 8, wr.right - 24);   // 让开滚动条
+    const y0 = Math.max(cr.top + 8, wr.top + 8);
+    const y1 = Math.min(cr.bottom - 8, wr.bottom - 8);
+    for (let y = y0; y < y1; y += 12) {
+      for (let x = x0; x < x1; x += 12) {
+        const stack = document.elementsFromPoint(x, y);
+        if (!stack.length) continue;
+        // 必须压在画布上（否则手势层会忽略这次按下）
+        if (!canvas.contains(stack[0])) continue;
+        const hit = stack.some((e) => e.closest?.('.canvas [data-bc-id]'));
+        if (!hit) return { x: Math.round(x), y: Math.round(y) };
+      }
+    }
+    return null;
+  });
+
   // ⑤ 长按空白 → 清空
   // ⚠ 先把那个 1600px 的超高元素压扁：它铺满整宽整高，会让"空白点"其实落在它身上
   await win.evaluate((id) => {
@@ -227,17 +293,19 @@ async function main() {
   await win.evaluate(() => { const w = document.querySelector('.canvas-wrap'); if (w) w.scrollTop = 0; });
   await sleep(300);
   geo = await geoNow();
+  const blank = await findBlankPoint();
+  check('⑤ 准备：找到一个真正空白的画布点', Boolean(blank), JSON.stringify(blank));
   await win.evaluate((p) => {
     document.elementFromPoint(p.x, p.y)?.dispatchEvent(new PointerEvent('pointerdown', {
       pointerId: 16, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true
     }));
-  }, geo.empty);
+  }, blank ?? geo.empty);
   await sleep(560);
   await win.evaluate((p) => {
     document.elementFromPoint(p.x, p.y)?.dispatchEvent(new PointerEvent('pointerup', {
       pointerId: 16, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true
     }));
-  }, geo.empty);
+  }, blank ?? geo.empty);
   await sleep(260);
   const afterHoldEmpty = await selNow();
   check('⑤ 长按空白 → 清空选区', afterHoldEmpty.length === 0, `selected=${JSON.stringify(afterHoldEmpty)}`);
@@ -262,7 +330,7 @@ async function main() {
     }
     fire('pointerup', 21, p.x - 84, p.y);
     fire('pointerup', 22, p.x + 84, p.y);
-  }, geo.empty);
+  }, blank ?? geo.empty);
   await sleep(400);
   const z1 = await readZoom();
   check('⑥ 双指张开 → 画布放大（zoom 变大）', z1 > z0 + 1, `zoom ${z0}% → ${z1}%`);

@@ -51,6 +51,29 @@ async function main() {
   check('首页搜索能点开一条文档结果', !!anyHit, anyHit || `docHits=${docHitCount}`);
   await sleep(1600);
 
+  /**
+   * ⚠ v0.4.7 修的真实测试缺陷（这条在全量跑里时红时绿）：
+   *   文档页的"滚到落点"是**平滑滚动**，1600ms 不一定滚完 ——
+   *   实测 flashTop=856 / scrollerH=819：只差 37px 还没进视口，
+   *   于是 inView=false，看起来像"落点没滚到可视区"。
+   *   这里改成轮询到位置稳定（连续两帧不动）再量，最多等 3 秒。
+   */
+  const waitDocSettled = async () => {
+    for (let i = 0; i < 60; i += 1) {
+      const moving = await win.evaluate(async () => {
+        const scroller = document.querySelector('.help-doc-scroll, .help-content, .help-scroll');
+        const flash = document.querySelector('.help-doc .bc-doc-hit');
+        if (!scroller || !flash) return true;
+        const before = scroller.scrollTop;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return Math.abs(scroller.scrollTop - before) > 0.5;
+      });
+      if (!moving) return;
+      await sleep(50);
+    }
+  };
+  await waitDocSettled();
+
   const landed = await win.evaluate(() => {
     const page = document.querySelector('.help-page, .help-center');
     const scroller = document.querySelector('.help-doc-scroll, .help-content, .help-scroll');
