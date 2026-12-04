@@ -4,6 +4,7 @@ import {
   existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, chmodSync, readFileSync
 } from 'node:fs';
 import { installUnitDir } from './paths';
+import { buildWindowsUpdateScript, writeScriptWithBom, type RenamePlan } from './updateScript';
 import { dataRoot } from './userData';
 
 // ============================================================================
@@ -561,7 +562,17 @@ export async function finishUpdateFromZip(
     // 4. 生成替换脚本（放在临时目录，不随程序文件夹改名而失效）
     onProgress?.('正在准备替换脚本…', 100);
     const scriptPath = process.platform === 'win32'
-      ? writeWindowsScript(workDir, updateDir, extractRoot, installDir, { parent, oldName, newName })
+      ? (() => {
+        const p = join(workDir, 'apply-update.ps1');
+        // ⚠ 必须带 UTF-8 BOM 落盘（见 updateScript.ts 文件头：无 BOM 时 PS 5.1
+        //   会按 GBK 解码，脚本静默不执行 → 用户看到"下载完成、什么都没发生"）。
+        return writeScriptWithBom(p, buildWindowsUpdateScript({
+          src: extractRoot, dst: installDir, updateDir,
+          plan: { parent, oldName, newName },
+          exeName: basename(process.execPath),
+          logPath: updateLogPath()
+        }));
+      })()
       : writePosixScript(workDir, updateDir, syncSrc, syncDst, { parent, oldName, newName });
 
     // 5. 拉起独立进程执行替换；主进程随后退出交出文件锁
@@ -587,8 +598,6 @@ export async function finishUpdateFromZip(
   }
 }
 
-interface RenamePlan { parent: string; oldName: string; newName: string }
-
 /** 读日志尾部（渲染层"更新详情"面板用；按天分文件，这里取当天的） */
 export function tailUpdateLog(maxLines = 200): string[] {
   try {
@@ -601,146 +610,7 @@ export function tailUpdateLog(maxLines = 200): string[] {
   }
 }
 
-/**
- * Windows 替换脚本（v0.4.5 第十六批重写）。
- *
- * 用户原话：「弹出了很多个窗口然后关闭了」「不会重新启动」
- *          「我希望只弹出一个窗口，然后内部写所有的操作，日志全部输出，输出到 data 里面」
- *          「更新的时候要把 BlockCanvas 主程序的上一级文件夹改名成 BlockCanvas」
- *          「完成后 .update 自动删除」
- *
- * 老实现为什么"弹很多窗口"：
- *   ① 用 `.bat` 跑 —— cmd 一定会开一个**控制台窗口**（还带 `title` / `timeout` / `pause`）；
- *   ② 改名失败时 `Start-Process -Verb RunAs` 再弹一个 UAC 授权框 + 一个 PowerShell 窗口；
- *   ③ 最后 `start "" exe` 再拉起主程序。
- *   于是用户看到 3~4 个窗口接连闪现。
- *
- * 现在：
- *   · **只生成一个 .ps1**，由主进程用 `-WindowStyle Hidden` 拉起 —— 全程零可见窗口；
- *   · 所有步骤都写进 `data/update.log`（成功/失败/耗时/退出码），用户想看就看；
- *   · `.update` 用**带重试的删除**（文件锁释放需要一点时间，老版本一次删不掉就报 ENOTEMPTY）；
- *   · 改名目标是固定的 `BlockCanvas`（见 canonicalFolderName）；
- *   · 无论成功失败都**一定会重新拉起程序**（老版本失败就什么都不做，用户以为程序没了）。
- */
-function writeWindowsScript(workDir: string, updateDir: string, src: string, dst: string, plan: RenamePlan): string {
-  const psPath = join(workDir, 'apply-update.ps1');
-  const exeName = basename(process.execPath);
-  const needRename = plan.oldName !== plan.newName;
-  const targetNew = join(plan.parent, plan.newName);
-  const logPath = updateLogPath();
-  const dataDir = dataRoot();
 
-  const ps = [
-    'param()',
-    '$ErrorActionPreference = "Continue"',
-    `$Log = ${psStr(logPath)}`,
-    `$DataDir = ${psStr(dataDir)}`,
-    '',
-    'function Log([string]$m) {',
-    '  $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")',
-    '  $line = "[$ts] $m"',
-    '  try { Add-Content -LiteralPath $Log -Value $line -Encoding UTF8 } catch { }',
-    '}',
-    '',
-    'function TryRemove([string]$p, [int]$tries = 8) {',
-    '  for ($i = 0; $i -lt $tries; $i++) {',
-    '    if (-not (Test-Path -LiteralPath $p)) { return $true }',
-    '    try {',
-    '      Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop',
-    '      return $true',
-    '    } catch {',
-    '      Start-Sleep -Milliseconds 400',
-    '    }',
-    '  }',
-    '  Log "警告：清理失败 $p"',
-    '  return $false',
-    '}',
-    '',
-    'Log "=========== 开始应用更新 ==========="',
-    `Log "源目录: ${psStr(src)}"`,
-    `Log "目标目录: ${psStr(dst)}"`,
-    `Log "改名计划: ${psStr(plan.oldName)} -> ${psStr(plan.newName)}（父目录 ${psStr(plan.parent)}）"`,
-    '',
-    'try {',
-    '  # ① 等主进程完全退出、释放文件锁',
-    '  Log "等待主进程退出（3 秒）…"',
-    '  Start-Sleep -Seconds 3',
-    '',
-    '  # ② 覆盖式复制（排除 data / .update —— 用户数据与更新包本身都不能被冲掉）',
-    `  Log "正在复制程序文件…"`,
-    `  $robo = Start-Process -FilePath "robocopy.exe" -ArgumentList @(`,
-    `    ${psStr(src)}, ${psStr(dst)},`,
-    '    "/E", "/PURGE", "/XD", "data", ".update",',
-    '    "/R:3", "/W:2", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"',
-    '  ) -Wait -PassThru -WindowStyle Hidden',
-    '  $code = $robo.ExitCode',
-    '  Log "robocopy 退出码: $code（0-7 为成功）"',
-    '  if ($code -ge 8) {',
-    '    Log "错误：文件替换失败，程序保持原样。"',
-    '  } else {',
-    '    Log "文件替换完成。"',
-    '  }',
-    '',
-    '  # ③ 清掉 .update（用户要求"完成后自动删除"）',
-    '  Log "正在清理 .update …"',
-    `  TryRemove ${psStr(updateDir)} | Out-Null`,
-    '',
-    ...(needRename ? [
-      '  # ④ 把程序文件夹改名成固定名字（用户要求）',
-      '  Log "正在改名程序文件夹…"',
-      `  $srcDir = ${psStr(join(plan.parent, plan.oldName))}`,
-      `  $dstDir = ${psStr(targetNew)}`,
-      '  if (Test-Path -LiteralPath $srcDir) {',
-      '    if (Test-Path -LiteralPath $dstDir) {',
-      '      # 目标已存在（上一次更新已经改过名了）→ 不再改名，避免把两个目录搞混',
-      '      Log "目标文件夹已存在，跳过改名：$dstDir"',
-      '    } else {',
-      '      try {',
-      `        Rename-Item -LiteralPath $srcDir -NewName ${psStr(plan.newName)} -ErrorAction Stop`,
-      '        Log "改名成功 → $dstDir"',
-      '      } catch {',
-      '        Log "改名失败（不影响程序运行）：$($_.Exception.Message)"',
-      '      }',
-      '    }',
-      '  } else {',
-      '    Log "源文件夹不存在，跳过改名。"',
-      '  }',
-      ''
-    ] : ['  Log "目录名已经是目标名字，不需要改名。"', '']),
-    '} catch {',
-    '  Log "异常：$($_.Exception.Message)"',
-    '}',
-    '',
-    'Log "=========== 更新流程结束，准备重新启动 ==========="',
-    'Start-Sleep -Milliseconds 600',
-    '',
-    '  # ⑤ 重新启动（老版本失败时不重启，用户以为程序没了）',
-    '  $target = $null',
-    ...(needRename ? [`  if (Test-Path -LiteralPath (Join-Path ${psStr(targetNew)} ${psStr(exeName)})) { $target = ${psStr(targetNew)} }`] : []),
-    `  if (-not $target -and (Test-Path -LiteralPath (Join-Path ${psStr(dst)} ${psStr(exeName)}))) { $target = ${psStr(dst)} }`,
-    '  if ($target) {',
-    `    Log "重新启动：$target"`,
-    `    Start-Process -FilePath (Join-Path $target ${psStr(exeName)}) -WorkingDirectory $target`,
-    '  } else {',
-    '    Log "错误：找不到主程序，无法自动重启。"',
-    '  }',
-    '',
-    '  # ⑥ 收尾：删掉自己的工作目录（自己删自己 → 起一个独立进程延迟删）',
-    '  $wd = $PSScriptRoot',
-    '  Start-Process -FilePath "powershell" -ArgumentList @("-NoProfile","-WindowStyle","Hidden","-Command",',
-    '    "Start-Sleep -Seconds 3; Remove-Item -LiteralPath \'$wd\' -Recurse -Force -ErrorAction SilentlyContinue") `',
-    '    -WindowStyle Hidden',
-    '',
-    'exit 0'
-  ].join('\r\n');
-  writeFileSync(psPath, ps, 'utf-8');
-  return psPath;
-}
-
-/** PowerShell 单引号字符串转义（路径里可能有单引号） */
-function psStr(s: string): string {
-  return `'${String(s ?? '').replace(/'/g, "''")}'`;
-}
 
 /** macOS / Linux：rsync（优先）或 tar 覆盖 → 删掉 .update → 改名 → 启动新程序 */
 function writePosixScript(workDir: string, updateDir: string, src: string, dst: string, plan: RenamePlan): string {
