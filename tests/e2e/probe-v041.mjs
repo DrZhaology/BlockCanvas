@@ -73,30 +73,33 @@ async function main() {
   const w = await win.evaluate(() => getComputedStyle(document.querySelector('.canvas > div')).width);
   ok('宽度数值输入生效 = 300px', w === '300px', w);
 
-  // —— 2. 四值输入（padding） ——
+  // —— 2. 四值输入（外边距） ——
+  // 注意：容器 div 的默认样式自带 padding 8px（v0.4.4 起），所以「内边距」这一行
+  // 一开始就在列表里 → 添加属性菜单里搜 padding 会正确地搜不到（已显示的属性不再出现）。
+  // 这里改用没有默认值的「外边距」来验证四值输入 + 菜单添加这条链路。
   await win.locator('.add-prop-trigger').first().click();
   await sleep(250);
-  await win.locator('.add-prop-search input').fill('padding');
+  await win.locator('.add-prop-search input').fill('margin');
   await sleep(200);
-  await win.locator('.add-prop-item', { hasText: '内边距' }).first().click();
+  await win.locator('.add-prop-item', { hasText: '外边距' }).first().click();
   await sleep(450);
-  const padRow = win.locator('.prop-row', { hasText: '内边距' }).first();
-  const cells = padRow.locator('.trbl4-input');
-  ok('内边距渲染 4 个独立数值框', (await cells.count()) === 4, String(await cells.count()));
+  const marRow = win.locator('.prop-row', { hasText: '外边距' }).first();
+  const cells = marRow.locator('.trbl4-input');
+  ok('外边距渲染 4 个独立数值框', (await cells.count()) === 4, String(await cells.count()));
   await cells.nth(0).fill('12'); await win.keyboard.press('Tab'); await sleep(200);
   await cells.nth(1).fill('24'); await win.keyboard.press('Tab'); await sleep(200);
-  const pad = await win.evaluate(() => {
+  const mar = await win.evaluate(() => {
     const s = getComputedStyle(document.querySelector('.canvas > div'));
-    return s.paddingTop + '/' + s.paddingRight;
+    return s.marginTop + '/' + s.marginRight;
   });
-  ok('四值输入生效 = 12px/24px', pad === '12px/24px', pad);
+  ok('四值输入生效 = 12px/24px', mar === '12px/24px', mar);
 
   // —— 3. 四边同步开关 ——
-  await padRow.locator('.trbl4-sync input').check();
+  await marRow.locator('.trbl4-sync input').check();
   await sleep(200);
   await cells.nth(2).fill('40'); await win.keyboard.press('Tab'); await sleep(300);
-  const pad2 = await win.evaluate(() => getComputedStyle(document.querySelector('.canvas > div')).paddingTop);
-  ok('四边同步：改「下」后「上」也变 40px', pad2 === '40px', pad2);
+  const mar2 = await win.evaluate(() => getComputedStyle(document.querySelector('.canvas > div')).marginTop);
+  ok('四边同步：改「下」后「上」也变 40px', mar2 === '40px', mar2);
 
   // —— 4. 背景渐变（原生代码导入 + 预制） ——
   await win.evaluate(() => {
@@ -127,7 +130,13 @@ async function main() {
   await openSec('快捷助手');
   const syncBox = win.locator('.qh-sync-label input').first();
   ok('快捷助手存在同步开关', (await syncBox.count()) > 0);
-  ok('同步开关默认开启', await syncBox.isChecked());
+  // v0.4.6 起默认**关闭**（用户原话：「默认关闭，也就不把属性显示到下方 CSS」）
+  ok('同步开关默认关闭', !(await syncBox.isChecked()));
+  await syncBox.check();
+  await sleep(200);
+  ok('同步开关可手动打开', await syncBox.isChecked());
+  await syncBox.uncheck();
+  await sleep(200);
 
   // —— 6. 伪类预制动效 ——
   await openSec('交互状态');
@@ -148,11 +157,19 @@ async function main() {
   ok('动效微调滑块出现', sliderCount >= 2, String(sliderCount));
 
   // —— 7. 设备切换（未选中元素也可用） ——
+  // 设备按钮在顶栏工具栏的「设备」工具组里（出厂默认 blk.device 被折进 grp.device，
+  // 竖屏是二级菜单）；旧类名 `.device-btn` 在 v0.4.6 重做时已废弃。
+  const openDeviceGroup = async () => {
+    if (await win.locator('.tb-bp-btn').count()) return;
+    await win.locator('.tb-grp-btn', { hasText: '设备' }).first().click();
+    await sleep(350);
+  };
   await win.locator('.canvas').click({ position: { x: 5, y: 5 } });
   await sleep(400);
   const selCount = await win.evaluate(() => window.__sceneStore.getState().scene.selectedIds.length);
   ok('已取消选中', selCount === 0, String(selCount));
-  await win.locator('.device-btn', { hasText: '手机' }).first().click();
+  await openDeviceGroup();
+  await win.locator('.tb-bp-btn', { hasText: '手机' }).first().click();
   await sleep(700);
   const mobileW = await win.evaluate(() => {
     const c = document.querySelector('.canvas');
@@ -161,7 +178,8 @@ async function main() {
   const bpNow = await win.evaluate(() => window.__sceneStore.getState().activeBreakpoint);
   ok('未选中元素也能切到手机设备', bpNow === 'mobile', bpNow);
   ok('手机设备下画布宽度 ≈375px', Math.abs(mobileW - 375) <= 3, String(mobileW));
-  await win.locator('.device-btn', { hasText: '电脑' }).first().click();
+  await openDeviceGroup();
+  await win.locator('.tb-bp-btn', { hasText: '电脑' }).first().click();
   await sleep(600);
   const bpBack = await win.evaluate(() => window.__sceneStore.getState().activeBreakpoint);
   ok('切回电脑设备', bpBack === 'desktop', bpBack);
@@ -193,4 +211,9 @@ async function main() {
   console.log('\n=== ' + out.filter((l) => l.startsWith('PASS')).length + ' 通过 / ' + out.filter((l) => l.startsWith('FAIL')).length + ' 失败 ===');
 }
 
-main().catch((e) => { console.error('FAILED:', e); process.exit(1); });
+main().catch((e) => {
+  // 中途失败也要把已跑完的断言打出来，方便判断是"哪一步之后开始不对"
+  if (out.length) console.log(out.join('\n'));
+  console.error('FAILED:', e);
+  process.exit(1);
+});
