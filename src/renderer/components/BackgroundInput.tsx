@@ -4,6 +4,7 @@ import { ColorPicker } from './ColorPicker';
 import { GradientEditor } from './GradientEditor';
 import { Icon } from './Icon';
 import { isGradient, defaultGradient, serializeGradient } from '@lib/gradient';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 背景设置（纯色 / 渐变 / 图片 三模式）
 // - 纯色：沿用富调色盘（HEX / RGB / RGBA / 英文色名 / 透明）
@@ -208,30 +209,30 @@ export function BackgroundInput(props: { elementId: string; fallback?: string })
           <div className="bg-image-opts">
             <label className="bg-image-opt">
               <span>铺满方式</span>
-              <select
+              <Select
                 value={bgSize}
                 onChange={(e) => { beginStyleEdit(); updateStyle(elementId, { backgroundSize: e.target.value } as never); endStyleEdit(); }}
               >
                 {SIZE_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="bg-image-opt">
               <span>位置</span>
-              <select
+              <Select
                 value={bgPos}
                 onChange={(e) => { beginStyleEdit(); updateStyle(elementId, { backgroundPosition: e.target.value } as never); endStyleEdit(); }}
               >
                 {POS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="bg-image-opt">
               <span>平铺</span>
-              <select
+              <Select
                 value={bgRepeat}
                 onChange={(e) => { beginStyleEdit(); updateStyle(elementId, { backgroundRepeat: e.target.value } as never); endStyleEdit(); }}
               >
                 {REPEAT_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
             </label>
           </div>
 

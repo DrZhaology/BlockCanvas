@@ -1,0 +1,104 @@
+/* ============================================================================
+   v0.4.7 第 5 批 · 设置页（Windows 11 设置手感）
+   ----------------------------------------------------------------------------
+   用户反馈四条：
+     ① 左侧导航卡片**宽度不一致**（内容长的更宽，看着像没对齐）；
+     ② 竖屏进入具体设置页会**闪两下**（第一下对、第二下多余）；
+     ③ 设置页进入动画别用"板块"那套，现在是右侧内容闪一下，
+        要**像 Windows 设置那样内容从右侧轻微划上来**；
+     ④ 选项框是原生 select，没有动画、UI 不统一（另见 46-v047-select.css）。
+
+   ②的真因与改法写在 36-v046-portrait.css 末尾（能力判定取代运行期打补丁），
+   这里只负责 ① 与 ③。
+   ========================================================================== */
+
+/* ── ① 导航卡片等宽 ────────────────────────────────────────────────────────
+   根因：`.fluent-nav-item` 是 <button>，宽度由内容撑开（"个性化与外观/深浅主题、白边重置…"
+   这类说明长的就宽）——实测同一条列表里出现过 202 / 232 / 223 / 181 四种宽度。
+   统一成容器宽（flex 列里显式 100%，不靠 stretch —— 按钮的 auto 宽度不会自动铺满）。 */
+.fluent-nav-item {
+  width: 100%;
+  box-sizing: border-box;
+}
+/* 竖屏那条横滑索引是反过来要"按内容宽"的，别被上面带跑（原来就有这条，这里显式写清） */
+.app[data-shell='stack'] .fluent-settings-page .fluent-nav-item {
+  width: auto;
+}
+
+/* ── ② 进入设置页：内容从右侧轻微划上来 ──────────────────────────────────
+   为什么位移给**内容层**而不是页面根：
+     页面根带 opacity 位移时，前 100ms 底下是"上一页已经撤掉"的空场 → 用户看到的就是
+     "右侧内容闪一下"。页面底色先落地、只有侧栏和正文滑入，视觉上才是 Windows 设置那种
+     "整块内容抬起来"的感觉，不会闪。
+   两段错开 40ms：先侧栏后正文，读起来像"框架先到、内容跟上"。 */
+@keyframes bcSetRiseIn {
+  from { opacity: 0; transform: translate3d(22px, 12px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.fluent-settings-page .fluent-sidebar {
+  animation: bcSetRiseIn 280ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+.fluent-settings-page .fluent-main {
+  animation: bcSetRiseIn 320ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) 40ms both;
+}
+/* 竖屏两级：一级列表 / 二级详情的"落地"也走同一套呼吸，不要另起一套 */
+.app[data-shell='stack'] .fluent-settings-page .set-list,
+.app[data-shell='stack'] .fluent-settings-page .set-detail {
+  animation: bcSetRiseIn 280ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+
+/* 整页转场（VT 接管时）不要再叠：那段是给"别的整页视图"用的 */
+html[data-vtslide] .fluent-settings-page .fluent-sidebar,
+html[data-vtslide] .fluent-settings-page .fluent-main,
+html[data-vtslide] .fluent-settings-page .set-list,
+html[data-vtslide] .fluent-settings-page .set-detail {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fluent-settings-page .fluent-sidebar,
+  .fluent-settings-page .fluent-main,
+  .fluent-settings-page .set-list,
+  .fluent-settings-page .set-detail {
+    animation: none;
+  }
+}
+
+/* ── 左侧栏：卡片等宽之后，说明文字的单行省略才有意义（否则会被撑开） ──────── */
+.fluent-nav-item .fluent-nav-meta { flex: 1 1 auto; }
+.fluent-nav-desc { max-width: 100%; }
+
+/* ── 「画布默认」一节用到的小件：说明条 + 卡片里的动作按钮 ─────────────────────
+   说明条刻意做成"很轻"的一条（浅底 + 左侧竖线），它只是解释语义，
+   不能长得像一张卡片 —— 否则和真正的开关混在一起，用户会以为它也是可点的。 */
+.fluent-hint {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--accent, #1e88e5) 55%, transparent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 6%, transparent);
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.fluent-action-btn {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--bg-panel, #fff);
+  color: var(--accent, #1e88e5);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out, ease), border-color 140ms var(--ease-out, ease);
+}
+.fluent-action-btn:hover:not(:disabled) {
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+  border-color: var(--accent, #1e88e5);
+}
+.fluent-action-btn:disabled { opacity: .5; cursor: default; }
+html[data-bc-dark] .fluent-hint { color: #a8b4c6; }
+html[data-bc-dark] .fluent-action-btn { background: #1b2231; border-color: #2a3444; color: #4c9ff0; }

@@ -865,8 +865,12 @@
   from { opacity: 1; transform: translateX(0); }
   to   { opacity: 0; transform: translateX(30px); }
 }
+/* v0.4.7 第 5 批：**页面根不再自己位移**。
+   用户：「设置页面的进入不要用板块那套动画，现在是右侧内容闪一下，
+   改成类似 Windows 设置的内容从右侧轻微划上来」。位移交给内容层（侧栏 + 正文），
+   页面底色先落地 → 不会有"背景跟着闪"的空档。见 45-v047-settings.css。 */
 .app[data-shell='stack'] .fluent-settings-page {
-  animation: bcPageInRight 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+  animation: none;
 }
 .app[data-shell='stack'] .pc-page,
 .app[data-shell='stack'] .help-center,
@@ -1596,13 +1600,19 @@ html[data-vtset] .app[data-shell='stack'] .fluent-settings-page .fluent-cards-co
 }
 
 /* 不支持 View Transitions（或系统开了"减少动态效果"）时的降级：
-   至少让新内容从右侧淡入，别硬切。 */
-.fluent-settings-page[data-level='detail'] .fluent-content {
-  animation: setSlideInRight 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
-}
-@supports (view-transition-name: none) {
-  .fluent-settings-page.bc-vt-nav[data-level='detail'] .fluent-content,
-  .fluent-settings-page.bc-vt-nav[data-level='list'] .set-list { animation: none; }
+   至少让新内容从右侧淡入，别硬切。
+
+   ⚠ v0.4.7 第 5 批修掉「进入设置项会闪两下」：
+   以前这里是无条件挂 `setSlideInRight`，再用 `.bc-vt-nav` 类在 VT 期间压掉它。
+   但转场标记 460ms 后就被摘掉，而这段 animation 是**按元素的挂载/属性变化**重新计的 ——
+   `.fluent-content` 一直挂在 DOM 里，`[data-level]` 从 list 变 detail 时它立刻重新播一遍，
+   于是用户先看到正确的 VT 划入（49ms），再看到一次多余的滑入（469ms）。
+   现在改成**能力判定**而不是"运行期打补丁"：只有真的没有 VT 才用降级动画，
+   VT 可用时那段规则根本不存在，也就不可能被"补播"。 */
+@supports not (view-transition-name: none) {
+  .fluent-settings-page[data-level='detail'] .fluent-content {
+    animation: setSlideInRight 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fluent-settings-page[data-level='detail'] .fluent-content { animation: none; }

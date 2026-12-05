@@ -4,6 +4,7 @@ import { CSS_UNITS, UNIT_LABELS, getSchemaItem } from '@lib/propertySchema';
 import { useWheelAdjust } from '@lib/wheelAdjust';
 import { isTokenRef, tokenRef, kindsForInput } from '@lib/designTokens';
 import { VarMenu } from './VarMenu';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 数值输入（数字框 + 单位下拉）
 //
@@ -192,7 +193,7 @@ export function NumberUnitInput(props: Props) {
           endStyleEdit();
         }}
       />
-      <select
+      <Select
         className="unit-select"
         value={u}
         onChange={(e) => onUnitChange(e.target.value)}
@@ -203,7 +204,7 @@ export function NumberUnitInput(props: Props) {
             {un === '%' ? '%' : un === 'custom' ? '自定义' : un === 'auto' ? 'auto' : un}
           </option>
         ))}
-      </select>
+      </Select>
       <div className="num-unit-var-wrap">
         <button
           ref={varBtnRef}

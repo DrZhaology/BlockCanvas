@@ -16,7 +16,7 @@
 //   ⑦ 会自动重新拉起主程序（用 .cmd 替身验证确实被 Start-Process 调用）
 //
 //   node tests/unit/updater-script.test.mjs
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync, realpathSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -24,7 +24,17 @@ import { spawnSync } from 'node:child_process';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
-const TMP = join(tmpdir(), 'bc-updater-script-unit');
+/**
+ * v0.4.7 第 5 批：临时目录必须展开成**长路径**。
+ *
+ * 这台机器的 %TEMP% 是 `C:\Users\DR6AD2~1.ZHA\AppData\Local\Temp`（8.3 短名）。
+ * 替换脚本会先 `Set-Location` 到系统目录（否则改不了程序文件夹名），
+ * 换了工作目录之后 PowerShell 就解析不了 `DR6AD2~1.ZHA` 这段短名 ——
+ * 于是清理 `.update` / 改名这两步静默失败。
+ * 真实安装目录不会带短名（updater.ts 也用 realpathSync 归一化了），
+ * 所以单测这边同样用真实路径，测的才是"真机上的形状"。
+ */
+const TMP = join(realpathSync.native(tmpdir()), 'bc-updater-script-unit');
 
 let pass = 0;
 let fail = 0;
@@ -130,6 +140,68 @@ const main = async () => {
   const log = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
   ck('更新日志写入了替换结果', /robocopy 退出码/.test(log) && /文件替换完成/.test(log),
     log.split(/\r?\n/).slice(-3).join(' | '));
+
+  // ==========================================================================
+  // 第二条场景：**程序文件夹改名**（v0.4.7 第 5 批 · 用户要求）
+  //
+  // 用户原话：「更新的时候，自动把这个程序包裹的文件夹改名成 BlockCanvas，
+  //            这样不会被版本号误导」。
+  //
+  // 这段以前只在真机更新时才走到，而且会**静默失败**：替换脚本是被 Electron 用
+  // `cwd=installDir` 拉起的，Windows 不允许改名"有进程工作目录在其中"的文件夹。
+  // 现在脚本一开头就 Set-Location 到系统目录，这里就是那张网 ——
+  // 断言"解压目录叫 BlockCanvas-0.4.6-win64，更新后真的变成 BlockCanvas"。
+  // ==========================================================================
+  const sand2 = join(TMP, 'sand2');
+  const oldVerDir = join(sand2, 'old', 'BlockCanvas-0.4.6-win64');
+  const staged2 = join(sand2, 'staging', 'BlockCanvas');
+  mkdirSync(join(oldVerDir, 'data'), { recursive: true });
+  mkdirSync(join(oldVerDir, '.update'), { recursive: true });
+  mkdirSync(staged2, { recursive: true });
+  writeFileSync(join(oldVerDir, 'BlockCanvas.exe'), 'OLD-EXE-0.4.6');
+  writeFileSync(join(oldVerDir, 'data', 'keep.json'), 'KEEP');
+  // ⚠ 新旧内容长度必须不同：robocopy 判"文件没变"只看「大小 + 秒级时间戳」，
+  //    两个 13 字节的文件在同一 2 秒窗口里写，会被当成没变而跳过（真机不会撞上，
+  //    但测试数据撞上就会误报"没替换"）。
+  writeFileSync(join(staged2, 'BlockCanvas.exe'), 'NEW-EXE-0.4.7-with-newer-build');
+  // 重启替身：写 marker 到自己所在目录
+  writeFileSync(join(staged2, 'marker.cmd'), '@echo off\r\n> "%~dp0relaunched2.marker" echo ok\r\n');
+
+  const scriptPath2 = join(sand2, 'apply2.ps1');
+  const logPath2 = join(sand2, 'update2.log');
+  mod.writeScriptWithBom(scriptPath2, mod.buildWindowsUpdateScript({
+    src: staged2,
+    dst: oldVerDir,
+    updateDir: join(oldVerDir, '.update'),
+    plan: { parent: join(sand2, 'old'), oldName: 'BlockCanvas-0.4.6-win64', newName: 'BlockCanvas' },
+    exeName: 'marker.cmd',        // 用 .cmd 替身当"主程序"，才能验证"从改名后的目录重启"
+    logPath: logPath2,
+    waitSec: 0,
+    restartDelayMs: 0
+  }));
+  const r2 = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath2], {
+    encoding: 'utf8',
+    timeout: 120000
+  });
+  ck('改名场景：脚本执行结束（exit 0）', r2.status === 0, `exit=${r2.status}`);
+  const renamed = join(sand2, 'old', 'BlockCanvas');
+  ck('改名场景：程序文件夹真的改成了 BlockCanvas',
+    existsSync(renamed) && !existsSync(oldVerDir),
+    existsSync(renamed) ? '已改名' : `还是 ${readdirSync(join(sand2, 'old')).join(',')}`);
+  ck('改名场景：程序文件被替换', existsSync(join(renamed, 'BlockCanvas.exe'))
+    && readFileSync(join(renamed, 'BlockCanvas.exe'), 'utf8') === 'NEW-EXE-0.4.7-with-newer-build');
+  ck('改名场景：data/ 跟着一起搬家（没被扔在原目录）',
+    existsSync(join(renamed, 'data', 'keep.json')) && readFileSync(join(renamed, 'data', 'keep.json'), 'utf8') === 'KEEP');
+  let relaunched2 = false;
+  for (let i = 0; i < 40; i += 1) {
+    if (existsSync(join(renamed, 'relaunched2.marker'))) { relaunched2 = true; break; }
+    await new Promise((res) => setTimeout(res, 150));
+  }
+  ck('改名场景：从**改名后**的目录重新拉起程序', relaunched2,
+    existsSync(renamed) ? readdirSync(renamed).join(',') : '(目录不在了)');
+  const log2 = existsSync(logPath2) ? readFileSync(logPath2, 'utf8') : '';
+  ck('改名场景：日志写了"改名成功"', /改名成功/.test(log2),
+    log2.split(/\r?\n/).filter((l) => l.includes('改名')).join(' | ').slice(0, 160));
 
   console.log(`\n===== ${pass}/${pass + fail} 通过 =====`);
   if (fail) process.exit(1);

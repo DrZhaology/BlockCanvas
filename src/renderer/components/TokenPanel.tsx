@@ -12,6 +12,7 @@ import { ColorField } from './ColorPicker';
 import { AddPropertyMenu } from './AddPropertyMenu';
 import { HelpButton } from './HelpButton';
 import { Icon } from './Icon';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 设计变量（Token）面板
 //
@@ -348,9 +349,9 @@ export function TokenPanel() {
                   onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') addCustom(); if (e.key === 'Escape') { setCustomOpen(false); } }}
                 />
-                <select className="token-group-select" value={newGroup} onChange={(e) => setNewGroup(e.target.value as TokenGroup)}>
+                <Select className="token-group-select" value={newGroup} onChange={(e) => setNewGroup(e.target.value as TokenGroup)}>
                   {TOKEN_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
-                </select>
+                </Select>
                 <button className="btn-mini" onClick={addCustom}>添加</button>
               </>
             ) : (

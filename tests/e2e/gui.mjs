@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync } fr
 import { resolve } from 'path';
 import { tmpdir } from 'os';
 import { ensureEditor } from './ensure-editor.mjs';
+import { pickSelect } from './pick.mjs';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
@@ -298,7 +299,7 @@ async function main() {
     await waitFor(win, doc(win, '.inspector .panel-title-tag:has-text("<div>")'));
     // 宽度是「数字 + 单位」两段式输入：默认单位是 %（默认宽度 100%），先切成 px 再填数字
     const widthRow = doc(win, '.prop-row', { hasText: '宽度' }).first();
-    await widthRow.locator('.unit-select').selectOption('px');
+    await pickSelect(widthRow.locator('.unit-select'), 'px');
     await new Promise((r) => setTimeout(r, 250));
     // 单位切换本身也是一次可撤销的编辑 → baseW 必须在切换之后取
     const baseW = await win.evaluate(() => getComputedStyle(document.querySelector('.canvas > div:not(.canvas-fixed-layer)')).width);
@@ -332,7 +333,7 @@ async function main() {
     await waitFor(win, elHas(win, '.add-prop-item', '显示模式'));
     await elHas(win, '.add-prop-item', '显示模式').first().click();
     await waitUntil(async () => (await doc(win, '.prop-row.highlight').count()) === 1, 5000, 'display 高亮');
-    await doc(win, '.prop-row:has-text("显示模式") select').selectOption('flex');
+    await pickSelect(doc(win, '.prop-row:has-text("显示模式") .bc-select'), 'flex');
     const disp = await win.evaluate(() => getComputedStyle(document.querySelector('.canvas > div:not(.canvas-fixed-layer)')).display);
     check('S9.1 display:flex 生效', disp === 'flex', disp);
     // 修复回归：加完属性后（搜索词已清空）按钮必须仍可点
@@ -482,7 +483,7 @@ async function main() {
     await numInput17.press('Control+a'); // 全选旧值，从开头逐键输入
     await numInput17.pressSequentially('300', { delay: 40 }); // 逐键输入：输入框必须始终是纯数字
     check('S17.1 逐键输入框是纯数字（px 不回填）', (await numInput17.inputValue()) === '300');
-    await numRow17.locator('.unit-select').selectOption('rem');
+    await pickSelect(numRow17.locator('.unit-select'), 'rem');
     await new Promise((r) => setTimeout(r, 250));
     check('S17.2 换单位 rem 生效', (await inlineW17()) === '300rem', await inlineW17());
     check('S17.3 换单位后输入框仍是纯数字', (await numInput17.inputValue()) === '300', await numInput17.inputValue());
@@ -495,7 +496,7 @@ async function main() {
     await waitUntil(async () => (await inlineW17()) === '300px', 5000, '撤销回300px');
     check('S17.5 一步撤销回编辑前 300px', true);
     await doc(win, '.prop-row:has-text("宽度") .num-unit-num').click();
-    await numRow17.locator('.unit-select').selectOption('auto');
+    await pickSelect(numRow17.locator('.unit-select'), 'auto');
     await new Promise((r) => setTimeout(r, 250));
     check('S17.6 选 auto 提交为 auto', (await inlineW17()) === 'auto', await inlineW17());
     check('S17.7 auto 时数字框禁用', await numRow17.locator('.num-unit-num').isDisabled());
@@ -582,11 +583,11 @@ async function main() {
     cs20 = await flexDiv20.evaluate((el) => getComputedStyle(el).flexDirection);
     check('S20.3 横排 → row', cs20 === 'row', cs20);
     // 主轴对齐（居中）
-    await doc(win, '.flex-helper-row:has-text("主轴对齐") select').selectOption('center');
+    await pickSelect(doc(win, '.flex-helper-row:has-text("主轴对齐") .bc-select'), 'center');
     await new Promise((r) => setTimeout(r, 300));
     check('S20.4 主轴对齐居中', (await flexDiv20.evaluate((el) => getComputedStyle(el).justifyContent)) === 'center');
     // 交叉轴对齐（垂直居中）
-    await doc(win, '.flex-helper-row:has-text("交叉轴对齐") select').selectOption('center');
+    await pickSelect(doc(win, '.flex-helper-row:has-text("交叉轴对齐") .bc-select'), 'center');
     await new Promise((r) => setTimeout(r, 300));
     check('S20.5 交叉轴对齐垂直居中', (await flexDiv20.evaluate((el) => getComputedStyle(el).alignItems)) === 'center');
     // 子元素间距 12px
@@ -738,7 +739,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 200));
     await elHas(win, '.add-prop-item', '定位模式').first().click();
     await new Promise((r) => setTimeout(r, 200));
-    await doc(win, '.prop-row:has-text("定位模式") select').selectOption('absolute');
+    await pickSelect(doc(win, '.prop-row:has-text("定位模式") .bc-select'), 'absolute');
     await new Promise((r) => setTimeout(r, 300));
     const pos22 = await win.evaluate(() => getComputedStyle(document.querySelector('.canvas > [data-bc-id]')).position);
     check('S22.2 定位 absolute 在画布上真实生效', pos22 === 'absolute', pos22);

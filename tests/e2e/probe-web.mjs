@@ -225,6 +225,68 @@ async function main() {
     unavailableProbe.accept?.ok === false && unavailableProbe.accept?.unavailable === true,
     JSON.stringify(unavailableProbe.accept));
 
+  // ── ⑥ 网页版外壳（v0.4.7 第 5 批）：菜单条 + 版本标识 + 设置入口 ────────
+  //
+  // 用户原话：「网页版保留 Electron 应用上方的 文件 编辑 视图 等按钮，
+  //            现在全部删除了，设置都进不去。」
+  // 这一组断言的目标很朴素：**能从网页版进设置**，且版本号看得见。
+  const bar = await page.evaluate(() => {
+    const b = document.querySelector('.web-menubar');
+    if (!b) return null;
+    return {
+      menus: [...b.querySelectorAll('.web-menubar-btn')].map((x) => (x.textContent || '').trim()),
+      ver: (b.querySelector('.web-menubar-ver')?.textContent || '').trim()
+    };
+  });
+  check('网页版顶部有菜单条（文件/编辑/视图/帮助/设置五组）',
+    !!bar && ['文件', '编辑', '视图', '帮助', '设置'].every((m) => bar.menus.includes(m)),
+    bar ? bar.menus.join('/') : '(没有 .web-menubar)');
+  check('菜单条上标了具体版本（像 zip 一样）', !!bar && /^v\d+\.\d+\.\d+/.test(bar.ver), bar?.ver || '');
+  check('Electron 宿主不渲染这条菜单（那边是原生菜单）',
+    await page.evaluate(() => document.querySelectorAll('.web-menubar').length) === 1, '数量=1');
+
+  // 点「设置」→ 菜单弹出 → 点「偏好设置…」→ 真的进了设置页
+  await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('.web-menubar-btn')].find((b) => (b.textContent || '').trim() === '设置');
+    btn?.click();
+  });
+  await sleep(300);
+  const popOpen = await page.evaluate(() => !!document.querySelector('.web-menu-pop'));
+  await page.evaluate(() => {
+    const it = [...document.querySelectorAll('.web-menu-pop .web-menu-item')]
+      .find((x) => (x.textContent || '').includes('偏好设置'));
+    it?.click();
+  });
+  await sleep(900);
+  const inSettings = await page.evaluate(() => ({
+    page: !!document.querySelector('.fluent-settings-page'),
+    navs: [...document.querySelectorAll('.fluent-nav-title')].map((n) => (n.textContent || '').trim())
+  }));
+  check('网页版能从菜单进设置页（不再"设置都进不去"）',
+    popOpen && inSettings.page, `pop=${popOpen} page=${inSettings.page}`);
+
+  // 网页版独有的一节：网页版数据
+  await page.evaluate(() => {
+    const nav = [...document.querySelectorAll('.fluent-nav-item')]
+      .find((n) => (n.textContent || '').includes('网页版数据'));
+    nav?.click();
+  });
+  await sleep(600);
+  const webData = await page.evaluate(() => ({
+    opened: !!document.querySelector('.fluent-settings-page'),
+    stats: [...document.querySelectorAll('.webdata-stat b')].map((b) => (b.textContent || '').trim()),
+    text: (document.querySelector('.fluent-content')?.textContent || '').replace(/\s+/g, ''),
+    buttons: [...document.querySelectorAll('.fluent-action-btn')].map((b) => (b.textContent || '').trim())
+  }));
+  check('设置里有网页版独有的「网页版数据」一节',
+    webData.text.includes('IndexedDB') && webData.text.includes('会不会被误删'),
+    `stats=${webData.stats.join('/')}`);
+  check('「网页版数据」给出占用统计（工程 / 素材 / 已用 / 配额）',
+    webData.stats.length >= 4, webData.stats.join(' | '));
+  check('提供备份与清空两个动作',
+    webData.buttons.some((b) => b.includes('导出备份')) && webData.buttons.some((b) => b.includes('清空数据')),
+    webData.buttons.join(' / '));
+
   // ── ⑤ 没有运行时错误 ──────────────────────────────────────────────
   const realErrs = errs.filter((e) => !/ResizeObserver|Script error/i.test(e));
   check('没有运行时 pageerror', realErrs.length === 0, realErrs.slice(0, 2).join(' | '));

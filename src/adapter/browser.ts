@@ -420,7 +420,15 @@ export function createBrowserBc(version: string, stage: string) {
     getHelpRoot: async () => '',
 
     // ── 事件订阅（渲染层会调用，返回取消函数）────────────────────────
-    onMenu: () => () => { /* noop */ },
+    /**
+     * v0.4.7 第 5 批：网页版也要有「文件 / 编辑 / 视图 / 帮助 / 设置」菜单。
+     *
+     * Electron 那边菜单是**原生**的，点了由主进程 `webContents.send('menu:xxx')` 推给渲染层；
+     * 浏览器里没有原生菜单，于是界面自己画一条（见 components/WebMenuBar.tsx），
+     * 点击时直接调 `__emit('menu:xxx')` —— 所以这里把 onMenu 接到同一条事件总线上，
+     * App 里那几十个 `window.bc.onMenu('menu:xxx', h)` 的注册**一行都不用改**。
+     */
+    onMenu: (channel: string, handler: (...a: unknown[]) => void) => on(channel, handler),
     onLoadProgress: () => () => { /* noop */ },
     onOpenProjectPath: () => () => { /* noop */ },
 

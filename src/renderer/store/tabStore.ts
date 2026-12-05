@@ -3,6 +3,7 @@ import type { SceneGraph } from '@lib/types';
 import { useScene } from './sceneStore';
 import { nextFrame } from '@lib/nextFrame';
 import { setProjectFilePath } from '@lib/projectDir';
+import { applyCanvasDefaults } from '@lib/canvasDefaults';
 
 // BlockCanvas · Windows Notepad 风格多工程标签页状态机 (TabStore)
 // - 管理多个同时打开的网页工程标签
@@ -72,8 +73,16 @@ export function isSnapshotTab(tab: ProjectTab | null | undefined): boolean {
   return !!tab && tab.kind === 'snapshot';
 }
 
+/**
+ * 新建场景 = 空白画布 + **全局画布默认**
+ *
+ * v0.4.7 第 5 批：设置页新增「画布默认」一节（去掉默认白边 / 重置标题段距）。
+ * 那两个开关是"这台编辑器的偏好"，存在 localStorage（见 lib/canvasDefaults.ts），
+ * 在这里同步读出来铺到新场景的 quickCss 上 —— 老工程打开时**不走这条路**，
+ * 工程里存的值永远优先。
+ */
 export function createEmptyScene(): SceneGraph {
-  return {
+  return applyCanvasDefaults({
     root: {
       id: 'root',
       type: 'div',
@@ -86,7 +95,7 @@ export function createEmptyScene(): SceneGraph {
     // 以前每个新工程都自带同样的 15 个变量，看起来像"变量在项目之间共享"（用户反馈）。
     // 变量现在严格跟着工程走：空工程就是空的，需要默认集时到变量面板点「载入默认集」。
     tokens: []
-  };
+  });
 }
 
 let nextId = 1;

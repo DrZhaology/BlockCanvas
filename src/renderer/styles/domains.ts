@@ -87,7 +87,13 @@ export const DOMAIN_OF = {
   // v0.4.6 第 47 批：画布选中框（≤5 个橙框 + 呼吸闪烁，>5 个只描边防卡顿）
   '43-v046-selbox.css': 'canvas',
   // v0.4.7 第 4 批：页面栏（多页工程：切页 / 改名 / 增删）
-  '44-v047-pages.css': 'shell'
+  '44-v047-pages.css': 'shell',
+  // v0.4.7 第 5 批：设置页（左侧导航等宽 + Windows 式"内容从右侧划上来"入场）
+  '45-v047-settings.css': 'settings',
+  // v0.4.7 第 5 批：自绘下拉选择框（全程序统一，替换原生 select）
+  '46-v047-select.css': 'overlay',
+  // v0.4.7 第 5 批：网页版外壳（顶部菜单条 / 网页版数据面板）
+  '47-v047-web.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

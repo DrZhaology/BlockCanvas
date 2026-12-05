@@ -208,7 +208,7 @@ v0.4.7 第 N 批：<一句话说清改了什么>
 
 | 产物 | 路径 | 状态 |
 | --- | --- | --- |
-| 桌面便携包 | `dist/BlockCanvas-0.4.7-win64.zip` | **第 3 批产物**（121 MB，116 条目，顶层 `BlockCanvas\`，无 debug.log）。**不含第 4 批的多页工程** —— 要出新包得重跑 `build-exe.ps1` |
+| 桌面便携包 | `dist/BlockCanvas-0.4.7-win64.zip` | **第 3 批产物**（121 MB，116 条目，无 debug.log）。**解压后第一层直接是 `BlockCanvas.exe`**（v0.4.7 第 5 批去掉了 `BlockCanvas\` 那层壳），但**不含第 4/5 批改动** —— 要出新包得重跑 `build-exe.ps1` |
 | 桌面旧版包 | `dist/BlockCanvas-0.4.6-win64.zip` | 121 MB，v0.4.6 的最终产物（真机验更新时拿它当"旧版"） |
 | 网页单文件 | `dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html` | **已按第 4 批重新构建**（2.2 MB / 835 KB gzip） |
 | 宣传页工程 | `data/projects/BlockCanvas 宣传页.bcproj` | v0.4.6 交付，133 元素、导出 0 行内样式 |
@@ -238,7 +238,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z=[System.IO.Compression.ZipFile]::OpenRead((Resolve-Path 'dist\BlockCanvas-0.4.7-win64.zip'))
 $names=$z.Entries | ForEach-Object { $_.FullName }; $z.Dispose()
 "条目: $($names.Count)"                                    # ≈116
-"顶层: " + (($names | %{ ($_ -split '\\')[0] } | Select-Object -Unique) -join ',')  # 只有 BlockCanvas
+"第一层: " + (($names | ForEach-Object { ($_ -split '\\')[0] } | Select-Object -Unique) -join ',')  # 应是 BlockCanvas.exe / resources / data…（**没有外层 BlockCanvas 文件夹**）
 "debug.log: " + (($names | Where-Object { $_ -like '*debug.log' }).Count)          # 必须 0
 ```
 

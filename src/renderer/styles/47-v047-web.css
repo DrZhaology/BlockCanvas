@@ -1,0 +1,138 @@
+/* ============================================================================
+   v0.4.7 第 5 批 · 网页版外壳（顶部菜单条 + 数据面板）
+   ----------------------------------------------------------------------------
+   网页版（host=browser）没有 Electron 的原生菜单，也没有自绘窗口按钮，
+   所以这里补一条 .web-menubar：品牌 + 版本标识 + 文件/编辑/视图/帮助/设置。
+   Electron 宿主下这些节点根本不会渲染（App 里按 isWebHost 判掉）。
+   ========================================================================== */
+
+.web-menubar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--bg-panel, #ffffff);
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  /* 菜单条要比页面内容高一层（下拉弹层走 Portal，不吃这个 z-index） */
+  position: relative;
+  z-index: 40;
+  user-select: none;
+}
+
+.web-menubar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  margin-right: 4px;
+  border-right: 1px solid var(--border, #e5e7eb);
+  font-size: 12px;
+  color: var(--text, #0f172a);
+  white-space: nowrap;
+}
+.web-menubar-ver {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 10%, transparent);
+  color: var(--accent, #1e88e5);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.web-menubar-btn {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out, ease);
+}
+.web-menubar-btn:hover { background: var(--hover, rgba(15, 23, 42, .06)); }
+.web-menubar-btn.is-open { background: var(--hover-accent, rgba(30, 136, 229, .12)); color: var(--accent, #1e88e5); }
+
+.web-menubar-spacer { flex: 1 1 auto; }
+.web-menubar-hint {
+  font-size: 11px;
+  color: var(--text-muted, #64748b);
+  white-space: nowrap;
+}
+
+/* ── 下拉面板 ─────────────────────────────────────────────────────────────── */
+@keyframes webMenuPop {
+  from { opacity: 0; transform: translateY(-4px) scale(.99); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.web-menu-pop {
+  position: fixed;
+  z-index: 9995;
+  min-width: 208px;
+  padding: 5px;
+  border-radius: 11px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--bg-panel, #ffffff);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08);
+  animation: webMenuPop 120ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+.web-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 29px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.web-menu-item:hover { background: var(--hover-accent, rgba(30, 136, 229, .10)); }
+.web-menu-sep { height: 1px; margin: 4px 6px; background: var(--border, #e5e7eb); }
+
+/* 窄屏：菜单条横向可滚，别把品牌挤成两行 */
+@media (max-width: 560px) {
+  .web-menubar { overflow-x: auto; scrollbar-width: none; }
+  .web-menubar::-webkit-scrollbar { height: 0; }
+  .web-menubar-hint { display: none; }
+}
+
+html[data-bc-dark] .web-menubar { background: #151b28; border-bottom-color: #2a3444; }
+html[data-bc-dark] .web-menubar-btn { color: #e8edf6; }
+html[data-bc-dark] .web-menu-pop { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .web-menu-item { color: #e8edf6; }
+html[data-bc-dark] .web-menu-sep { background: #2a3444; }
+
+/* ── 网页版数据面板（设置页里那一节） ─────────────────────────────────────── */
+.webdata-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.webdata-stat {
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-panel, #fff);
+}
+.webdata-stat b {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  line-height: 1.3;
+}
+.webdata-stat span { font-size: 11.5px; color: var(--text-muted, #64748b); }
+.webdata-danger {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 45%, var(--border, #ddd));
+}
+html[data-bc-dark] .webdata-stat { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .webdata-stat b { color: #e8edf6; }

@@ -9,6 +9,7 @@ import { resolve } from 'path';
 import { tmpdir } from 'os';
 import { mkdirSync, rmSync, cpSync, existsSync } from 'fs';
 import { ensureEditor } from './ensure-editor.mjs';
+import { pickSelect } from './pick.mjs';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
@@ -114,20 +115,20 @@ async function main() {
   {
     const f = field(settingsCard, '宽度');
     await f.locator('.tbl-num-input').fill('480');
-    await f.locator('.tbl-num-unit').selectOption('px');
+    await pickSelect(f.locator('.tbl-num-unit'), 'px');
     await sleep(300);
     const s = (await read()).table.style;
     ok('宽度 = 480px（数值框可直接输入 + 单位下拉）', s.width === '480px', JSON.stringify(s.width));
   }
   // 布局算法
   {
-    await field(settingsCard, '布局算法').locator('select').selectOption('fixed');
+    await pickSelect(field(settingsCard, '布局算法').locator('.bc-select'), 'fixed');
     await sleep(250);
     ok('布局算法 = fixed', (await read()).table.style.tableLayout === 'fixed');
   }
   // 边框合并
   {
-    await field(settingsCard, '边框合并').locator('select').selectOption('separate');
+    await pickSelect(field(settingsCard, '边框合并').locator('.bc-select'), 'separate');
     await sleep(250);
     ok('边框合并 = separate', (await read()).table.style.borderCollapse === 'separate');
   }
@@ -140,7 +141,7 @@ async function main() {
   }
   // 外框样式
   {
-    await field(settingsCard, '外框样式').locator('select').selectOption('dashed');
+    await pickSelect(field(settingsCard, '外框样式').locator('.bc-select'), 'dashed');
     await sleep(250);
     const s = (await read()).table.style;
     ok('外框样式 = dashed（四边一起）', s.borderTopStyle === 'dashed' && s.borderLeftStyle === 'dashed', JSON.stringify(s.borderTopStyle));
@@ -179,7 +180,7 @@ async function main() {
   }
   // 标题位置
   {
-    await field(settingsCard, '标题位置').locator('select').selectOption('bottom');
+    await pickSelect(field(settingsCard, '标题位置').locator('.bc-select'), 'bottom');
     await sleep(250);
     ok('标题位置 = bottom', (await read()).table.style.captionSide === 'bottom');
   }
@@ -240,12 +241,12 @@ async function main() {
     ok('内边距 上 = 14px', (await read()).firstCell.style.paddingTop === '14px', JSON.stringify((await read()).firstCell.style.paddingTop));
   }
   {
-    await field(cellCard, '水平对齐').locator('select').selectOption('center');
+    await pickSelect(field(cellCard, '水平对齐').locator('.bc-select'), 'center');
     await sleep(250);
     ok('水平对齐 = center', (await read()).firstCell.style.textAlign === 'center');
   }
   {
-    await field(cellCard, '垂直对齐').locator('select').selectOption('bottom');
+    await pickSelect(field(cellCard, '垂直对齐').locator('.bc-select'), 'bottom');
     await sleep(250);
     ok('垂直对齐 = bottom', (await read()).firstCell.style.verticalAlign === 'bottom');
   }
@@ -255,18 +256,18 @@ async function main() {
     ok('不换行 = nowrap', (await read()).firstCell.style.whiteSpace === 'nowrap');
   }
   {
-    await field(cellCard, '类型').locator('select').selectOption('th');
+    await pickSelect(field(cellCard, '类型').locator('.bc-select'), 'th');
     await sleep(300);
     ok('类型改成 th', (await read()).firstCell.type === 'th', (await read()).firstCell.type);
     // scope 只在 th 上可用 —— 趁着还是 th 立刻验证
-    const scopeSel = field(cellCard, 'scope').locator('select');
+    const scopeSel = field(cellCard, 'scope').locator('.bc-select');
     ok('scope 下拉在 th 上可用', await scopeSel.isEnabled());
-    await scopeSel.selectOption('row');
+    await pickSelect(scopeSel, 'row');
     await sleep(300);
     ok('scope 写入 = row', (await read()).firstCell.attrs.scope === 'row', JSON.stringify((await read()).firstCell.attrs));
-    await field(cellCard, '类型').locator('select').selectOption('td');
+    await pickSelect(field(cellCard, '类型').locator('.bc-select'), 'td');
     await sleep(350);
-    ok('类型改回 td 后 scope 自动禁用', !(await field(cellCard, 'scope').locator('select').isEnabled()));
+    ok('类型改回 td 后 scope 自动禁用', !(await field(cellCard, 'scope').locator('.bc-select').isEnabled()));
   }
 
   console.log('\n===== D. 表头行 / 表尾行 / 表格标题 =====');
@@ -299,7 +300,7 @@ async function main() {
     const afterBg = (await read()).firstCell.style.backgroundColor;
     ok('套预设后手改过的单元格底色仍然保留', afterBg === beforeBg, `${beforeBg} → ${afterBg}`);
     // 预设会重设整张表的外观 —— 为了让 F 段能验证"设置项到达画布"，这里把表格级设置再写一遍
-    await field(settingsCard, '外框样式').locator('select').selectOption('dashed');
+    await pickSelect(field(settingsCard, '外框样式').locator('.bc-select'), 'dashed');
     await sleep(200);
     await field(settingsCard, '边框粗细').locator('.tbl-num-input').fill('3');
     await sleep(200);

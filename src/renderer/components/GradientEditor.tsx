@@ -14,6 +14,7 @@ import { ColorField } from './ColorPicker';
 import { Icon } from './Icon';
 import { Collapse } from './Collapse';
 import { usePersistedBool } from '@lib/usePersisted';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 渐变编辑器（PowerPoint 风格可视化调整板块）
 // 背景渐变与文字渐变共用同一内核：
@@ -313,7 +314,7 @@ export function GradientEditor(props: Props) {
           </div>
           <div className="grad-row grad-shape-row">
             <span className="grad-label">中心位置</span>
-            <select
+            <Select
               className="grad-pos-select"
               value={spec.radialPos && (RADIAL_POSITIONS as readonly string[]).includes(spec.radialPos) ? spec.radialPos : 'center'}
               onChange={(e) => { push({ ...spec, radialPos: e.target.value }); onCommit(); }}
@@ -328,7 +329,7 @@ export function GradientEditor(props: Props) {
               <option value="top right">右上角</option>
               <option value="bottom left">左下角</option>
               <option value="bottom right">右下角</option>
-            </select>
+            </Select>
           </div>
         </>
       )}

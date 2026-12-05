@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { join, dirname, basename } from 'node:path';
 import {
-  existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, chmodSync, readFileSync
+  existsSync, mkdirSync, readdirSync, rmSync, writeFileSync, chmodSync, readFileSync, realpathSync
 } from 'node:fs';
 import { installUnitDir } from './paths';
 import { buildWindowsUpdateScript, writeScriptWithBom, type RenamePlan } from './updateScript';
@@ -498,7 +498,18 @@ export async function finishUpdateFromZip(
     return { ok: false, error: '当前处于源码开发模式（pnpm dev / pnpm build 直接运行），没有可替换的安装目录。自动更新仅对打包后的便携版生效。' };
   }
   ulog(`开始应用更新包：${zipPath}（目标版本 ${version || '未知'}）`);
-  const installDir = resolveInstallDir();
+  /**
+   * v0.4.7 第 5 批：把安装目录统一成**长路径**。
+   *
+   * 为什么：如果程序放在一个带 8.3 短名（`C:\Users\DR6AD2~1.ZHA\...`）的路径下，
+   * 生成的替换脚本换个工作目录之后 `Test-Path` / `Rename-Item` 都解析不了这段短名 ——
+   * 表现就是"文件替换成功，但改名/清理那几步静默失败"。
+   * `realpathSync.native` 会把短名展开成真实长名，脚本里就只剩普通路径。
+   */
+  const installDir = (() => {
+    const raw = resolveInstallDir();
+    try { return realpathSync.native(raw); } catch { return raw; }
+  })();
   const updateDir = join(installDir, '.update');
   const stagingDir = join(updateDir, 'staging');
   const workDir = join(app.getPath('temp'), `bc-updater-${Date.now().toString(36)}`);

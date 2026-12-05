@@ -25,6 +25,7 @@ import { BoxShadowInput } from '../../BoxShadowInput';
 import { TextShadowInput } from '../../TextShadowInput';
 import { OpacityInput } from '../../OpacityInput';
 import { LineHeightInput } from '../../LineHeightInput';
+import { Select } from '@comp/ui/Select';
 
 export const PSEUDO_CLASSES = ['hover', 'active', 'focus', 'link'] as const;
 export type PseudoClass = typeof PSEUDO_CLASSES[number];
@@ -247,9 +248,9 @@ export function PseudoSection(props: PseudoSectionProps) {
                               <input type="number" className="prop-input" value={v} onChange={(e) => onVal(e.target.value)} />
                             )}
                             {item.input === 'select' && item.options && (
-                              <select className="prop-select" value={v} onChange={(e) => onVal(e.target.value)}>
+                              <Select className="prop-select" value={v} onChange={(e) => onVal(e.target.value)}>
                                 {item.options.map((opt) => <option key={opt} value={opt}>{item.optionLabels?.[opt] ?? opt}</option>)}
-                              </select>
+                              </Select>
                             )}
                             {(item.input === 'box4' || item.input === 'trbl') && (
                               <input className="prop-input" value={v} onChange={(e) => onVal(e.target.value)} placeholder={item.placeholder || '例：8px 16px'} />

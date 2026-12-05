@@ -15,6 +15,7 @@ import { ColorField } from '../ColorPicker';
 import { FontPickerModal } from '../FontPickerModal';
 import { GradientEditor } from '../GradientEditor';
 import { animateRemove, camelToKebab, kebabToCamel } from './shared';
+import { Select } from '@comp/ui/Select';
 
 // ============ 页面属性卡片（与元素 CSS 属性行同一套视觉 / 编辑器） ============
 // v0.4.5：删除属性时先播完"向右滑出 + 高度收起"，再真正删除。
@@ -106,7 +107,7 @@ export function PagePropRow(props: {
             />
           </div>
         ) : input === 'select' && schema?.options ? (
-          <select
+          <Select
             className="page-quick-input"
             value={value}
             onChange={(e) => props.onChange(e.target.value)}
@@ -119,7 +120,7 @@ export function PagePropRow(props: {
                 {schema.optionLabels?.[o] ? `${o} · ${schema.optionLabels[o]}` : o}
               </option>
             ))}
-          </select>
+          </Select>
         ) : canSides && schema?.sides ? (
           <PageBox4
             sides={schema.sides.map((s) => ({ css: camelToKebab(s.key), label: s.label }))}
@@ -272,7 +273,7 @@ export function PageNumUnit(props: {
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         onBlur={props.onFocusEnd}
       />
-      <select
+      <Select
         className="unit-select"
         value={p.unit}
         onChange={(e) => props.onChange(compose(p.num, e.target.value))}
@@ -282,7 +283,7 @@ export function PageNumUnit(props: {
         {units.map((u) => (
           <option key={u} value={u}>{u === 'custom' ? '自定义' : u}</option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }
@@ -314,9 +315,9 @@ export function PageBox4(props: {
       ))}
       <div className="box4-unit-row">
         <span className="box4-label">单位</span>
-        <select className="unit-select" value={u} onChange={(e) => setU(e.target.value)} title="没有写单位的数字自动补这个单位">
+        <Select className="unit-select" value={u} onChange={(e) => setU(e.target.value)} title="没有写单位的数字自动补这个单位">
           {['px', '%', 'em', 'rem', 'vw', 'vh'].map((x) => <option key={x} value={x}>{x}</option>)}
-        </select>
+        </Select>
       </div>
     </div>
   );

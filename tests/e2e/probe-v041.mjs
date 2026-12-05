@@ -4,6 +4,7 @@ import { resolve } from 'path';
 import { tmpdir } from 'os';
 import { mkdirSync, rmSync, cpSync, existsSync } from 'fs';
 import { ensureEditor } from './ensure-editor.mjs';
+import { pickSelect } from './pick.mjs';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
@@ -21,11 +22,15 @@ async function main() {
   const SRC_EXT = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC_EXT)) cpSync(SRC_EXT, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
+  // ⚠ 必须剔除 ELECTRON_RUN_AS_NODE：宿主终端常带 =1，electron 会退化成纯 Node，
+  //   报 "Process failed to launch!"（单独跑这个探针时必踩，全量跑时 run-probes 已清）
+  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],
     cwd: ROOT,
     executablePath: electronPath,
-    env: { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR }
+    env
   });
   const win = await app.firstWindow();
   const errs = [];
@@ -60,7 +65,7 @@ async function main() {
   const widthInput = widthRow.locator('.num-unit-num').first();
   ok('宽度行存在', (await widthInput.count()) > 0);
   // 默认宽度是 100%，单位下拉当前为 %；先切成 px 再填数字，验证「数字 + 单位」两段式输入
-  await widthRow.locator('.unit-select').selectOption('px');
+  await pickSelect(widthRow.locator('.unit-select'), 'px');
   await sleep(250);
   await widthInput.fill('300');
   await win.keyboard.press('Tab');

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useScene, findNode } from '@store/sceneStore';
 import { applyUnit, CSS_UNITS, UNIT_LABELS } from '@lib/propertySchema';
 import { useWheelAdjust } from '@lib/wheelAdjust';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · Box4 输入组件（4 个输入框，分别填 上 右 下 左）
 // 目前用于 border-width；margin/padding/border-radius 已改用 TrblInput 简写输入
@@ -51,7 +52,7 @@ export function Box4Input(props: Props) {
       ))}
       <div className="box4-unit-row">
         <span className="box4-label">单位</span>
-        <select
+        <Select
           className="unit-select"
           value={u}
           onChange={(e) => {
@@ -69,7 +70,7 @@ export function Box4Input(props: Props) {
               {un}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     </div>
   );
