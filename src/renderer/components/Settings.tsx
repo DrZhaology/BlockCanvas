@@ -19,6 +19,7 @@ import type { DataPathsInfo, StorageStatsInfo, StorageBreakdownInfo, StorageCate
 import { Select } from '@comp/ui/Select';
 import { readCanvasDefaults, writeCanvasDefaults } from '@lib/canvasDefaults';
 import { WebDataSection } from './WebDataSection';
+import { BackupPanel } from './BackupPanel';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -1092,7 +1093,7 @@ export function Settings(props: Props) {
                 <span>存储占用明细</span>
                 <HelpButton
                   title="这些分类是什么？"
-                  content={'【占用明细说明】：\n\n· 每一类都是**互斥**的，加起来正好等于总占用（不会出现"对不上账"）。\n· 标了「可清理」的三类只包含可再生成的临时文件，清掉不会丢任何数据。\n· 「界面偏好与会话」「项目工程文件」「历史快照」「扩展」属于你的数据，只能自己手动删。'}
+                  content={'【占用明细说明】：\n\n· 每一类都是「互斥」的，加起来正好等于总占用（不会出现"对不上账"）。\n· 标了「可清理」的三类只包含可再生成的临时文件，清掉不会丢任何数据。\n· 「界面偏好与会话」「项目工程文件」「历史快照」「扩展」属于你的数据，只能自己手动删。'}
                 />
               </div>
 
@@ -1215,6 +1216,22 @@ export function Settings(props: Props) {
                   </button>
                 </div>
               </div>
+
+              {/* 分组 4：整站备份（v0.4.7 第 7 批）—— 一个 .bcbak 装下整个数据区 */}
+              <div className="fluent-group-title">
+                <span>整站备份（.bcbak）</span>
+                <HelpButton
+                  title="整站备份是什么？"
+                  content={
+                    '【整站备份说明】：\n\n' +
+                    '· 一个 .bcbak 文件里装的是你的全部工程、应用配置与界面偏好，相当于把整个数据区打包带走。\n' +
+                    '· 默认不带历史快照（快照体积通常是工程本体的好几倍），需要时打开开关再导出。\n' +
+                    '· 缓存、日志、临时文件不进备份 —— 它们都能再生成。\n' +
+                    '· 网页版用的是同一种格式，两边可以互相导入。'
+                  }
+                />
+              </div>
+              <BackupPanel />
             </>
           )}
 

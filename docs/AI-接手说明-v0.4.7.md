@@ -159,17 +159,32 @@ v0.4.6 发版时留了三条"基线也失败、不阻塞发版"的遗留。v0.4.
 - PowerShell 对中文/引号很敏感：**别用 `pwsh -Command` 内联长中文或 here-string**，
   写成一次性 `.mjs` 脚本更稳（本版所有批量改动都是这么做的）。
   用 `node -e` 时也不要内联中文。
+- **绝对不要用 `Get-Content -Raw` + `-replace` + `Set-Content` 改源码**（第 7 批真踩了）：
+  这条链路会按系统 ANSI 解码、把整份中文变成乱码，还会把部分多字节字符截断
+  （表现是 TS 报一串 `',' expected`）。改源码一律用 `edit` 工具；
+  真要批量改，写 `.mjs` 用 `fs.readFileSync/writeFileSync` + `'utf8'`。
+- 用 node 改 **CRLF 文件**（如 `docs/开发历程.md`）时注意别把 `\r\n` 变成 `\r\r\n`：
+  只对**新插入的片段**做 `\r?\n → \r\n`，不要对拼好的全文再 replace 一遍。
+  改完用 `(s.match(/\r\r\n/g)||[]).length === 0` 自检。
+
+### 4.4b 界面文案不许写 Markdown
+
+用户明确要求：程序界面里的说明文案不要出现 `**加粗**` 之类 —— 程序不渲染，会原样显示星号。
+要强调就用 `<b>` 或中文引号「」。帮助气泡（`HelpButton`）里的 `content` 同样算界面文案。
 
 ### 4.5 测试
 
 ```bash
 pnpm typecheck      # 必须零错误
-pnpm test:unit      # 表格 36 + 场景逻辑 + 多页 42 + 更新脚本 12
-node tests/e2e/run-probes.mjs          # 全量 73，约 16 分钟
+pnpm test:unit      # 表格 36 + 场景逻辑 + 多页 42 + 整站备份 55 + 更新脚本 18
+node tests/e2e/run-probes.mjs          # 全量 74，约 16~20 分钟
 node tests/e2e/run-probes.mjs <filter> # 只跑名字含 filter 的
 ```
 
 - 探针清单在 `tests/e2e/run-probes.mjs` 的 `PROBES` 数组，**加新探针要登记进去**。
+- 整站备份相关：`probe-v047-backup`（桌面端 58 条）与 `probe-web`（含网页端 41 条）。
+  主进程留了 `BC_AUTO_BACKUP_PATH` / `BC_AUTO_BACKUP_OPEN` 两个自动化出口，
+  探针没法点原生保存/打开框时用它（与 `BC_AUTO_EXPORT_PATH` 同一套约定）。
 - 跑之前先清残留 Electron（单实例锁会让新实例直接退出）：
   `Get-Process electron | Where-Object { $_.Path -like '*BlockCanvas\node_modules*' } | ForEach-Object { $_.Kill() }`
   ——**只杀这个路径下的**，别动用户自己的程序。

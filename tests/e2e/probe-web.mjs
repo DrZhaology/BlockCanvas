@@ -14,6 +14,7 @@
 import { createRequire } from 'module';
 import { resolve } from 'path';
 import { existsSync, statSync, readFileSync } from 'fs';
+import { zipEntriesMeta, zipReadEntry } from '../../src/main/zip.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -199,6 +200,10 @@ async function main() {
   }
 
   // ── ④ 做不到的能力：明确说"不可用"，不能静默失败 ──────────────────
+  // 上一段的「导出 HTML」成功后应用会弹一个 DOM 确认框（新 ConfirmHost 的 .bc-confirm），
+  // 它会盖住后面的 page.click —— 先按掉。注意这是 DOM 弹窗，不是原生 dialog。
+  await page.evaluate(() => { document.querySelector('.bc-confirm-btn')?.click(); });
+  await sleep(300);
   const unavailableProbe = await page.evaluate(async () => {
     const out = {};
     try {
@@ -286,6 +291,118 @@ async function main() {
   check('提供备份与清空两个动作',
     webData.buttons.some((b) => b.includes('导出备份')) && webData.buttons.some((b) => b.includes('清空数据')),
     webData.buttons.join(' / '));
+
+  // ── ⑦ 整站备份 .bcbak（v0.4.7 第 7 批）：网页版也导这个格式 ─────────────
+  //
+  // 用户原话：「网页端直接导出 json 我觉得不太好，能不能新开发一种格式，
+  //            能导出整个 BlockCanvas 的配置……网页端和桌面端共用。」
+  // 这里只验证网页版这一端：面板在、开关默认关、导出的真是 .bcbak（ZIP + manifest 先行），
+  // 并且能把这个文件再导入回来（选文件 → 看到清单 → 执行 → 有结果）。
+  const panel = await page.evaluate(() => ({
+    hasExport: !!document.querySelector('.backup-export-btn'),
+    hasInspect: !!document.querySelector('.backup-inspect-btn'),
+    hasToggle: !!document.querySelector('.backup-snapshot-toggle'),
+    toggleChecked: document.querySelector('.backup-snapshot-toggle')?.checked ?? null,
+    text: (document.querySelector('.fluent-content')?.textContent || '').replace(/\s+/g, '')
+  }));
+  check('网页版备份面板是 .bcbak（不再叫"导出备份（.json）"）',
+    panel.hasExport && panel.hasInspect && !panel.text.includes('导出备份（.json）'),
+    `export=${panel.hasExport} inspect=${panel.hasInspect}`);
+  check('默认不带历史快照（开关默认关，用户拍板）',
+    panel.hasToggle && panel.toggleChecked === false, String(panel.toggleChecked));
+
+  // 开关状态要能记住（存在 localStorage，下次进设置还是你选的那个）
+  const toggleMem = await page.evaluate(() => {
+    const box = document.querySelector('.backup-snapshot-toggle');
+    box?.click();
+    return {
+      checked: box?.checked ?? null,
+      saved: localStorage.getItem('bc-backup-include-snapshots')
+    };
+  });
+  check('「包含历史快照」开关状态会记住',
+    toggleMem.checked === true && toggleMem.saved === '1', JSON.stringify(toggleMem));
+  // 关回去，保持"默认"这条路径被测到
+  await page.evaluate(() => {
+    const box = document.querySelector('.backup-snapshot-toggle');
+    if (box?.checked) box.click();
+  });
+  await sleep(200);
+
+  const dlBefore = (await app.evaluate(() => global.__bcDownloads ?? [])).length;
+  await page.click('.backup-export-btn');
+  await sleep(2500);
+  const allDownloads = await app.evaluate(() => global.__bcDownloads ?? []);
+  const bak = allDownloads.slice(dlBefore).find((d) => /\.bcbak$/i.test(d.name));
+  check('点「导出备份」下载的是 .bcbak',
+    Boolean(bak), allDownloads.slice(dlBefore).map((d) => d.name).join(',') || '(没触发下载)');
+
+  let bakPath = '';
+  if (bak) {
+    bakPath = bak.path;
+    const buf = readFileSync(bakPath);
+    const metas = zipEntriesMeta(buf);
+    const names = metas.map((m) => m.name);
+    check('导出的 .bcbak 是有效的 ZIP 容器', metas.length > 0, `${buf.length}B / ${metas.length} 条目`);
+    check('.bcbak 里 manifest.json 是第一个条目', names[0] === 'manifest.json', names.slice(0, 3).join(','));
+    const man = JSON.parse(zipReadEntry(buf, 'manifest.json').toString('utf8'));
+    check('.bcbak 清单标记来源为网页版', man.createdBy?.host === 'web', JSON.stringify(man.createdBy));
+    check('.bcbak 里带着工程（网页端是 .json，不带素材容器）',
+      names.some((n) => n.startsWith('projects/') && n.endsWith('.json')),
+      names.filter((n) => n.startsWith('projects/')).join(','));
+    check('.bcbak 里带着界面偏好与应用配置',
+      names.includes('config/preferences.json') && names.includes('config/app.json'), names.join(','));
+    check('默认导出不带 snapshots/', !names.some((n) => n.startsWith('snapshots/')),
+      names.filter((n) => n.startsWith('snapshots/')).join(','));
+    check('清单里工程数与实际条目一致',
+      man.counts?.projects === names.filter((n) => n.startsWith('projects/')).length,
+      `${man.counts?.projects} vs ${names.filter((n) => n.startsWith('projects/')).length}`);
+  }
+
+  // 导入：点「选择备份文件」→ 浏览器文件选择框（Electron 壳里能被 Playwright 接管）
+  if (bakPath) {
+    const chooserP = page.waitForEvent('filechooser', { timeout: 6000 }).catch(() => null);
+    await page.click('.backup-inspect-btn');
+    const chooser = await chooserP;
+    if (chooser) await chooser.setFiles(bakPath);
+    await sleep(1200);
+
+    const plan = await page.evaluate(() => {
+      const el = document.querySelector('.backup-plan');
+      if (!el) return null;
+      return {
+        text: (el.textContent || '').replace(/\s+/g, ''),
+        modes: [...el.querySelectorAll('.backup-mode-btn')].map((b) => (b.textContent || '').trim()),
+        active: (el.querySelector('.backup-mode-btn.is-active')?.textContent || '').trim(),
+        hasImport: !!el.querySelector('.backup-import-btn')
+      };
+    });
+    check('选完备份文件后先给清单（工程数 / 快照数 / 体积）',
+      Boolean(plan) && plan.text.includes('个工程') && plan.text.includes('来自网页版'),
+      plan ? plan.text.slice(0, 60) : '(没有 .backup-plan)');
+    check('导入前能选三种冲突策略（覆盖 / 只补缺 / 并存）',
+      Boolean(plan) && plan.modes.length === 3 && plan.hasImport,
+      plan ? plan.modes.join('/') : '(没有策略按钮)');
+
+    if (plan) {
+      await page.click('.backup-import-btn');
+      await sleep(500);
+      // 应用自己的确认框（DOM，不是原生 dialog）
+      const confirmed = await page.evaluate(() => {
+        const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('开始导入'));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      });
+      await sleep(2000);
+      const resultText = await page.evaluate(() =>
+        (document.querySelector('.backup-result')?.textContent || '').replace(/\s+/g, ''));
+      check('导入执行完有结果块（说清楚导入了几个工程）',
+        confirmed && resultText.includes('已导入'), `confirm=${confirmed} result=${resultText.slice(0, 60)}`);
+    }
+  } else {
+    check('导入链路（没有导出文件可回灌）', false, '上一步没拿到 .bcbak');
+  }
 
   // ── ⑤ 没有运行时错误 ──────────────────────────────────────────────
   const realErrs = errs.filter((e) => !/ResizeObserver|Script error/i.test(e));

@@ -93,7 +93,9 @@ export const DOMAIN_OF = {
   // v0.4.7 第 5 批：自绘下拉选择框（全程序统一，替换原生 select）
   '46-v047-select.css': 'overlay',
   // v0.4.7 第 5 批：网页版外壳（顶部菜单条 / 网页版数据面板）
-  '47-v047-web.css': 'shell'
+  '47-v047-web.css': 'shell',
+  // v0.4.7 第 7 批：整站备份面板（.bcbak，桌面端与网页端共用同一个组件）
+  '48-v047-backup.css': 'settings'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

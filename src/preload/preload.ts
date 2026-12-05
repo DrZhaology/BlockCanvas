@@ -62,6 +62,16 @@ contextBridge.exposeInMainWorld('bc', {
   clearBackups: () =>
     ipcRenderer.invoke('backup:clear-all'),
 
+  // 整站备份 .bcbak（v0.4.7 第 7 批）：导出整个 data 的可迁移子集，网页版同格式
+  backupExportAll: (opts: { includeSnapshots?: boolean; includePreferences?: boolean; preferences?: Record<string, string> }) =>
+    ipcRenderer.invoke('backup:export-all', opts),
+  /** 选文件 + 只读清单（主进程留 token，导入时用） */
+  backupInspect: () =>
+    ipcRenderer.invoke('backup:inspect'),
+  /** 按冲突策略执行导入 */
+  backupImport: (payload: { token: string; mode: 'overwrite' | 'skip' | 'keep' }) =>
+    ipcRenderer.invoke('backup:import', payload),
+
   // 会话记忆 Session (类似 Notepad 原地自愈恢复)
   getSession: () =>
     ipcRenderer.invoke('session:get'),

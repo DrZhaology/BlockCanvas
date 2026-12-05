@@ -1,6 +1,7 @@
 // BlockCanvas 渲染进程向主进程暴露的 API（由 preload 注入）
 
 import type { BgTask } from '@lib/taskTypes';
+import type { BackupManifest, BackupImportResult, ImportMode } from '@shared/backup';
 
 export interface ProjectFileInfo {
   fileName: string;
@@ -163,6 +164,41 @@ declare global {
       getAutosaveBackup: (projectName?: string) => Promise<{ ok: boolean; autosave?: any; updatedAt?: string; elementCount?: number }>;
       listBackups: (projectName?: string) => Promise<ProjectFileInfo[]>;
       clearBackups: () => Promise<{ ok: boolean; error?: string }>;
+
+      // ============ 整站备份 .bcbak（v0.4.7 第 7 批，两端同格式）============
+      /**
+       * 把整个数据区打成 .bcbak：全部工程 + 应用配置 + 界面偏好。
+       * 历史快照默认不带（includeSnapshots 打开后才完整写入全部快照）。
+       * 桌面端弹保存框写磁盘；网页端直接下载。
+       */
+      backupExportAll: (opts: {
+        includeSnapshots?: boolean;
+        includePreferences?: boolean;
+        /** localStorage 里的 bc-* 键值（只有渲染层读得到） */
+        preferences?: Record<string, string>;
+      }) => Promise<{
+        ok: boolean;
+        canceled?: boolean;
+        path?: string;
+        fileName?: string;
+        bytes?: number;
+        counts?: { projects: number; snapshots: number; assets: number; preferences: number };
+        error?: string;
+      }>;
+      /** 选一个 .bcbak 并只解析清单（不落盘），返回 token 供导入 */
+      backupInspect: () => Promise<{
+        ok: boolean;
+        canceled?: boolean;
+        token?: string;
+        fileName?: string;
+        bytes?: number;
+        manifest?: BackupManifest;
+        unknownSections?: string[];
+        conflicts?: string[];
+        error?: string;
+      }>;
+      /** 按冲突策略执行导入（覆盖 / 跳过 / 并存） */
+      backupImport: (payload: { token: string; mode: ImportMode }) => Promise<BackupImportResult>;
 
       // 会话记忆 Session (类似 Notepad 原地自愈恢复)
       getSession: () => Promise<{ activeTabId: string | null; tabs: any[]; updatedAt: string } | null>;

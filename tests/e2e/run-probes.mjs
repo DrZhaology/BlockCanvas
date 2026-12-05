@@ -115,7 +115,9 @@ const PROBES = [
   'probe-ui-overflow',
   // v0.4.7 第 4 批：多页工程 —— 页栏（切页 / 改名 / 增删 / 撤销）+ 存读往返 + 多页导出
   'probe-v047-pages',
-  'probe-v047-export'
+  'probe-v047-export',
+  // v0.4.7 第 7 批：整站备份 .bcbak（默认不带快照 / 可选全量 / 三种冲突策略 / 未知目录不丢）
+  'probe-v047-backup'
 ];
 
 const args = process.argv.slice(2);

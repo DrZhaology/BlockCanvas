@@ -14,6 +14,7 @@ import { registerExtensionIpc, extRoot } from './ipc/extensions';
 import { registerProjectIpc } from './ipc/project';
 import { registerUpdateIpc } from './ipc/update';
 import { registerDataIpc } from './ipc/data';
+import { registerBackupArchiveIpc } from './ipc/backup';
 import { registerSystemIpc } from './ipc/system';
 // v0.4.6（R6-18）：媒体编码探测 —— 挂 <video> 之前先读容器头，避开原生解码器报错
 import { probeCodec, codecAdvice } from './codecProbe';
@@ -315,6 +316,8 @@ async function createWindow() {
 // ============ 数据区与存储统计（data:*） ============
 // v0.4.6（R6-4）：整块搬到 ipc/data.ts（它要用 extRoot，所以放在扩展模块之后）
 registerDataIpc();
+  // v0.4.7 第 7 批：整站备份 .bcbak（与网页版同格式）
+  registerBackupArchiveIpc();
 
 // 「打开 zip 所在的文件夹」用：给一个文件路径就定位到它，给目录就打开目录。
 // 帮助中心里的外链（GitHub / 文档站）用系统默认浏览器打开。

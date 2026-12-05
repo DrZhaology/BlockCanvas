@@ -17,6 +17,13 @@
 //                     **绝不静默失败**（点了没反应是最糟的体验）
 import { zipCreateStore, zipListBrowser } from './zipBrowser';
 import { unavailable } from './types';
+import {
+  BACKUP_EXT, M_MANIFEST, D_PROJECTS, D_ASSETS, F_APP_CONFIG, F_PREFERENCES,
+  backupFileName, buildManifest, parseManifest, planImport, safeName as safeEntryName, snapshotPath,
+  importFileName, unknownSectionsOf, emptyImportResult,
+  type BackupManifest, type BackupProjectEntry, type BackupSnapshotEntry, type BackupAssetEntry,
+  type BackupImportResult, type ImportMode
+} from '@shared/backup';
 
 const DB_NAME = 'blockcanvas';
 const DB_VERSION = 1;
@@ -25,6 +32,21 @@ const STORE_KV = 'kv';
 const STORE_ASSETS = 'assets';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+
+/**
+ * 已选好但还没导入的整站备份（v0.4.7 第 7 批）。
+ *
+ * 桌面端把整包字节留在主进程内存里、只给渲染层一个 token；网页端没有主进程，
+ * 就放在这个模块变量里 —— 形状与桌面端一致（token + 条目 + 清单），
+ * 渲染层的 BackupPanel 两边跑同一份代码。
+ */
+let pendingBackup: {
+  token: string;
+  entries: { name: string; data: Uint8Array }[];
+  manifest: BackupManifest;
+  fileName: string;
+  bytes: number;
+} | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
@@ -343,6 +365,266 @@ export function createBrowserBc(version: string, stage: string) {
     },
     listBackups: async () => [],
     clearBackups: async () => { await kvDel('autosave'); return { ok: true }; },
+
+    // ── 整站备份 .bcbak（v0.4.7 第 7 批）：与桌面端同格式 ──────────────
+    backupExportAll: async (opts: {
+      includeSnapshots?: boolean; includePreferences?: boolean; preferences?: Record<string, string>;
+    } = {}) => {
+      try {
+        const includeSnapshots = Boolean(opts.includeSnapshots);
+        const includePreferences = opts.includePreferences !== false;
+        const prefs = includePreferences ? (opts.preferences ?? {}) : {};
+        const enc = new TextEncoder();
+        const entries: { name: string; data: Uint8Array }[] = [];
+        const pj: BackupProjectEntry[] = [];
+
+        // 工程：网页端库里是 { fileName, name, scene, meta }，没有 .bcproj 容器
+        const all = await idb<StoredProject[]>(STORE_PROJECTS, 'readonly', (s) => s.getAll());
+        for (const p of (all ?? []).sort((a, b) => String(a.fileName).localeCompare(String(b.fileName)))) {
+          const fileName = safeEntryName(String(p.name || p.fileName || 'project')) + '.json';
+          const payload = {
+            format: 'BlockCanvas-Project',
+            schemaVersion: 2,
+            name: p.name,
+            scene: p.scene,
+            meta: p.meta ?? {},
+            createdAt: p.createdAt,
+            updatedAt: p.updatedAt
+          };
+          const data = enc.encode(JSON.stringify(payload));
+          const path = `${D_PROJECTS}${fileName}`;
+          entries.push({ name: path, data });
+          pj.push({
+            path, name: p.name || fileName.replace(/\.json$/i, ''), fileName,
+            container: 'json', bytes: data.length, updatedAt: p.updatedAt,
+            pageCount: (p.scene as { pages?: unknown[] } | undefined)?.pages?.length ?? 1
+          });
+        }
+
+        // 历史快照（可选）：kv 里的 backup:<工程>:<时间戳>
+        const sn: BackupSnapshotEntry[] = [];
+        if (includeSnapshots) {
+          const idx = (await kvGet<string[]>('backup-index')) ?? [];
+          for (const key of idx) {
+            const v = await kvGet<{ scene: unknown; timestamp: string }>(key);
+            if (!v || !v.scene) continue;
+            const rest = key.replace(/^backup:/, '');
+            const cut = rest.lastIndexOf(':');
+            const project = cut > 0 ? rest.slice(0, cut) : rest;
+            const timestamp = v.timestamp || new Date().toISOString();
+            const path = snapshotPath(project, timestamp);
+            const data = enc.encode(JSON.stringify({ timestamp, project, scene: v.scene }));
+            entries.push({ name: path, data });
+            sn.push({ project, timestamp, path, bytes: data.length });
+          }
+        }
+
+        // 素材库：assets store 里的原始字节（网页端没有工程内嵌素材，图片就靠这份）
+        const assets: BackupAssetEntry[] = [];
+        const assetRows = await idb<Array<{ name: string; blob: Blob; bytes: number; mtime: string; kind: string }>>(
+          STORE_ASSETS, 'readonly', (s) => s.getAll());
+        for (const a of assetRows ?? []) {
+          try {
+            const buf = new Uint8Array(await a.blob.arrayBuffer());
+            const path = `${D_ASSETS}${safeEntryName(a.name, 'asset')}`;
+            entries.push({ name: path, data: buf });
+            assets.push({ path, name: a.name, bytes: buf.length });
+          } catch { /* 单个素材读不出来就跳过 */ }
+        }
+
+        // 应用配置
+        const cfg = (await kvGet<Record<string, unknown>>('app-config')) ?? {};
+        entries.push({ name: F_APP_CONFIG, data: enc.encode(JSON.stringify(cfg, null, 2)) });
+        if (includePreferences) {
+          entries.push({ name: F_PREFERENCES, data: enc.encode(JSON.stringify(prefs, null, 2)) });
+        }
+
+        const manifest: BackupManifest = buildManifest({
+          version, host: 'web', includeSnapshots, includePreferences,
+          projects: pj, snapshots: sn, assets, preferences: prefs, appConfigIncluded: true
+        });
+        // 清单必须第一个条目
+        const zip = zipCreateStore([
+          { name: M_MANIFEST, data: enc.encode(JSON.stringify(manifest, null, 2)) },
+          ...entries
+        ]);
+        const fileName = backupFileName();
+        downloadBlob(new Blob([zip as unknown as BlobPart], { type: 'application/zip' }), fileName);
+        return { ok: true, fileName, bytes: zip.length, counts: manifest.counts };
+      } catch (e) {
+        return { ok: false, error: String((e as Error)?.message ?? e) };
+      }
+    },
+
+    backupInspect: async () => {
+      try {
+        const files = await pickFiles(`${BACKUP_EXT},application/zip`, false);
+        if (!files.length) return { ok: false, canceled: true };
+        const buf = new Uint8Array(await files[0].arrayBuffer());
+        const entries = await zipListBrowser(buf);
+        const man = entries.find((e) => e.name === M_MANIFEST);
+        const parsed = parseManifest(man?.data ?? null);
+        if (!parsed.ok) return { ok: false, error: parsed.error };
+        const token = `bcbak-${Date.now()}`;
+        pendingBackup = { token, entries, manifest: parsed.manifest, fileName: files[0].name, bytes: buf.length };
+        const existing = ((await idb<StoredProject[]>(STORE_PROJECTS, 'readonly', (s) => s.getAll())) ?? [])
+          .map((p) => String(p.fileName).toLowerCase());
+        return {
+          ok: true,
+          token,
+          fileName: files[0].name,
+          bytes: buf.length,
+          manifest: parsed.manifest,
+          unknownSections: unknownSectionsOf(entries.map((e) => e.name)),
+          conflicts: parsed.manifest.projects
+            .filter((p) => existing.includes(importFileName(p).toLowerCase()))
+            .map((p) => importFileName(p))
+        };
+      } catch (e) {
+        return { ok: false, error: String((e as Error)?.message ?? e) };
+      }
+    },
+
+    backupImport: async (payload: { token: string; mode: ImportMode }): Promise<BackupImportResult> => {
+      const res: BackupImportResult = emptyImportResult();
+      try {
+        const rec = pendingBackup;
+        if (!rec || rec.token !== payload?.token) {
+          return { ...res, ok: false, error: '备份已过期，请重新选择文件' };
+        }
+        const manifest = rec.manifest;
+        res.unknownSections = unknownSectionsOf(rec.entries.map((e) => e.name));
+        const mode: ImportMode = payload.mode === 'skip' || payload.mode === 'keep' ? payload.mode : 'overwrite';
+        const decode = (name: string) => rec.entries.find((e) => e.name === name)?.data ?? null;
+        const existing = ((await idb<StoredProject[]>(STORE_PROJECTS, 'readonly', (s) => s.getAll())) ?? [])
+          .map((p) => String(p.fileName));
+
+        const plan = planImport(existing, manifest.projects, mode);
+        for (const item of plan) {
+          const wantName = importFileName(item.entry);
+          if (item.action === 'skip') { res.skipped.push(wantName); continue; }
+          const target = item.action === 'rename' && item.targetFileName ? item.targetFileName : wantName;
+          try {
+            const raw = decode(item.entry.path);
+            if (!raw) throw new Error('备份里缺少这个工程的数据');
+            let scene: unknown;
+            let name = item.entry.name;
+            let meta: unknown = {};
+            let createdAt: string | undefined;
+            let updatedAt = item.entry.updatedAt;
+            if (item.entry.container === 'json') {
+              const obj = JSON.parse(new TextDecoder().decode(raw)) as {
+                name?: string; scene?: unknown; meta?: unknown; createdAt?: string; updatedAt?: string;
+              };
+              // 有的是纯场景（没有外层包装），两种都吃下来
+              scene = obj.scene ?? obj;
+              name = obj.name || name;
+              meta = obj.meta ?? {};
+              createdAt = obj.createdAt;
+              updatedAt = obj.updatedAt || updatedAt;
+            } else {
+              // 桌面端的 .bcproj：解出清单与场景（素材二进制网页端用不上，跳过）
+              const inner = await zipListBrowser(raw);
+              const im = inner.find((x) => x.name === M_MANIFEST);
+              const isc = inner.find((x) => x.name === 'scene.json');
+              if (!isc) throw new Error('工程容器里没有 scene.json');
+              if (im) {
+                try {
+                  const om = JSON.parse(new TextDecoder().decode(im.data)) as {
+                    name?: string; createdAt?: string; updatedAt?: string; meta?: unknown;
+                  };
+                  name = om.name || name;
+                  createdAt = om.createdAt;
+                  updatedAt = om.updatedAt || updatedAt;
+                  meta = om.meta ?? {};
+                } catch { /* 清单坏了还能靠 scene 恢复 */ }
+              }
+              scene = JSON.parse(new TextDecoder().decode(isc.data));
+            }
+            if (!scene) throw new Error('工程里没有场景数据');
+            const now = new Date().toISOString();
+            await idb(STORE_PROJECTS, 'readwrite', (s) => s.put({
+              fileName: target,
+              name: name || target.replace(/\.bcproj$/i, ''),
+              scene,
+              meta,
+              updatedAt: updatedAt || now,
+              createdAt: createdAt || updatedAt || now,
+              elementCount: countElements((scene as { root?: unknown })?.root)
+            } as StoredProject));
+            res.imported.push(target);
+            if (item.action === 'rename' && item.targetFileName) {
+              res.renamed.push({ from: item.entry.fileName, to: item.targetFileName });
+            }
+          } catch (e) {
+            res.failed.push({ name: item.entry.fileName, error: String((e as Error)?.message ?? e) });
+          }
+        }
+
+        // 历史快照 → kv（沿用网页端原有 key 规则，恢复后"历史快照"面板能直接看到）
+        for (const snap of manifest.snapshots) {
+          try {
+            const raw = decode(snap.path);
+            if (!raw) continue;
+            const obj = JSON.parse(new TextDecoder().decode(raw)) as { timestamp?: string; scene?: unknown };
+            if (!obj.scene) continue;
+            const stamp = snap.timestamp || new Date().toISOString();
+            const key = `backup:${safeEntryName(snap.project || 'project')}:${stamp}`;
+            await kvSet(key, { scene: obj.scene, timestamp: stamp });
+            const idx = (await kvGet<string[]>('backup-index')) ?? [];
+            if (!idx.includes(key)) await kvSet('backup-index', [...idx, key]);
+            res.snapshots += 1;
+          } catch { /* 单条坏掉只跳过 */ }
+        }
+
+        // 素材 → assets store（同名跳过）
+        for (const asset of manifest.assets) {
+          try {
+            const raw = decode(asset.path);
+            if (!raw) continue;
+            const name = safeEntryName(asset.name, 'asset');
+            const exists = await idb<unknown>(STORE_ASSETS, 'readonly', (s) => s.get(name));
+            if (exists) continue;
+            const kind = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(name) ? 'image'
+              : /\.(mp4|webm|mov|m4v|ogv)$/i.test(name) ? 'video'
+                : /\.(mp3|wav|flac|m4a|ogg)$/i.test(name) ? 'audio' : 'other';
+            await idb(STORE_ASSETS, 'readwrite', (s) => s.put({
+              name, blob: new Blob([raw as unknown as BlobPart]), bytes: raw.length,
+              mtime: new Date().toISOString(), kind
+            }));
+            res.assets += 1;
+          } catch { /* 忽略 */ }
+        }
+
+        // 应用配置：合并（不删备份里没有的键）
+        const cfgRaw = decode(F_APP_CONFIG);
+        if (cfgRaw) {
+          try {
+            const cfg = JSON.parse(new TextDecoder().decode(cfgRaw)) as Record<string, unknown>;
+            if (cfg && typeof cfg === 'object') {
+              const cur = (await kvGet<Record<string, unknown>>('app-config')) ?? {};
+              await kvSet('app-config', { ...cur, ...cfg });
+              res.appConfig = true;
+            }
+          } catch { /* 忽略 */ }
+        }
+
+        // 界面偏好交给渲染层写回 localStorage
+        const prefRaw = decode(F_PREFERENCES);
+        if (prefRaw) {
+          try {
+            const prefs = JSON.parse(new TextDecoder().decode(prefRaw)) as Record<string, string>;
+            if (prefs && typeof prefs === 'object') res.preferences = prefs;
+          } catch { /* 忽略 */ }
+        }
+
+        pendingBackup = null;
+        res.ok = res.failed.length === 0;
+        return res;
+      } catch (e) {
+        return { ...res, ok: false, error: String((e as Error)?.message ?? e) };
+      }
+    },
 
     // ── ② 换形态：存储统计（浏览器里就是 IndexedDB 用量）───────────────
     getDataPaths: async () => ({
