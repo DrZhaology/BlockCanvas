@@ -213,9 +213,16 @@ export function registerExportIpc(): void {
   /**
    * 导出"网站文件夹"：index.html + assets/*（直接扔到静态托管就能上线）。
    * 会挂一个可见任务，进度能在工具栏「任务」里看到。
+   *
+   * v0.4.7 第 4 批（多页工程）：payload 多一个可选的 `pages: [{ path, html }]`。
+   *   · 不传 = 单页，行为和以前完全一样；
+   *   · 传了 = 逐页写各自的 html（`about.html` / `index.html`…），**素材只拷一份**：
+   *     两页引用同一张图时若各拷一次会变成 `a.png` + `a-2.png`，体积翻倍还难维护，
+   *     所以这里用 `copiedByFile` 记住"这个源文件已经拷成哪个相对路径了"。
    */
   ipcMain.handle('export:site', async (_evt, payload: {
     html: string; scene: unknown; projectName?: string; projectPath?: string;
+    pages?: { path: string; html: string }[];
   }) => {
     const { html, scene, projectName = '我的网页', projectPath = '' } = payload || ({} as never);
     const key = String(projectPath || projectName || '').trim();
@@ -240,10 +247,17 @@ export function registerExportIpc(): void {
       outDir = res.filePaths[0];
     }
 
+    // 多页：每页一个 html 文件；单页沿用 htmlFileName（可能是用户选的文件名）
+    const pageList: { path: string; html: string }[] = (() => {
+      const raw = Array.isArray(payload?.pages) ? payload.pages.filter((p) => p && p.html) : [];
+      if (raw.length > 1) return raw;
+      return [{ path: htmlFileName, html }];
+    })();
+
     const task = startManualTask({
       kind: 'export',
       title: `导出网站《${projectName}》`,
-      detail: '准备导出…',
+      detail: pageList.length > 1 ? `准备导出 ${pageList.length} 个页面…` : '准备导出…',
       dest: outDir
     });
 
@@ -252,9 +266,11 @@ export function registerExportIpc(): void {
       const assetsDir = join(outDir, 'assets');
       const projectDir = projectPath ? join(projectPath, '..') : '';
 
-      // ② 收集 HTML 里所有本地媒体引用
+      // ② 收集**所有页面** HTML 里的本地媒体引用（多页共享一份素材清单）
       const refs = new Set<string>();
-      for (const m of html.matchAll(/(?:bc-img:\/\/(?:asset|file)\/[^"'\\\s)]+)/g)) refs.add(m[0]);
+      for (const p of pageList) {
+        for (const m of p.html.matchAll(/(?:bc-img:\/\/(?:asset|file)\/[^"'\\\s)]+)/g)) refs.add(m[0]);
+      }
       const total = refs.size;
       updateManualTask(task.id, {
         detail: total > 0 ? `正在处理 ${total} 个媒体文件…` : '正在写入 HTML…',
@@ -262,7 +278,9 @@ export function registerExportIpc(): void {
         total
       });
 
-      let outHtml = html;
+      const htmlByPage = pageList.map((p) => p.html);
+      /** 源文件 → 已经拷进 assets/ 的相对路径（多页共用，避免同一张图拷成 a.png / a-2.png） */
+      const copiedByFile = new Map<string, string>();
       let copied = 0;
       let crossDrive = 0;
       let idx = 0;
@@ -276,27 +294,39 @@ export function registerExportIpc(): void {
         if (!file || !existsSync(file)) continue;
         const rel = toRelFromPath(file, outDir);
         if (rel.crossDrive) crossDrive += 1;
-        // 拷进 assets/（重名加序号）
-        let destName = '';
-        try {
-          mkdirSync(assetsDir, { recursive: true });
-          destName = uniqueFileName(assetsDir, basename(file));
-          copyFileSync(file, join(assetsDir, destName));
-          copied += 1;
-        } catch {
-          // 拷不过去就退回内联 data URI（宁可文件大，也不破图）
+        // 拷进 assets/（重名加序号）；同一源文件只拷一次
+        let destRel = copiedByFile.get(file) || '';
+        if (!destRel) {
           try {
-            const buf = readFileSync(file);
-            outHtml = outHtml.split(ref).join(`data:${mediaMimeOf(file)};base64,${buf.toString('base64')}`);
-          } catch { /* 彻底读不到就保持原样 */ }
-          continue;
+            mkdirSync(assetsDir, { recursive: true });
+            const destName = uniqueFileName(assetsDir, basename(file));
+            copyFileSync(file, join(assetsDir, destName));
+            destRel = `assets/${destName}`;
+            copiedByFile.set(file, destRel);
+            copied += 1;
+          } catch {
+            // 拷不过去就退回内联 data URI（宁可文件大，也不破图）
+            try {
+              const buf = readFileSync(file);
+              const dataUri = `data:${mediaMimeOf(file)};base64,${buf.toString('base64')}`;
+              for (let i = 0; i < htmlByPage.length; i++) htmlByPage[i] = htmlByPage[i].split(ref).join(dataUri);
+            } catch { /* 彻底读不到就保持原样 */ }
+            continue;
+          }
         }
-        outHtml = outHtml.split(ref).join(`assets/${destName}`);
+        for (let i = 0; i < htmlByPage.length; i++) htmlByPage[i] = htmlByPage[i].split(ref).join(destRel);
       }
 
       updateManualTask(task.id, { detail: '正在写入 HTML 文件…', pct: 88 });
-      const htmlPath = join(outDir, htmlFileName);
-      writeFileSync(htmlPath, outHtml, 'utf-8');
+      const written: string[] = [];
+      pageList.forEach((p, i) => {
+        // 同一页的 path 可能被用户改成带目录的写法，统一只取文件名（导出目录是平的）
+        const name = basename(String(p.path || 'index.html')) || 'index.html';
+        const file = join(outDir, name);
+        writeFileSync(file, htmlByPage[i], 'utf-8');
+        written.push(file);
+      });
+      const htmlPath = written[0];
 
       // ③ 顺手存一份工程副本（与以前一致：HTML + bcproj 双写）
       updateManualTask(task.id, { detail: '正在保存工程副本…', pct: 94 });
@@ -316,9 +346,9 @@ export function registerExportIpc(): void {
       rememberExportDir(key, outDir);
       finishManualTask(task.id, {
         ok: true,
-        detail: `已导出到 ${outDir}（复制 ${copied} 个媒体文件${crossDrive > 0 ? `，${crossDrive} 个跨盘符保留绝对路径` : ''}）`
+        detail: `已导出到 ${outDir}（${written.length > 1 ? `${written.length} 个页面，` : ''}复制 ${copied} 个媒体文件${crossDrive > 0 ? `，${crossDrive} 个跨盘符保留绝对路径` : ''}）`
       });
-      return { ok: true, outDir, htmlPath, copied, crossDrive, projectPath: savedProject };
+      return { ok: true, outDir, htmlPath, files: written, copied, crossDrive, projectPath: savedProject };
     } catch (e) {
       finishManualTask(task.id, { ok: false, error: (e as Error).message });
       return { ok: false, error: (e as Error).message };

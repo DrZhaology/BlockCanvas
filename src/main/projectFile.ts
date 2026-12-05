@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, readdir
 import { join, dirname, basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { zipCreate, zipReadEntry, zipNames, looksLikeZip, type ZipEntry } from './zip';
+import { normalizePages, toStoredScene, pageCount } from '../shared/scenePages';
 
 // ============================================================================
 // BlockCanvas · 工程文件容器（.bcproj）
@@ -337,7 +338,8 @@ export function readProject(path: string): ReadResult {
       const scenePath = manifest.sections.scene || SCENE;
       const sceneRaw = zipReadEntry(buf, scenePath);
       if (!sceneRaw) return { ok: false, error: `容器里找不到场景数据（${scenePath}）` };
-      const scene = JSON.parse(sceneRaw.toString('utf8'));
+      // v0.4.7：多页场景读进来时做一次归一化（单页文件原样返回，形状一个字节不变）
+      const scene = normalizePages(JSON.parse(sceneRaw.toString('utf8')) as { root: unknown; pages?: never; activePageId?: string });
 
       // 其它 section：认识的（现在是 blocks）读出来；不认识的忽略但**不丢**
       const extraSections: Record<string, unknown> = {};
@@ -354,10 +356,11 @@ export function readProject(path: string): ReadResult {
 
     // —— v1：纯 JSON ——
     const raw = JSON.parse(buf.toString('utf8')) as Record<string, unknown>;
-    const scene = raw.scene;
-    if (!scene || typeof scene !== 'object') {
+    const rawScene = raw.scene;
+    if (!rawScene || typeof rawScene !== 'object') {
       return { ok: false, error: '文件不是有效的 BlockCanvas 工程文件（缺少 scene）' };
     }
+    const scene = normalizePages(rawScene as { root: unknown; pages?: never; activePageId?: string });
     const manifest = normalizeManifest(raw as Partial<ProjectManifest>, '<inline>');
     const payload: ProjectPayload = { ...manifest, scene, container: 'json' };
     return { ok: true, payload, container: 'json' };
@@ -401,6 +404,10 @@ export function writeProject(path: string, input: WriteProjectInput): WriteResul
       if (prev.ok && prev.manifest?.createdAt) createdAt = prev.manifest.createdAt;
     }
 
+    // v0.4.7：落盘前把"当前页的权威副本"同步回页表；
+    // 单页工程会被剥成 v2 形状（不写 pages）—— 老文件另存后形状不变。
+    const storedScene = toStoredScene(input.scene as { root: unknown; pages?: { id: string; name: string; path: string; root: unknown }[]; activePageId?: string });
+
     const entries: ZipEntry[] = [];
     const assetRefs: ProjectAssetRef[] = [];
 
@@ -423,6 +430,9 @@ export function writeProject(path: string, input: WriteProjectInput): WriteResul
     }
 
     // 3) manifest（必须**第一个**写：只读它就能列出工程）
+    //    v0.4.7：多页工程把页数写进 meta.pageCount —— 列表页据此显示「网站项目」，
+    //    单页工程不写这个字段（保持老文件的 manifest 形状）。
+    const pagesInMeta = pageCount(storedScene);
     const manifest: ProjectManifest = {
       format: PROJECT_FORMAT,
       schemaVersion: SCHEMA_VERSION,
@@ -430,7 +440,7 @@ export function writeProject(path: string, input: WriteProjectInput): WriteResul
       createdAt: createdAt || nowIso(),
       updatedAt: nowIso(),
       app: appInfo(),
-      meta: input.meta || {},
+      meta: pagesInMeta > 1 ? { ...(input.meta || {}), pageCount: pagesInMeta } : (input.meta || {}),
       sections,
       assets: assetRefs,
       version: `${SCHEMA_VERSION}.0.0`   // v1 兼容字段
@@ -438,7 +448,7 @@ export function writeProject(path: string, input: WriteProjectInput): WriteResul
     entries.unshift({ name: MANIFEST, data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') });
 
     // 4) 场景（**紧凑 JSON**，不美化：省掉 ~48% 体积）
-    entries.push({ name: SCENE, data: Buffer.from(JSON.stringify(input.scene), 'utf8') });
+    entries.push({ name: SCENE, data: Buffer.from(JSON.stringify(storedScene), 'utf8') });
 
     const zipBuf = zipCreate(entries);
     atomicWrite(path, zipBuf);
@@ -513,7 +523,10 @@ export function migrateProjectFile(path: string): MigrateResult {
       try { unlinkSync(tmp); } catch { /* 忽略 */ }
       return { status: 'failed', error: '读回校验失败：' + back.error };
     }
-    const same = JSON.stringify(back.payload.scene) === JSON.stringify(legacy.scene);
+    //      · v0.4.7：比较**归一化后**的形状 —— 多页场景写盘时会补 activePageId，
+    //        拿它和原始 JSON 直接比字符串必然不等（这不是迁移失败）。
+    const same = JSON.stringify(back.payload.scene) ===
+      JSON.stringify(normalizePages(legacy.scene as { root: unknown; pages?: never; activePageId?: string }));
     if (!same) {
       try { unlinkSync(tmp); } catch { /* 忽略 */ }
       return { status: 'failed', error: '读回校验失败：场景内容不一致' };

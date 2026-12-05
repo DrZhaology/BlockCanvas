@@ -16,6 +16,7 @@ import { AnchoredPanel } from './AnchoredPanel';
 import { PortraitToolbar } from './portrait/PortraitToolbar';
 import { TaskButton } from './TaskButton';
 import { appAlert } from '@lib/appConfirm';
+import { pageCount, collectPages } from '@shared/scenePages';
 import { Icon, resolveIconName, type IconName } from './Icon';
 
 // BlockCanvas · 顶部工具栏（全按钮自由池 + 二级工具组）
@@ -160,13 +161,31 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
      * 只有拿到"导出目录"，才能把每个媒体按它算相对写法、并把文件一起拷过去；
      * 整个过程在主进程里是一条任务，工具栏「任务」能看到进度。
      */
-    const result = exportHTML(useScene.getState().scene);
+    const sceneNow = useScene.getState().scene;
+    const result = exportHTML(sceneNow);
     const tab = useTabStore.getState().tabs.find((t) => t.id === useTabStore.getState().activeTabId);
+
+    /**
+     * v0.4.7 第 4 批（多页工程）：多页时逐页导出 HTML。
+     *
+     * 每页的站级设置（设计变量 / 快速设置 / 全局 CSS）本来就在场景顶层，
+     * 所以"换掉 root 再导一次"就能得到该页完整独立的 HTML —— 不需要新的导出器。
+     * 单页工程仍然是原来那条路径（`pages` 不传，主进程一行都不变）。
+     */
+    const multi = pageCount(sceneNow) > 1;
+    const pages = multi
+      ? collectPages(sceneNow).map((p) => ({
+        path: p.path,
+        html: exportHTML({ ...sceneNow, root: p.root }).html
+      }))
+      : undefined;
+
     const res = await window.bc.exportSite({
       html: result.html,
-      scene: useScene.getState().scene,
+      scene: sceneNow,
       projectName: tab?.name || '我的网页',
-      projectPath: tab?.filePath || ''
+      projectPath: tab?.filePath || '',
+      ...(pages ? { pages } : {})
     });
     if (res.canceled) return;
     if (!res.ok) {
@@ -182,7 +201,10 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
       : '';
     void appAlert(
       '网站已导出到：\n' + res.outDir +
-      '\n\n入口文件：index.html' + (res.projectPath ? '\n工程副本：' + res.projectPath : '') +
+      (pages
+        ? `\n\n共 ${pages.length} 个页面：${pages.map((p) => p.path).join('、')}`
+        : '\n\n入口文件：index.html') +
+      (res.projectPath ? '\n工程副本：' + res.projectPath : '') +
       extra + cross +
       '\n\n下次导出会自动用这个文件夹。',
       '导出成功'

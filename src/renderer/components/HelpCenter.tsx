@@ -349,6 +349,10 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
   const pendingJump = useRef<string>(initialTarget?.id ?? '');
   /** v0.4.5：跳转时要用黄色荧光笔标出的关键词（来自首页搜索） */
   const pendingKeyword = useRef<string>(initialTarget?.q ?? '');
+  /** v0.4.7：最近一次成功跳转的落点（内容被重建时用来把标记补回来，见下面 innerHTML 那个 effect） */
+  const lastJump = useRef<{ id: string; q: string; at: number } | null>(null);
+  /** v0.4.7：上一次写进 DOM 的 html（用来区分"文档换了"和"只是搜索词变了"） */
+  const lastHtml = useRef<string>('');
   /** 标题锚点 slug → 元素 id（文档里的 `[x](#锚点)` 靠它跳转） */
   const slugMap = useRef<Map<string, string>>(new Map());
 
@@ -537,6 +541,8 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
   useEffect(() => {
     const root = docRef.current;
     if (!root) return;
+    const htmlChanged = lastHtml.current !== html;
+    lastHtml.current = html;
     root.innerHTML = html;
     postProcess(root);
     if (!query.trim()) { setHits(0); return; }
@@ -570,6 +576,28 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
       }
       t.parentNode?.replaceChild(frag, t);
     }
+    if (htmlChanged) {
+      /**
+       * v0.4.7：**落点标黄会被"文档热加载"冲掉**（这是真 bug，不是探针问题）。
+       *
+       * 开发态打开帮助中心时会异步 `getDoc()` 读三份文档的磁盘最新版（见下面的 effect），
+       * 读回来 → `mdMap` 变 → `html` 变 → 本 effect 重建 innerHTML —— 于是 60ms 后
+       * 打的 `.bc-doc-hit` 标记连同滚动位置一起被冲掉，用户看到的是"跳过来了但没标黄"。
+       * 文档越大（比如开发历程 5000 行）磁盘读+渲染越慢，这个竞态就越容易命中。
+       *
+       * 处理：内容被重建时，如果刚点过搜索结果（2.5 秒内），把标记和落点补回来。
+       * 只在 html 真的换了才补 —— 同一个 html 下的搜索词变化不该反复抢滚动。
+       */
+      const lj = lastJump.current;
+      if (lj && Date.now() - lj.at < 2500) {
+        const el = root.querySelector('#' + CSS.escape(lj.id)) as HTMLElement | null;
+        const sc = scrollRef.current;
+        if (el && sc) {
+          if (lj.q) markKeywordInSection([el, ...sectionBodyOf(el)], lj.q);
+          centerAndFlash(el, sc);
+        }
+      }
+    }
     setHits(count);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, html]);
@@ -585,6 +613,7 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
       const el = docRef.current?.querySelector('#' + CSS.escape(id)) as HTMLElement | null;
       const scroller = scrollRef.current;
       if (el && scroller) {
+        lastJump.current = { id, q: kw, at: Date.now() };
         // 先标黄（会影响行高，所以要**在滚动之前**做，否则落点会偏）
         if (kw) markKeywordInSection([el, ...sectionBodyOf(el)], kw);
         centerAndFlash(el, scroller);

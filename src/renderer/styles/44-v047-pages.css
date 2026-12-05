@@ -1,0 +1,204 @@
+/* ============================================================================
+   v0.4.7 第 4 批 · 页面栏（多页工程）
+   ----------------------------------------------------------------------------
+   一个工程里放多页 = 一个小网站。栏体挂在工具栏下方、画布上方，一行 30px：
+      页面   [ 首页 ×] [ 关于 ×] [ ＋ ]
+
+   为什么是"细栏"而不是面板：
+     · 多页是**结构**，不是编辑内容 —— 用户看一眼就知道这站有几个页面就够；
+     · 竖屏（data-shell="stack"）高度紧张，只有 26px，图标级密度。
+
+   视觉沿用 Fluent：栏体 = 面板底 + 一条下边框；当前页 = 白底 + 主色文字 + 内描边，
+   非当前页 = 透明底 + 次级文字；＋ 是虚线描边（可添加）。
+   ========================================================================== */
+
+.page-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--surface-1, #f8fafc);
+  border-bottom: 1px solid var(--line, #e5e7eb);
+  /* 页栏是结构层：不参与画布的层叠上下文，也不吃画布的点击 */
+  z-index: 3;
+  position: relative;
+}
+
+.page-bar-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--text-3, #94a3b8);
+  user-select: none;
+}
+
+.page-bar-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.page-bar-list::-webkit-scrollbar { display: none; }
+
+/* ── 单个页面 ─────────────────────────────────────────────────────────────── */
+.page-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 4px 0 9px;
+  border-radius: var(--r-1, 8px);
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-2, #475569);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms var(--ease-out, ease), color 140ms var(--ease-out, ease),
+              border-color 140ms var(--ease-out, ease);
+}
+
+.page-chip:hover {
+  background: var(--surface-2, #ffffff);
+  border-color: var(--line, #e5e7eb);
+  color: var(--text-1, #0f172a);
+}
+
+/* 当前页：白底 + 主色文字 + 内描边（不用外阴影，避免和画布的选中框混淆） */
+.page-chip.is-active {
+  background: var(--surface-2, #ffffff);
+  border-color: color-mix(in srgb, var(--accent, #1e88e5) 38%, transparent);
+  color: var(--accent, #1e88e5);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, #1e88e5) 18%, transparent) inset;
+}
+
+.page-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent, #1e88e5) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.page-chip-name {
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 删除 ×：默认不占位，悬浮/当前页才出现（一行里堆满 × 会很吵） */
+.page-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3, #94a3b8);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out, ease), background-color 120ms var(--ease-out, ease),
+              color 120ms var(--ease-out, ease);
+}
+.page-chip:hover .page-chip-x,
+.page-chip.is-active .page-chip-x { opacity: 1; }
+.page-chip-x:hover { background: rgba(220, 38, 38, .12); color: #dc2626; }
+
+/* 就地改名：输入框撑满卡片宽度，字体和 chip 一致（避免"一点改名就跳一下"） */
+.page-chip.is-editing { padding-right: 9px; }
+.page-chip-input {
+  width: 104px;
+  height: 18px;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent, #1e88e5) 55%, transparent);
+  border-radius: 5px;
+  background: var(--surface-2, #ffffff);
+  color: var(--text-1, #0f172a);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+/* ── 新建页 ───────────────────────────────────────────────────────────────── */
+.page-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px dashed var(--line-strong, #cbd5e1);
+  border-radius: var(--r-1, 8px);
+  background: transparent;
+  color: var(--text-2, #475569);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out, ease), color 140ms var(--ease-out, ease),
+              border-color 140ms var(--ease-out, ease);
+}
+.page-add:hover {
+  background: var(--surface-2, #ffffff);
+  border-color: var(--accent, #1e88e5);
+  color: var(--accent, #1e88e5);
+}
+
+/* ── 竖屏：高度与密度都收一档（底部两条操作栏已经占了不少） ─────────────────── */
+.app[data-shell='stack'] .page-bar {
+  height: 26px;
+  padding: 0 8px;
+  gap: 6px;
+}
+.app[data-shell='stack'] .page-bar-label { display: none; }
+.app[data-shell='stack'] .page-chip { height: 20px; padding-left: 8px; font-size: 11px; }
+.app[data-shell='stack'] .page-chip-name { max-width: 96px; }
+.app[data-shell='stack'] .page-add { width: 20px; height: 20px; }
+
+/* ── 深色：页栏是"面板"，跟着面板底走（等语义变量层落地后这两条可以删） ─────── */
+html[data-bc-dark] .page-bar {
+  background: #151b28;
+  border-bottom-color: #2a3444;
+}
+html[data-bc-dark] .page-chip { color: #a8b4c6; }
+html[data-bc-dark] .page-chip:hover,
+html[data-bc-dark] .page-chip.is-active { background: #1b2231; }
+html[data-bc-dark] .page-chip.is-active { color: #4c9ff0; }
+html[data-bc-dark] .page-chip-input { background: #1b2231; color: #e8edf6; }
+html[data-bc-dark] .page-add { border-color: #3b4759; color: #a8b4c6; }
+
+/* ============================================================================
+   程序内确认框（v0.4.7 第 4 批 · ConfirmHost）
+   ----------------------------------------------------------------------------
+   36-v046-portrait.css 里那套 `.bc-confirm-*` 是**按竖屏写的**：按钮竖排、44px 高、
+   面板窄。桌面端把两个键竖着堆在窗口正中很奇怪，所以这里只在 split 外壳下收成一行。
+   正文要保留换行 —— 各处 `appConfirm` 的 body 都是多段文本（用 \n 分段）。
+   ========================================================================== */
+.bc-confirm-body { white-space: pre-line; }
+
+.app[data-shell='split'] .bc-confirm { width: min(430px, 100%); }
+.app[data-shell='split'] .bc-confirm-actions {
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.app[data-shell='split'] .bc-confirm-btn {
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+

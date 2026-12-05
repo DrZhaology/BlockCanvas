@@ -236,10 +236,15 @@ export function createBrowserBc(version: string, stage: string) {
       return { ok: true, htmlPath: base + '.zip', projectPath: '' };
     },
 
-    /** 导出"网站文件夹" → 浏览器里是同一个思路（zip） */
-    exportSite: async (payload: { html: string; scene: unknown; projectName?: string }) => {
+    /** 导出"网站文件夹" → 浏览器里是同一个思路（zip）。v0.4.7：多页 = zip 里多个 html */
+    exportSite: async (payload: { html: string; scene: unknown; projectName?: string; pages?: { path: string; html: string }[] }) => {
       const base = safeName(payload.projectName ?? 'site');
-      const zip = zipCreateStore([{ name: 'index.html', data: new TextEncoder().encode(payload.html) }]);
+      const list = payload.pages && payload.pages.length > 1 ? payload.pages : null;
+      const entries = list
+        // 浏览器侧只有 zip：文件名只取最后一段（和主进程导出的"目录是平的"一致）
+        ? list.map((p) => ({ name: String(p.path || 'index.html').replace(/^.*[\\/]/, ''), data: new TextEncoder().encode(p.html) }))
+        : [{ name: 'index.html', data: new TextEncoder().encode(payload.html) }];
+      const zip = zipCreateStore(entries);
       downloadBlob(new Blob([zip as unknown as BlobPart], { type: 'application/zip' }), base + '.zip');
       return { ok: true, outDir: '', htmlPath: base + '.zip', copied: 0, crossDrive: 0 };
     },

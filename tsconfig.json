@@ -24,7 +24,8 @@
       "@renderer/*": ["src/renderer/*"],
       "@store/*": ["src/renderer/store/*"],
       "@lib/*": ["src/renderer/lib/*"],
-      "@comp/*": ["src/renderer/components/*"]
+      "@comp/*": ["src/renderer/components/*"],
+      "@shared/*": ["src/shared/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],

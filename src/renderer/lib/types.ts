@@ -258,8 +258,27 @@ export type Breakpoint = 'desktop' | 'tablet' | 'mobile';
 
 export const BREAKPOINTS = ['desktop', 'tablet', 'mobile'] as const;
 
+/**
+ * 多页工程的一页（v0.4.7 第 4 批）。纯逻辑见 `src/shared/scenePages.ts`。
+ *
+ * ⚠ 只有**多页**（≥2 页）或用户改过唯一那页的名字/路径时，`pages` 才会写进工程文件；
+ *   单页工程的 scene.json 形状和 v0.4.6 完全一致（`root` 就是唯一那页）。
+ */
+export interface ScenePage {
+  id: string;
+  /** 页栏上显示的名字，如「首页」「关于我们」 */
+  name: string;
+  /** 导出时的文件名，如 `index.html` / `about.html`（多页导出时靠它连页面间链接） */
+  path: string;
+  root: SceneElement;
+}
+
 export interface SceneGraph {
-  root: SceneElement; // <body> 角色
+  root: SceneElement; // <body> 角色。**多页时 = 当前页的权威副本**
+  /** 页表（可选：老工程 / 单页工程没有这个字段，一律按 1 页处理） */
+  pages?: ScenePage[];
+  /** 当前页 id（老工程等价于 p_default） */
+  activePageId?: string;
   selectedId: string | null; // 当前选中元素（多选时的"主选中"，Ctrl+A/拷贝等以其为准）
   selectedIds: string[]; // 多选集合（阶段2：Ctrl+点击 / Ctrl+A / 拖框选中）
   // 用户全局 CSS 文本（阶段3）：进导出 <style> 块末尾，可覆盖自动生成的样式类

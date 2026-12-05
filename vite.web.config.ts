@@ -34,7 +34,8 @@ export default defineConfig({
       '@renderer': resolve(__dirname, 'src/renderer'),
       '@comp': resolve(__dirname, 'src/renderer/components'),
       '@store': resolve(__dirname, 'src/renderer/store'),
-      '@lib': resolve(__dirname, 'src/renderer/lib')
+      '@lib': resolve(__dirname, 'src/renderer/lib'),
+      '@shared': resolve(__dirname, 'src/shared')
     }
   },
   plugins: [

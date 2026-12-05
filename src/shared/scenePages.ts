@@ -1,0 +1,241 @@
+// ============================================================================
+// BlockCanvas · 多页工程（pages）的纯逻辑（v0.4.7 第 4 批）
+// ----------------------------------------------------------------------------
+// 为什么放 `src/shared/`：主进程（读写 .bcproj）和渲染层（页栏 / 切页 / 导出）
+// 都要用同一套规则，放到任一侧都会变成"另一侧 import 我"，破坏 main / renderer 分界。
+//
+// 设计要点（对应 docs/v0.4.5-待实施-多页与深色插件化.md 第二节，有两点按实测调整）：
+//
+//   1. **单页工程的文件形状一个字节都不变**。
+//      只有「≥2 页」或「用户改过唯一那页的名字 / 路径」时才往 scene.json 里写 `pages`。
+//      否则每次保存都会把 root 存两遍（root + pages[0].root），体积直接翻倍，
+//      而且 `probe-projectfile` 那条「读回场景一致」的往返断言会当场变红。
+//
+//   2. **不动 manifest 的 schemaVersion（仍是 2）**。
+//      容器结构（manifest.json + scene.json + assets/）没有任何变化，`pages` 只是
+//      scene.json 里**新增的可选字段** —— 老版本程序读到它直接忽略，用 `root` 渲染首页；
+//      新版本读到没有 `pages` 的文件就当成单页。真要升到 3，等出现了**不兼容**的改动再说
+//      （现在升会让 `migrateProjectFile` 对每个老文件报"暂无升级路径"，纯噪音）。
+//
+//   3. **`root` 永远是"当前页的权威副本"**（前向兼容镜像）。
+//      页内所有编辑只改 `scene.root`；切页 / 保存 / 导出前才用 `collectPages()`
+//      把它写回 `pages[activePageId].root`。这样渲染层那几百处 `scene.root` 一行都不用改。
+//
+//   4. 纯函数、零依赖 —— `tests/unit/scene-pages.test.mjs` 直接用 Node 的类型剥离跑。
+// ============================================================================
+
+/** 单页工程里那一页的固定 id（老文件升级上来就是它，保证迁移结果稳定可断言） */
+export const DEFAULT_PAGE_ID = 'p_default';
+export const DEFAULT_PAGE_NAME = '首页';
+export const DEFAULT_PAGE_PATH = 'index.html';
+/** 新页默认文件名前缀（真正落盘前会用序号去重） */
+export const PAGE_PATH_SUFFIX = '.html';
+
+/** 一页：名字给人看，path 是导出时的文件名，root 是这页的元素树 */
+export interface ScenePage<R = unknown> {
+  id: string;
+  name: string;
+  path: string;
+  root: R;
+}
+
+/** 带页表的最小场景形状（真实的 SceneGraph 比这多字段，多出来的原样透传） */
+export interface PagedSceneLike<R = unknown> {
+  root: R;
+  pages?: ScenePage<R>[];
+  activePageId?: string;
+}
+
+export function makeDefaultPage<R>(root: R, name = DEFAULT_PAGE_NAME, path = DEFAULT_PAGE_PATH): ScenePage<R> {
+  return { id: DEFAULT_PAGE_ID, name, path, root };
+}
+
+/** 这个场景是不是一页（老文件 / 从来没加过页） */
+export function isSinglePage(scene: PagedSceneLike<unknown> | null | undefined): boolean {
+  return !Array.isArray(scene?.pages) || scene!.pages!.length === 0;
+}
+
+/** 页数（老文件算 1 页） */
+export function pageCount(scene: PagedSceneLike<unknown> | null | undefined): number {
+  if (!scene) return 0;
+  return Array.isArray(scene.pages) && scene.pages.length ? scene.pages.length : 1;
+}
+
+/** 当前页 id（老文件 = 默认页）；`pages` 里的 activePageId 失效时退到第一页 */
+export function activePageIdOf(scene: PagedSceneLike<unknown> | null | undefined): string {
+  if (!scene || isSinglePage(scene)) return DEFAULT_PAGE_ID;
+  const pages = scene.pages!;
+  const hit = pages.find((p) => p.id === scene.activePageId);
+  return (hit || pages[0]).id;
+}
+
+/** 当前页的 id / name / path（页栏高亮与导出文件名要用） */
+export function activePageOf<R>(scene: PagedSceneLike<R>): ScenePage<R> {
+  if (isSinglePage(scene)) return makeDefaultPage(scene.root);
+  const pages = scene.pages!;
+  const hit = pages.find((p) => p.id === scene.activePageId) || pages[0];
+  return hit;
+}
+
+/**
+ * 把 `scene.root`（权威副本）写回当前页，返回**完整的页数组**。
+ * 老文件（无 pages）会凭空造出默认页 —— 所以它同时是"加第二页前的准备动作"。
+ */
+export function collectPages<R>(scene: PagedSceneLike<R>): ScenePage<R>[] {
+  if (isSinglePage(scene)) return [makeDefaultPage(scene.root)];
+  const activeId = activePageIdOf(scene);
+  return scene.pages!.map((p) => (p.id === activeId ? { ...p, root: scene.root } : p));
+}
+
+/** 生成一个新页 id：`p1` / `p2` …（按现有 id 的最大序号 +1，纯函数、可断言） */
+export function nextPageId(pages: ScenePage<unknown>[]): string {
+  let max = 0;
+  for (const p of pages) {
+    const m = /^p(\d+)$/.exec(p.id);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `p${max + 1}`;
+}
+
+/** `about.html` / `about` / `关于` → 保证带上 `.html` 且不含路径分隔符与非法字符 */
+export function normalizePagePath(input: string, fallback = DEFAULT_PAGE_PATH): string {
+  let s = String(input || '').trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '-');
+  if (!s) s = fallback;
+  if (!/\.html?$/i.test(s)) s += PAGE_PATH_SUFFIX;
+  return s;
+}
+
+/** 同目录下不重复的文件名（导出多页时用；`index.html` 被占就 `index-2.html`） */
+export function uniquePagePath(want: string, taken: string[]): string {
+  const base = normalizePagePath(want);
+  const lower = new Set(taken.map((t) => t.toLowerCase()));
+  if (!lower.has(base.toLowerCase())) return base;
+  const stem = base.replace(/\.html?$/i, '');
+  for (let i = 2; i < 1000; i++) {
+    const cand = `${stem}-${i}${PAGE_PATH_SUFFIX}`;
+    if (!lower.has(cand.toLowerCase())) return cand;
+  }
+  return `${stem}-${Date.now()}${PAGE_PATH_SUFFIX}`;
+}
+
+/**
+ * 读入归一化（**不改形状**）：
+ *   · 没有 pages 的老文件 → 原样返回（单页工程的文件与内存形状完全保持 v2）；
+ *   · 有 pages → 修好重复 / 缺失的 id、补 name/path、校正 activePageId，
+ *     并把 `root` 对齐到当前页（镜像与页表冲突时**以页表为准**，因为页表才是多页的真源）。
+ */
+export function normalizePages<S extends PagedSceneLike<unknown>>(scene: S): S {
+  if (!scene || typeof scene !== 'object') return scene;
+  if (isSinglePage(scene)) return scene;
+
+  const seen = new Set<string>();
+  const pages: ScenePage<unknown>[] = [];
+  for (const raw of scene.pages as ScenePage<unknown>[]) {
+    if (!raw || typeof raw !== 'object' || !raw.root) continue;
+    let id = String(raw.id || '');
+    if (!id || seen.has(id)) id = nextPageId(pages);
+    seen.add(id);
+    pages.push({
+      id,
+      name: String(raw.name || `页面 ${pages.length + 1}`),
+      path: normalizePagePath(raw.path || DEFAULT_PAGE_PATH),
+      root: raw.root
+    });
+  }
+  if (!pages.length) return scene;
+
+  const activeId = pages.find((p) => p.id === scene.activePageId)?.id ?? pages[0].id;
+  const activeRoot = pages.find((p) => p.id === activeId)!.root;
+  return { ...scene, pages, activePageId: activeId, root: activeRoot };
+}
+
+/** 落盘前：单页且没改过名字/路径 → 剥掉 pages 字段，保持 v2 形状；否则写全页表 */
+export function toStoredScene<S extends PagedSceneLike<unknown>>(scene: S): S {
+  if (!scene || typeof scene !== 'object') return scene;
+  const pages = collectPages(scene);
+  const only = pages[0];
+  const pristine =
+    pages.length === 1 &&
+    only.name === DEFAULT_PAGE_NAME &&
+    only.path === DEFAULT_PAGE_PATH &&
+    only.root === scene.root;
+
+  if (pristine) {
+    const out = { ...scene } as Record<string, unknown>;
+    delete out.pages;
+    delete out.activePageId;
+    return out as S;
+  }
+
+  const activeId = activePageIdOf(scene);
+  return { ...scene, pages, activePageId: activeId, root: pages.find((p) => p.id === activeId)!.root };
+}
+
+// ---------------------------------------------------------------------------
+// 场景级操作（纯函数：进一个 scene，出一个新 scene；不碰 zustand、不碰 DOM）
+// ---------------------------------------------------------------------------
+
+/** 加一页**并切过去**（新页的 root 由调用方给 —— 渲染层用 createEmptyScene().root） */
+export function addPage<R>(scene: PagedSceneLike<R>, opts: { name?: string; root: R; path?: string }): { scene: PagedSceneLike<R>; pageId: string } {
+  const pages = collectPages(scene);
+  const id = nextPageId(pages);
+  const name = String(opts.name || `页面 ${pages.length + 1}`);
+  const path = uniquePagePath(opts.path || defaultPathForPage(name), pages.map((p) => p.path));
+  const page: ScenePage<R> = { id, name, path, root: opts.root };
+  return {
+    // 当前页直接换成新页：用户点「＋」就是要开始写这一页
+    scene: { ...scene, pages: [...pages, page], activePageId: id, root: opts.root },
+    pageId: id
+  };
+}
+
+/** 中文名 → 默认文件名（导出时能直接当文件名用；不合法的字符交给 normalizePagePath 处理） */
+export function defaultPathForPage(name: string): string {
+  const s = String(name || '').trim();
+  if (!s) return DEFAULT_PAGE_PATH;
+  // 纯 ASCII 名字直接小写当文件名（About → about.html），中文名保留原字（导出时是合法文件名）
+  const ascii = s.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  return normalizePagePath(ascii || s);
+}
+
+/** 删一页：只剩一页时返回 null（页栏要禁用删除键） */
+export function removePage<R>(scene: PagedSceneLike<R>, pageId: string): PagedSceneLike<R> | null {
+  const pages = collectPages(scene);
+  if (pages.length <= 1) return null;
+  const left = pages.filter((p) => p.id !== pageId);
+  if (left.length === pages.length) return scene;
+  const activeId = pageId === activePageIdOf(scene) ? left[0].id : activePageIdOf(scene);
+  return { ...scene, pages: left, activePageId: activeId, root: left.find((p) => p.id === activeId)!.root };
+}
+
+/** 改名 / 改路径（两者都动，路径跟着名字走，除非显式给了 path） */
+export function renamePage<R>(scene: PagedSceneLike<R>, pageId: string, patch: { name?: string; path?: string }): PagedSceneLike<R> {
+  const pages = collectPages(scene);
+  const next = pages.map((p) => {
+    if (p.id !== pageId) return p;
+    const name = patch.name !== undefined ? String(patch.name) : p.name;
+    return { ...p, name, path: patch.path !== undefined ? normalizePagePath(patch.path) : p.path };
+  });
+  return { ...scene, pages: next, activePageId: activePageIdOf(scene) };
+}
+
+/**
+ * 切到某一页：返回 { scene, changed }。
+ * `changed === false` 表示 id 无效 / 已经是当前页（调用方别白清撤销栈）。
+ * **撤销栈由调用方清**（`sceneStore.setScene` 会清），这里只管数据。
+ */
+export function activatePage<R>(scene: PagedSceneLike<R>, pageId: string): { scene: PagedSceneLike<R>; changed: boolean } {
+  const pages = collectPages(scene);
+  const target = pages.find((p) => p.id === pageId);
+  if (!target) return { scene, changed: false };
+  if (!isSinglePage(scene) && activePageIdOf(scene) === pageId) return { scene, changed: false };
+  return {
+    scene: { ...scene, pages, activePageId: target.id, root: target.root },
+    changed: true
+  };
+}
+
+/** 页表摘要（页栏 / manifest / 导出目录用）：只有 id/name/path，不含树 */
+export function pageSummary(scene: PagedSceneLike<unknown>): { id: string; name: string; path: string }[] {
+  return collectPages(scene).map((p) => ({ id: p.id, name: p.name, path: p.path }));
+}

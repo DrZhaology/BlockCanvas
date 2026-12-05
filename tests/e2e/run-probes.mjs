@@ -100,9 +100,9 @@ const PROBES = [
   // v0.4.6 会话缩略图保真度：iframe 里必须有"有底色/边框且有尺寸"的 div，
   // 且设计变量（scene.tokens）要解析出来（曾经因为只传 root，缩略图里只剩文字）
   'probe-session-thumb',
-  // v0.4.6 绗?47 鎵癸細灞炴€у崱鐗囪繘閫€鍦哄姩鐢?+ 鏍峰紡缁熶竴 + 浣撴鐨勫叧绯婚€夋嫨鍣ㄨ鍒?
+  // v0.4.6 第 47 批：属性卡片进退场动画 + 样式统一 + 整体的关系选择器机制
   'probe-prop-card-anim',
-  // v0.4.6 绗?47 鎵癸細瀹氫綅鍔╂墜鍦?relative / sticky 涓嬪亸绉婚噺蹇呴』鐪嬪緱瑙?
+  // v0.4.6 第 47 批：定位助手在 relative / sticky 下偏移量必须看得见
   'probe-pos-helper',
   // 图片插入链路：空图有盒子但不锁比例 / 有图按真实比例 / 只写 border-width 也看得见
   'probe-img-border',
@@ -112,7 +112,10 @@ const PROBES = [
   'probe-web',
   // v0.4.6 R6-3：CSS 域约束（主域登记 / 前缀归位 / 重复不超基线）
   'probe-css-domains',
-  'probe-ui-overflow'
+  'probe-ui-overflow',
+  // v0.4.7 第 4 批：多页工程 —— 页栏（切页 / 改名 / 增删 / 撤销）+ 存读往返 + 多页导出
+  'probe-v047-pages',
+  'probe-v047-export'
 ];
 
 const args = process.argv.slice(2);

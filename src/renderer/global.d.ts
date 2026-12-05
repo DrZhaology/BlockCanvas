@@ -101,10 +101,17 @@ declare global {
         scene: unknown;
         projectName?: string;
         projectPath?: string;
+        /**
+         * v0.4.7 第 4 批（多页工程）：逐页导出的 HTML 列表。
+         * 不传 = 单页（行为和以前一样）；传了 = 每页写一个 html 文件，素材只拷一份。
+         */
+        pages?: { path: string; html: string }[];
       }) => Promise<{
         ok: boolean;
         outDir?: string;
         htmlPath?: string;
+        /** 多页导出时实际写出的所有 html 路径 */
+        files?: string[];
         projectPath?: string;
         copied?: number;
         crossDrive?: number;

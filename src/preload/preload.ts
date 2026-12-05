@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('bc', {
   exportHTMLWithProject: (html: string, scene: unknown, defaultName?: string, projectName?: string) =>
     ipcRenderer.invoke('export:html-with-project', html, scene, defaultName, projectName),
   /** v0.4.5：导出为网站文件夹（index.html + assets/，按导出位置重算相对路径；是一条任务） */
-  exportSite: (payload: { html: string; scene: unknown; projectName?: string; projectPath?: string }) =>
+  exportSite: (payload: { html: string; scene: unknown; projectName?: string; projectPath?: string; pages?: { path: string; html: string }[] }) =>
     ipcRenderer.invoke('export:site', payload),
   /** v0.4.5：这个工程上次导出到哪（按钮/提示上显示用） */
   exportLastDir: (key: string) => ipcRenderer.invoke('export:last-dir', key),

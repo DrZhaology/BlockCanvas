@@ -22,7 +22,18 @@ async function main() {
   // ==========================================================================
   // A. 静态：源码/CSS 层面的约定
   // ==========================================================================
-  const updater = readFileSync(resolve(ROOT, 'src/main/updater.ts'), 'utf8');
+  /**
+   * v0.4.7 第 2 批：**脚本文本生成本身搬到了 `src/main/updateScript.ts`**
+   * —— `updater.ts` 顶部 import 了 electron，单测进不去，所以文本生成抽成了零依赖模块。
+   * 跟 canvas/inspector 一样，这些断言只关心"实现还在不在"，所以两个文件拼起来匹配；
+   * 将来再拆也不会误报（这一处当初就是只读 updater.ts 才红的）。
+   */
+  const updater = [
+    readFileSync(resolve(ROOT, 'src/main/updater.ts'), 'utf8'),
+    existsSync(resolve(ROOT, 'src/main/updateScript.ts'))
+      ? readFileSync(resolve(ROOT, 'src/main/updateScript.ts'), 'utf8')
+      : ''
+  ].join('\n');
   /**
    * v0.4.6（R6-1）：画布拆成了 components/Canvas.tsx + components/canvas/*。
    * 这里要断言的是"这些行为还在"，不是"它们还在某个文件里" —— 所以把两处拼起来匹配，

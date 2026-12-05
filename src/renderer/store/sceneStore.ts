@@ -14,7 +14,12 @@ import { stripAncestorChildStyles } from './scene/childStyles';
 import { pushPast, type History as SceneHistory } from './scene/history';
 import { reassignIds, appendPasted } from './scene/structure';
 import { syncClassmates } from './scene/sync';
-import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor } from './scene/factory';
+import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor, createEmptyRoot } from './scene/factory';
+// v0.4.7：多页工程的页表逻辑（主进程读写工程文件时用的是同一份实现）
+import {
+  addPage as addPagePure, removePage as removePagePure, renamePage as renamePagePure,
+  activatePage as activatePagePure, pageCount as pageCountPure, type PagedSceneLike
+} from '@shared/scenePages';
 
 /**
  * v0.4.6：**保持对外导出不变**。
@@ -188,6 +193,22 @@ export interface SceneStore {
   setBodyExtra: (patch: Record<string, string | undefined>) => void;
   /** 基准视口高度（v0.4.6 / R6-16）：fixed 的空气墙 + 画布最小高度；走撤销栈 */
   setViewportHeight: (px: number) => void;
+
+  // ── 多页工程（v0.4.7 第 4 批）：页表操作 ──────────────────────────────
+  /** 现在有几页（老工程 / 单页 = 1） */
+  pageCount: () => number;
+  /** 加一页并切过去（返回新页 id）。**入撤销栈**：撤销能把这一页整个撤掉。 */
+  addPage: (name?: string) => string;
+  /** 删一页（只剩一页时不做任何事，返回 false）。入撤销栈。 */
+  removePage: (pageId: string) => boolean;
+  /** 改名 / 改导出文件名（入撤销栈） */
+  renamePage: (pageId: string, patch: { name?: string; path?: string }) => void;
+  /**
+   * 算"切到某页之后"的场景，**不改 store**。
+   * 切页要清撤销栈、且不能算内容修改 —— 这两件事分别属于 `setScene` 与
+   * `tabStore.loadSceneSilently`，所以这里只负责算数据，由页栏调用它们。
+   */
+  sceneAtPage: (pageId: string) => SceneGraph | null;
 }
 
 // 初始空场景：一个 body 根
@@ -203,7 +224,15 @@ const initialScene: SceneGraph = {
   selectedIds: []
 };
 
-export const useScene = create<SceneStore>((set) => ({
+// 多页：`SceneGraph` 与 `PagedSceneLike` 是同一个对象的两种写法
+//（前者给渲染层用、带选中态；后者是纯逻辑层的最小形状），互转只做类型层面的事。
+type Paged = PagedSceneLike<SceneElement>;
+const asPaged = (s: SceneGraph): Paged => s as unknown as Paged;
+const fromPaged = (s: Paged): SceneGraph => s as unknown as SceneGraph;
+/** 切页 / 加页 / 删页之后统一把选中态清掉：旧选中 id 在新页里不存在 */
+const cleanSelection = (s: Paged): SceneGraph => ({ ...fromPaged(s), selectedId: null, selectedIds: [] });
+
+export const useScene = create<SceneStore>((set, get) => ({
   scene: initialScene,
   history: { past: [], future: [] },
   clipboard: null,
@@ -1254,6 +1283,50 @@ export const useScene = create<SceneStore>((set) => ({
   // 撤销栈属于当前文档：切换 / 打开 / 新建标签一律清空（沿用上一个标签的历史会导致
   // 切标签后 Ctrl+Z 把别的标签的内容恢复进来，也会让"这个空画布有没有历史"判断失真）。
   setScene: (s) => set(() => ({ scene: s, history: { past: [], future: [] }, styleEditPending: false })),
+
+  // ── 多页工程（v0.4.7 第 4 批）──────────────────────────────────────
+  //
+  // 数据模型（详见 src/shared/scenePages.ts 的文件头）：
+  //   · `scene.root`     = **当前页**的元素树，页内所有编辑只改它（渲染层几百处调用不用动）
+  //   · `scene.pages[]`  = 每页的 {id,name,path,root}，保存/切页时才把 root 同步回去
+  //   · `scene.activePageId`
+  //
+  // 页表操作**入撤销栈**（加页 / 删页 / 改名都能 Ctrl+Z 撤回），
+  // 而**切页不入**（切页会清空撤销栈，见 docs 里那条"撤销不该跨页"）。
+  pageCount: () => pageCountPure(get().scene),
+
+  addPage: (name) => {
+    // addPage 纯函数"加一页并切过去"是原子的：页表更新 + 当前页换成新页一步到位
+    const added = addPagePure(asPaged(get().scene), { name, root: createEmptyRoot() });
+    set((st) => ({
+      scene: cleanSelection(added.scene),
+      history: pushPast(st.history, st.scene)
+    }));
+    return added.pageId;
+  },
+
+  removePage: (pageId) => {
+    const next = removePagePure(asPaged(get().scene), pageId);
+    if (!next) return false;
+    set((st) => ({
+      scene: cleanSelection(next),
+      history: pushPast(st.history, st.scene)
+    }));
+    return true;
+  },
+
+  renamePage: (pageId, patch) => {
+    set((st) => ({
+      scene: fromPaged(renamePagePure(asPaged(st.scene), pageId, patch)),
+      history: pushPast(st.history, st.scene)
+    }));
+  },
+
+  sceneAtPage: (pageId) => {
+    const r = activatePagePure(asPaged(get().scene), pageId);
+    if (!r.changed) return null;
+    return cleanSelection(r.scene);
+  },
 
   // 面板板块开合记忆（v0.4.4）：写入 scene.uiState，随工程文件 / 会话草稿一起保存。
   // 刻意**不走 beginStyleEdit/pushPast**：折叠个面板不该产生撤销记录，也不该让工程

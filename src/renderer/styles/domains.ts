@@ -85,7 +85,9 @@ export const DOMAIN_OF = {
   // v0.4.6 第 47 批：属性卡片统一样式（淡蓝 / 淡紫 / 淡琥珀）+ 进退场动画
   '42-v046-propcards.css': 'inspector',
   // v0.4.6 第 47 批：画布选中框（≤5 个橙框 + 呼吸闪烁，>5 个只描边防卡顿）
-  '43-v046-selbox.css': 'canvas'
+  '43-v046-selbox.css': 'canvas',
+  // v0.4.7 第 4 批：页面栏（多页工程：切页 / 改名 / 增删）
+  '44-v047-pages.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

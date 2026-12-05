@@ -1,6 +1,7 @@
-# AI 接手说明 · v0.4.7 进行中（2026-12-04 交接）
+# AI 接手说明 · v0.4.7 进行中（2026-12-05 交接 · 第 4 批后）
 
-> 这份文档写给**下一个接手的 AI**。上一个模型在 v0.4.7 做到第 2 批时交接。
+> 这份文档写给**下一个接手的 AI**。上一个模型在 v0.4.7 做到第 2 批时交接；
+> 第 3 批（发行说明 + 打包镜像）与**第 4 批（多页工程）**之后又更新过一遍。
 > 读完这页就该知道：现在在哪、哪些已验证、下一步做什么、别踩哪些坑。
 >
 > 更完整的历史背景见 `docs/AI-接手说明-MiniMax.md`（那份写于 v0.4.6，仍然有效，
@@ -16,18 +17,39 @@
 | 版本 | `version.json` = **0.4.7**（阶段文案：阶段 6 · 缺陷收口与体验打磨（开发版）） |
 | 当前分支 | **alpha**（开发线）。`main` 是发布台账，见 §六 |
 | 工作区 | 干净（本文档所在提交之后） |
-| alpha 最新提交 | 见 `git log --oneline -3`；本批为 v0.4.7 第 2 批（更新器 BOM 修复） |
-| 探针 | **71/71 通过**（940s，1 个重试后通过标 `PASS*`） |
-| 单测 | `pnpm test:unit` 全绿：表格 36 项 + 更新脚本 12 项 |
+| alpha 最新提交 | 见 `git log --oneline -5`；第 4 批 = 多页工程（`docs/多页工程.md`） |
+| 探针 | **73/73 通过**（新增 `probe-v047-pages` / `probe-v047-export`） |
+| 单测 | `pnpm test:unit` 全绿：表格 36 + 场景逻辑 + **多页 42** + 更新脚本 12 |
 | 打包 | **已完成**：`dist/BlockCanvas-0.4.7-win64.zip`（121 MB，顶层 `BlockCanvas\`，无 debug.log） |
-| 网页版 | **已构建**：`dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html`（2.19 MB / 829 KB gzip） |
+| 网页版 | **已构建**：`dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html`（2.2 MB / 830 KB gzip） |
 
-**一句话**：v0.4.7 的"缺陷收口"已完成两大块（探针全绿 + 更新器根因修复），产物已打出。
-剩下"真机验更新 → 剩余待办"。
+**一句话**：v0.4.7 的"缺陷收口"已完成（探针全绿 + 更新器根因修复 + 打包镜像），
+并且**已开做新功能：多页工程（数据层 + 页栏 + 多页导出全通）**。
+剩下：真机验一次更新 → 页间链接选择器 / 损坏工程入口 → 深色模式语义变量化。
 
 ---
 
 ## 二、先说结论：这版已经做完了什么
+
+### 2.0 第 4 批：多页工程（现在一个工程能放多页 = 一个小网站）
+
+完整设计在 **`docs/多页工程.md`**（数据模型 / 三条硬约束 / 界面 / 导出 / 验证 / 改动清单）。
+这里只留四条最容易踩的：
+
+1. **单页工程的文件形状一个字节都不许变**：只有 ≥2 页、或用户改过唯一那页的名字/路径时，
+   `scene.json` 才写 `pages`。否则每次保存都把根节点存两遍（体积翻倍），
+   而且 `probe-projectfile` 的「读回场景一致」当场变红。
+2. **容器 `schemaVersion` **不升**（仍是 2）**：`pages` 只是 `scene.json` 的可选字段，
+   老程序忽略它、用 `root` 渲染首页。升成 3 只会让 `migrateProjectFile` 对每个老文件
+   报"暂无升级路径"，纯噪音。
+3. **`scene.root` 永远是"当前页的权威副本"**：页内编辑只改它；只在切页 / 保存 / 导出时
+   用 `collectPages()` 写回页表。**要读页表就先 `collectPages()`**，别直接读 `pages[i].root`。
+4. **切页会清撤销栈**（撤销不跨页，刻意如此）；**加页 / 删页 / 改名入撤销栈**（能 Ctrl+Z）。
+   切页走 `tabStore.loadSceneSilently()`，所以不会误点亮"未保存"圆点。
+
+顺带补掉一个**一直都在的老窟窿**：`appConfirm()` 的宿主组件 `<ConfirmHost />`
+从来没被创建过 → 全程序十几处确认框实际弹的都是系统原生框。本批已补
+（`components/ConfirmHost.tsx`），现在才是真正的程序内弹窗。
 
 ### 2.1 三条长期"红探针"全部转绿 —— 而且**都是探针自己的错**
 
@@ -86,9 +108,9 @@ v0.4.6 发版时留了三条"基线也失败、不阻塞发版"的遗留。v0.4.
 
 | 优先级 | 项 | 说明 |
 | --- | --- | --- |
-| 中 | 损坏工程处理 | ZIP 读不出来时只报"不是有效的工程文件"，应给"尝试修复 / 从快照恢复 / 仅提取场景"三个出口。改动涉及 `src/main/projectFile.ts` + `ProjectsCenter` 的报错 UI |
-| 大 | 多页工程 | `SCHEMA_VERSION=2` 只有单页 `scene.json`；`kindOfManifest` 已按 `pageCount>1` 预留识别。要 `pages/` + 路由表 + 导出多 HTML |
-| 大 | 深色模式插件化 | 现状是全局 CSS 变量 + 5 个文件里的 `is-dark` 覆盖。计划做成 `extensions/theme-dark/` 注入变量表 |
+| 中 | 多页的"链接到某页" | 页栏已能多页（v0.4.7 第 4 批），但页间跳转还得手写 `<a href="about.html">`。做法见 `docs/多页工程.md` 第四节末尾 |
+| 中 | 损坏工程处理 | ZIP 读不出来时只报"不是有效的工程文件"。**后端 `salvageProject` 与 ProjectsCenter 卡片那条路已有**，缺的是「菜单打开 / 双击 .bcproj / 首页最近打开」几个入口 + 直接列出该工程的历史快照 |
+| 大 | 深色模式插件化 | 现状是全局 CSS 变量 + 10 个文件里的 31 处 `data-bc-dark` 覆盖。设计已拆到可执行粒度：`docs/v0.4.5-待实施-多页与深色插件化.md` 第一节（第 1 步纯新增、零视觉变化、风险为 0，建议从它开始） |
 | 待真机 | macOS / Linux 更新分支 | `writePosixScript`（rsync/tar）逻辑有、没实测 |
 | 暂缓 | 安装程序 / 三端安装脚本 | 用户明确要求暂缓 |
 
@@ -142,8 +164,8 @@ v0.4.6 发版时留了三条"基线也失败、不阻塞发版"的遗留。v0.4.
 
 ```bash
 pnpm typecheck      # 必须零错误
-pnpm test:unit      # 表格 36 + 场景 + 更新脚本 12
-node tests/e2e/run-probes.mjs          # 全量 71，约 15 分钟
+pnpm test:unit      # 表格 36 + 场景逻辑 + 多页 42 + 更新脚本 12
+node tests/e2e/run-probes.mjs          # 全量 73，约 16 分钟
 node tests/e2e/run-probes.mjs <filter> # 只跑名字含 filter 的
 ```
 
@@ -158,20 +180,27 @@ node tests/e2e/run-probes.mjs <filter> # 只跑名字含 filter 的
 ## 五、交接时的那一刻，仓库里到底是什么样
 
 ```
-alpha HEAD = 9d46086  v0.4.7 第 2 批：修好"更新能下载但不会替换、不会重启"——根因是脚本缺 UTF-8 BOM
-            0fb92cd  v0.4.7 第 1 批：版本号推进 + 三条"历史红"探针全部转绿（全是探针缺陷）
-            2d66557  v0.4.6 第 48 批：图片比例 / 边框可见 / 属性卡片删不掉 + 宣传页工程生成器
+alpha HEAD = v0.4.7 第 4 批：多页工程（页表 + 页栏 + 逐页导出）+ 顺手补上 ConfirmHost
+             709fe08  v0.4.7 第 3 批：v0.4.7 发行说明 + AI 接手说明 + 打包镜像修复
+             9d46086  v0.4.7 第 2 批：修好"更新能下载但不会替换、不会重启"——根因是脚本缺 UTF-8 BOM
+             0fb92cd  v0.4.7 第 1 批：版本号推进 + 三条"历史红"探针全部转绿（全是探针缺陷）
+             2d66557  v0.4.6 第 48 批：图片比例 / 边框可见 / 属性卡片删不掉 + 宣传页工程生成器
 ```
 
-本文档（`docs/AI-接手说明-v0.4.7.md`）与 `docs/v0.4.7-发行说明.md`、以及
-`docs/待办与已知问题.md` 的重写，**在交接时是"刚写完、可能尚未提交"的状态** ——
-先 `git status` 看一眼，该提交就提交（提交信息参考 `git log` 的既有风格：
+工作区**干净**，上面的文档（`docs/AI-接手说明-v0.4.7.md` / `docs/v0.4.7-发行说明.md` /
+`docs/待办与已知问题.md` / `docs/多页工程.md`）都已随第 4 批提交入库。
+
+提交信息风格（照这个写）：
 
 ```
 v0.4.7 第 N 批：<一句话说清改了什么>
 ```
 
-正文用中文，列"根因 / 改法 / 回归保护 / 验证"）。
+正文用中文，列"根因 / 改法 / 回归保护 / 验证"。
+
+> ⚠ 提交信息**不要写 BOM**：`Out-File -Encoding utf8` 在 PS 5.1 下会带 BOM，
+> 用它 `git commit -F` 会让提交标题开头出现一个不可见字符（本批踩过，已 amend 修掉）。
+> 要写中文多行提交信息，用 `write` 工具先落一个文件再 `git commit -F`，然后删掉那个文件。
 
 ---
 
@@ -179,9 +208,9 @@ v0.4.7 第 N 批：<一句话说清改了什么>
 
 | 产物 | 路径 | 状态 |
 | --- | --- | --- |
-| 桌面便携包 | `dist/BlockCanvas-0.4.7-win64.zip` | **已生成**，121 MB，116 条目，顶层 `BlockCanvas\`，无 debug.log |
+| 桌面便携包 | `dist/BlockCanvas-0.4.7-win64.zip` | **第 3 批产物**（121 MB，116 条目，顶层 `BlockCanvas\`，无 debug.log）。**不含第 4 批的多页工程** —— 要出新包得重跑 `build-exe.ps1` |
 | 桌面旧版包 | `dist/BlockCanvas-0.4.6-win64.zip` | 121 MB，v0.4.6 的最终产物（真机验更新时拿它当"旧版"） |
-| 网页单文件 | `dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html` | 已构建（2.19 MB / 829 KB gzip） |
+| 网页单文件 | `dist-web/index.html` + `dist-web/BlockCanvas-0.4.7.html` | **已按第 4 批重新构建**（2.2 MB / 835 KB gzip） |
 | 宣传页工程 | `data/projects/BlockCanvas 宣传页.bcproj` | v0.4.6 交付，133 元素、导出 0 行内样式 |
 | 更新日志 | `data/logs/update-YYYYMMDD.log` | 验更新时看这里 |
 
@@ -233,6 +262,19 @@ $names=$z.Entries | ForEach-Object { $_.FullName }; $z.Dispose()
 - **zustand 选择器必须返回稳定值**（`(s)=>({a,b})` 会无限重渲染白屏），分开取。
 - **`useMemo(...,[])` 里别闭包 state**，可用性一律 `useScene.getState()` 现取。
 - **robocopy 判"文件没变"用「大小 + 秒级时间戳」**：写测试数据时新旧内容要长度不同。
+- **多页工程：`scene.root` 只是"当前页的权威副本"**，`scene.pages[i].root` 在编辑期间是过期的。
+  要读页表**先 `collectPages(scene)`**，否则你拿到的是切页那一刻的旧树。
+- **单页工程的 scene.json 不许出现 `pages` 字段**：这是"文件形状一个字节都不变"的红线，
+  `toStoredScene()` 负责剥掉；绕过它手写 `pages` 会让 `probe-projectfile` 的往返断言变红。
+- **帮助中心"落点标黄"会被重建 innerHTML 冲掉**：开发态打开帮助中心会异步读三份文档的
+  磁盘版 → `mdMap` 变 → `html` 变 → `innerHTML` 重建 → 60ms 后打的 `.bc-doc-hit` 连同滚动
+  一起没了（文档越大越容易命中，开发历程 5000 行必中）。已在 `[query, html]` effect 里
+  用 `lastJump`（2.5 秒内、且 html 真的换了）补标；**任何新增的重建路径都要走这同一套补标**。
+- **`appConfirm` 现在真的有宿主了**（`components/ConfirmHost.tsx`，v0.4.7 第 4 批补的）。
+  以前它一直兜底成系统原生 `window.confirm` —— 别再按"弹的是系统框"去写探针
+  （系统框要靠 playwright 的 `dialog` 事件点掉，程序内弹窗是 DOM：`.bc-confirm` + `.bc-confirm-btn`）。
+- **竖屏（`data-shell="stack"`）的"正好铺满一屏"断言要算上页栏**：
+  `wrap + pageBar + bar1 + bar2 === appH`。加一行栏体忘了改这条，会稳定差那一行的高度。
 
 ---
 

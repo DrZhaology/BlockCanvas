@@ -23,6 +23,22 @@ export function uuid(): string {
 }
 
 
+/**
+ * 一个"空页面"的根节点（v0.4.7 多页工程）。
+ *
+ * 为什么单拎出来：新建标签（`createEmptyScene`）和**新建页**（页栏的 ＋）
+ * 必须长得一模一样 —— 否则用户会看到"第二页比第一页少了半屏高度"这种怪事。
+ */
+export function createEmptyRoot(): SceneElement {
+  return {
+    id: 'root',
+    type: 'div',
+    children: [],
+    style: { width: '100%', minHeight: '600px', backgroundColor: '#ffffff' }
+  };
+}
+
+
 // 一些元素需要预设 HTML 原生属性
 export function defaultAttrsFor(type: ElementType): SceneElement['attrs'] {
   switch (type) {

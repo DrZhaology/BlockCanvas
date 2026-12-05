@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Toolbar } from '@comp/Toolbar';
 import { ElementPanel } from '@comp/ElementPanel';
 import { Canvas } from '@comp/Canvas';
+import { PageBar } from '@comp/PageBar';
 import { CanvasOverlays } from '@comp/CanvasOverlays';
 import { Inspector } from '@comp/Inspector';
 import { LayerTree } from '@comp/LayerTree';
@@ -42,6 +43,7 @@ import type { PortraitContextAction } from '@comp/portrait/PortraitContextBar';
 import { SessionsView } from '@comp/portrait/SessionsView';
 import { PortraitLayers } from '@comp/portrait/PortraitLayers';
 import { TabCloseGuard } from '@comp/TabCloseGuard';
+import { ConfirmHost } from '@comp/ConfirmHost';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
@@ -972,6 +974,10 @@ export default function App() {
                   onZoomChange={setZoom}
                 />
               )}
+              {/* v0.4.7 第 4 批：页面栏（多页工程）。
+                  两种外壳都渲染 —— 竖屏只是把高度从 32 收到 26px（见 44-v047-pages.css）。
+                  只读快照不渲染：快照是某一刻的内容副本，改页面结构没有意义。 */}
+              {!(readonly && activeTab) && <PageBar />}
           {(() => {
             const effectiveBottomHeight = pocketExpanded
               ? Math.max(520, Math.round(window.innerHeight * 0.65))
@@ -1167,6 +1173,9 @@ export default function App() {
       <UpdateBusyOverlay />
       {/* v0.4.6：关闭标签的统一闸门（未保存 → 保存 / 不保存 / 取消） */}
       <TabCloseGuard />
+      {/* v0.4.7 第 4 批：程序内确认框宿主。以前这个组件根本不存在，
+          `appConfirm()` 一直兜底成系统原生 confirm（详见 ConfirmHost.tsx 文件头）。 */}
+      <ConfirmHost />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}
       <LoadingScreen />
