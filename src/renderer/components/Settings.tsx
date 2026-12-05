@@ -103,6 +103,8 @@ export function Settings(props: Props) {
   const [canvasDefs, setCanvasDefs] = useState(() => readCanvasDefaults());
   /** 网页版宿主（数据在 IndexedDB 里，需要专门一节讲清楚 + 备份/清空） */
   const isWeb = typeof document !== 'undefined' && document.documentElement.getAttribute('data-bc-host') === 'browser';
+  /** 「应用到当前标签页」的即时反馈（点完要看得见发生了什么，用户反馈过"按了没反应"） */
+  const [applyMsg, setApplyMsg] = useState('');
 
   useEffect(() => {
     window.bc.getLocalVersion().then(setAppVersion).catch(() => {});
@@ -652,7 +654,7 @@ export function Settings(props: Props) {
             <>
               <div className="fluent-group-title">新建画布的默认设置</div>
               <div className="fluent-hint">
-                这里的开关只影响**以后新建的画布**（以及下面那颗「应用到当前画布」按钮）。
+                这里的开关只影响「以后新建的画布」（以及下面那颗「应用到当前标签页」按钮）。
                 每个工程自己的值仍然在右侧「页面」面板里，互不干扰 —— 也就是说
                 某个工程临时关掉不会改到别的工程。
               </div>
@@ -697,11 +699,18 @@ export function Settings(props: Props) {
               <div className="fluent-card">
                 <div className="fluent-card-icon"><Icon name="sparkle" /></div>
                 <div className="fluent-card-info">
-                  <div className="fluent-card-title">把上面两项应用到**当前画布**</div>
+                  <div className="fluent-card-title">把上面两项应用到当前标签页</div>
                   <div className="fluent-card-desc">
-                    不想等下一个新画布？点一下这里，直接把当前工程的这两项设成上面的值（可 Ctrl + Z 撤回）。
-                    当前工程页面上单独调过的其它设置不受影响。
+                    不想等下一个新画布？点一下这里，直接把**当前打开着的这个标签页**的这两项设成上面的值
+                    （可 Ctrl + Z 撤回）。其它标签页、以及每个工程页面里单独调过的其它设置都不受影响。
                   </div>
+                  {/* v0.4.7 第 6 批：以前点完没有任何反馈（用户："现在按了没有任何提问"），
+                      这里给一条会自己消失的结果行，说明"改了哪两样、改成了什么"。 */}
+                  {applyMsg && (
+                    <div className="fluent-card-desc" data-applied="1" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                      {applyMsg}
+                    </div>
+                  )}
                 </div>
                 <div className="fluent-card-ctrl">
                   <button
@@ -715,9 +724,15 @@ export function Settings(props: Props) {
                         resetHeadingMargin: canvasDefs.resetHeadingMargin ? '1' : ''
                       });
                       endStyleEdit();
+                      const parts = [
+                        canvasDefs.resetMargin ? '白边已清零' : '白边恢复默认',
+                        canvasDefs.resetHeadingMargin ? '标题段距已重置' : '标题段距恢复默认'
+                      ];
+                      setApplyMsg(`✓ 已应用到当前标签页：${parts.join('、')}（可 Ctrl + Z 撤回）`);
+                      window.setTimeout(() => setApplyMsg(''), 4000);
                     }}
                   >
-                    应用到当前画布
+                    应用到当前标签页
                   </button>
                 </div>
               </div>

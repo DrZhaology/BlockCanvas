@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import logoUrl from '@renderer/assets/logo.svg';
+import { WEB_MENU_GROUPS, fireWebMenu } from '@lib/webMenu';
 
 // ============================================================================
 // BlockCanvas · 自绘窗口标题栏（v0.4.6）
@@ -56,6 +58,9 @@ export function TitleBar() {
   const hasWin = Boolean(host?.winControl);
   const [maximized, setMaximized] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  /** 网页版的 DOM 菜单（桌面端走原生菜单，这里恒为 null） */
+  const [webMenu, setWebMenu] = useState<{ id: string; left: number; top: number } | null>(null);
+  const webGroup = webMenu ? WEB_MENU_GROUPS.find((g) => g.id === webMenu.id) ?? null : null;
 
   // 系统强调色 → 只给"描边"用
   useEffect(() => {
@@ -84,6 +89,26 @@ export function TitleBar() {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
+  // 网页版 DOM 菜单：点外面 / Esc 关掉（桌面端原生菜单由系统处理，不走这里）
+  useEffect(() => {
+    if (!webMenu) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.web-menu-pop') || t?.closest('.bc-titlebar-menu')) return;
+      setWebMenu(null);
+      setOpenMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setWebMenu(null); setOpenMenu(null); }
+    };
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [webMenu]);
+
   /**
    * v0.4.6 竖屏重做（用户原话）：
    *   「网页版需要让 Windows 桌面端最上方自己写的窗口的左侧 Logo 和按钮一直上去，
@@ -97,11 +122,31 @@ export function TitleBar() {
    */
   const webOnly = !hasWin;
 
+  /**
+   * 网页版：菜单**也要有，而且必须和桌面端长得一模一样**（用户原话：
+   * 「网页版上方写的不对，我说的哪些按钮首先和桌面版的样式不对，并且还多增的一条，
+   *   看桌面版的重做，要求一模一样」）。
+   *
+   * 桌面端菜单是主进程的原生菜单（`bc.menuPopup` 弹出，坐标贴按钮）；
+   * 网页版没有原生菜单 → 这里用同一份条目（lib/webMenu.ts）画一个 DOM 弹层，
+   * 位置同样贴着按钮下面。两条栏合并成**同一条** `bc-titlebar`：
+   * 以前网页版额外画过一条 `.web-menubar`，结果顶部出现两行（Logo 行 + 菜单行），
+   * 那才是"多增的一条"。
+   */
+  
+
+
   const popup = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setOpenMenu(id);
-    // x/y 用窗口内容区坐标（无边框窗口下 = 视口坐标），让菜单正好贴在按钮下方
-    void host!.menuPopup?.(id, r.left, r.bottom + 2);
+    if (host?.menuPopup) {
+      setOpenMenu(id);
+      // x/y 用窗口内容区坐标（无边框窗口下 = 视口坐标），让菜单正好贴在按钮下方
+      void host.menuPopup(id, r.left, r.bottom + 2);
+      return;
+    }
+    // 网页版：DOM 弹层
+    setWebMenu((cur) => (cur?.id === id ? null : { id, left: Math.round(r.left), top: Math.round(r.bottom + 2) }));
+    setOpenMenu((cur) => (cur === id ? null : id));
   };
 
   /**
@@ -136,22 +181,45 @@ export function TitleBar() {
         <span className="bc-titlebar-name">BlockCanvas</span>
       </div>
 
-      {!webOnly && (
-        <nav className="bc-titlebar-menu" role="menubar" aria-label="主菜单">
-          {MENUS.map((m, i) => (
-            <button
-              key={m.id}
-              ref={(el) => { btnRefs.current[i] = el; }}
-              className={'bc-titlebar-menu-btn' + (openMenu === m.id ? ' is-open' : '')}
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === m.id}
-              onClick={(e) => popup(e, m.id)}
-              onKeyDown={(e) => onMenuKeyDown(e, i, m.id)}
-              onMouseEnter={() => setOpenMenu(null)}
-            >{m.label}</button>
+      {/* 菜单：桌面端弹原生菜单，网页版弹 DOM 弹层（同一条栏，样式一致） */}
+      <nav className="bc-titlebar-menu" role="menubar" aria-label="主菜单">
+        {MENUS.map((m, i) => (
+          <button
+            key={m.id}
+            ref={(el) => { btnRefs.current[i] = el; }}
+            className={'bc-titlebar-menu-btn' + (openMenu === m.id ? ' is-open' : '')}
+            role="menuitem"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === m.id}
+            onClick={(e) => popup(e, m.id)}
+            onKeyDown={(e) => onMenuKeyDown(e, i, m.id)}
+            onMouseEnter={() => setOpenMenu(null)}
+          >{m.label}</button>
+        ))}
+      </nav>
+
+      {webOnly && webGroup && webMenu && createPortal(
+        <div
+          className="web-menu-pop"
+          style={{ left: webMenu.left, top: webMenu.top }}
+          role="menu"
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {webGroup.items.map((it, k) => (
+            it.sep ? <div key={'sep' + k} className="web-menu-sep" /> : (
+              <button
+                key={it.label}
+                type="button"
+                role="menuitem"
+                className="web-menu-item"
+                onClick={() => { setWebMenu(null); setOpenMenu(null); fireWebMenu(it); }}
+              >
+                {it.label}
+              </button>
+            )
           ))}
-        </nav>
+        </div>,
+        document.body
       )}
 
       {/* 拖动区：把剩余空白全吃掉，双击由系统负责最大化/还原（网页版没有窗口，不放） */}

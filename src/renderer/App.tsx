@@ -3,7 +3,6 @@ import { Toolbar } from '@comp/Toolbar';
 import { ElementPanel } from '@comp/ElementPanel';
 import { Canvas } from '@comp/Canvas';
 import { PageBar } from '@comp/PageBar';
-import { WebMenuBar } from '@comp/WebMenuBar';
 import { CanvasOverlays } from '@comp/CanvasOverlays';
 import { Inspector } from '@comp/Inspector';
 import { LayerTree } from '@comp/LayerTree';
@@ -104,12 +103,6 @@ export default function App() {
    */
   const shell = useShellLayout();
   const inputMode = useInputMode();
-  /**
-   * 当前宿主：Electron（有原生菜单/窗口按钮）还是浏览器（网页版单文件）。
-   * adapter 在渲染前会把 `data-bc-host="browser"` 打到 <html> 上；
-   * 网页版要自己画菜单条（见 components/WebMenuBar.tsx），桌面版用原生菜单。
-   */
-  const isWebHost = typeof document !== 'undefined' && document.documentElement.getAttribute('data-bc-host') === 'browser';
   // 窄屏下的抽屉：'left' 元素面板 / 'right' 属性面板 / null 都收起
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   /** v0.4.6 竖屏：下方图层面板（只能通过「属性」离开，见 PortraitLayers） */
@@ -908,8 +901,6 @@ export default function App() {
 
   return (
     <div className="app" data-shell={shell.layout} data-input={inputMode} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined}>
-      {/* v0.4.7 第 5 批：网页版没有原生菜单 → 自己画一条（Electron 宿主不渲染，那边是原生菜单） */}
-      {isWebHost && <WebMenuBar version={__BC_VERSION__} stage={__BC_STAGE__} />}
       {/* v0.4.6 竖屏重做：竖屏**顶部完全清空**（用户："把整个上方的所有东西全部删除"）。
           自绘标题栏（Logo / 菜单 / 三个窗口按钮）只在并排形态渲染，DOM 里也不留。 */}
       {shell.layout === 'split' && <TitleBar />}

@@ -231,23 +231,23 @@ async function main() {
   //            现在全部删除了，设置都进不去。」
   // 这一组断言的目标很朴素：**能从网页版进设置**，且版本号看得见。
   const bar = await page.evaluate(() => {
-    const b = document.querySelector('.web-menubar');
+    const b = document.querySelector('.bc-titlebar');
     if (!b) return null;
     return {
-      menus: [...b.querySelectorAll('.web-menubar-btn')].map((x) => (x.textContent || '').trim()),
-      ver: (b.querySelector('.web-menubar-ver')?.textContent || '').trim()
+      menus: [...b.querySelectorAll('.bc-titlebar-menu-btn')].map((x) => (x.textContent || '').trim()),
+      ver: document.title
     };
   });
   check('网页版顶部有菜单条（文件/编辑/视图/帮助/设置五组）',
     !!bar && ['文件', '编辑', '视图', '帮助', '设置'].every((m) => bar.menus.includes(m)),
-    bar ? bar.menus.join('/') : '(没有 .web-menubar)');
-  check('菜单条上标了具体版本（像 zip 一样）', !!bar && /^v\d+\.\d+\.\d+/.test(bar.ver), bar?.ver || '');
-  check('Electron 宿主不渲染这条菜单（那边是原生菜单）',
-    await page.evaluate(() => document.querySelectorAll('.web-menubar').length) === 1, '数量=1');
+    bar ? bar.menus.join('/') : '(没有 .bc-titlebar 菜单)');
+  check('网页版在浏览器标签标题里标了具体版本（像 zip 一样）', !!bar && /v\d+\.\d+\.\d+/.test(bar.ver), bar?.ver || '');
+  check('网页版顶部只有一条栏（第 6 批删掉了重复的 .web-menubar）',
+    await page.evaluate(() => document.querySelectorAll('.web-menubar').length) === 0, '没有多余的菜单条');
 
   // 点「设置」→ 菜单弹出 → 点「偏好设置…」→ 真的进了设置页
   await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('.web-menubar-btn')].find((b) => (b.textContent || '').trim() === '设置');
+    const btn = [...document.querySelectorAll('.bc-titlebar-menu-btn')].find((b) => (b.textContent || '').trim() === '设置');
     btn?.click();
   });
   await sleep(300);
