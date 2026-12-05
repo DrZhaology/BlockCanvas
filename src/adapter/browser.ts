@@ -132,6 +132,207 @@ function safeName(name: string, fallback = 'project'): string {
   return base || fallback;
 }
 
+// ============================================================================
+// 素材（v0.4.7 第 8 批）：与桌面端的容器内引用完全同构
+// ----------------------------------------------------------------------------
+// 桌面端：选定图片 → 内容 sha1 → `bc-img://asset/<hash>.<ext>` 写进场景，字节进 .bcproj。
+// 网页端以前是 `URL.createObjectURL()` 的 blob: 地址直接写进场景 —— 页面一重载就报废，
+// 导出的备份里也没有它（用户反馈的「导入之后动态壁纸就不行了」就是这条链断在两头：
+// 场景里存了会过期的 blob:，容器里的 assets/ 又没被读进来）。
+//
+// 现在网页端也存**容器内引用**，素材字节放 IndexedDB 的 assets store；
+// 渲染时用 assetSrc() 临时换成 objectURL（见 renderer/lib/webAssets.ts）。
+// ============================================================================
+/** 容器内引用前缀 —— 必须与桌面端 src/main/assets.ts 的 ASSET_PREFIX 一字不差 */
+const ASSET_PREFIX = 'bc-img://asset/';
+
+/** 名字 → objectURL 的缓存。只存字符串，Blob 本体由 IndexedDB 记录持有（不长期引用） */
+const webAssetUrls = new Map<string, string>();
+
+function extOf(name: string): string {
+  const m = /\.([a-z0-9]+)$/i.exec(String(name ?? ''));
+  return (m?.[1] ?? 'bin').toLowerCase();
+}
+
+function mimeOfAssetName(name: string): string {
+  const map: Record<string, string> = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+    webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon',
+    avif: 'image/avif', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+    m4v: 'video/mp4', ogv: 'video/ogg', ogg: 'audio/ogg', mp3: 'audio/mpeg',
+    wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac', opus: 'audio/opus'
+  };
+  return map[extOf(name)] ?? 'application/octet-stream';
+}
+
+function kindOfAssetName(name: string): 'image' | 'video' | 'audio' | 'other' {
+  const ext = extOf(name);
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'].includes(ext)) return 'image';
+  if (['mp4', 'webm', 'ogv', 'ogg', 'mov', 'm4v'].includes(ext)) return 'video';
+  if (['mp3', 'wav', 'flac', 'm4a', 'aac', 'opus'].includes(ext)) return 'audio';
+  return 'other';
+}
+
+/** 纯 JS SHA-1（hex）：crypto.subtle 在非安全上下文（http:// 部署）里不存在，不能让"插图片"直接失败 */
+function sha1Fallback(bytes: Uint8Array): string {
+  const bitLen = bytes.length * 8;
+  const total = (((bytes.length + 9 + 63) >> 6) << 6);
+  const buf = new Uint8Array(total);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(total - 8, Math.floor(bitLen / 0x100000000), false);
+  dv.setUint32(total - 4, bitLen >>> 0, false);
+
+  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+  const w = new Uint32Array(80);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i += 1) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 80; i += 1) {
+      const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
+      w[i] = ((x << 1) | (x >>> 31)) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let i = 0; i < 80; i += 1) {
+      let f = 0, k = 0;
+      if (i < 20) { f = (b & c) | (~b & d); k = 0x5a827999; }
+      else if (i < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
+      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
+      else { f = b ^ c ^ d; k = 0xca62c1d6; }
+      const t = ((((a << 5) | (a >>> 27)) >>> 0) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = ((b << 30) | (b >>> 2)) >>> 0; b = a; a = t;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4].map((v) => v.toString(16).padStart(8, '0')).join('');
+}
+
+/**
+ * 内容哈希 → 素材名。
+ * 取前 16 位 + 原扩展名（小写），与桌面端 src/main/assets.ts 的命名规则**完全相同** ——
+ * 这样同一份素材在两端走同一个名字，备份互导时不会变成"两个文件"。
+ */
+async function assetNameForBytes(bytes: Uint8Array, originalName: string): Promise<string> {
+  let hex = '';
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) {
+      const digest = await subtle.digest('SHA-1', bytes as unknown as BufferSource);
+      hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {
+    /* 非安全上下文 / 算法被禁用 → 下面的纯 JS 兜底 */
+  }
+  if (!hex) hex = sha1Fallback(bytes);
+  return `${hex.slice(0, 16)}.${extOf(originalName)}`;
+}
+
+/** 写进素材库（同名 = 同内容 → 直接跳过，天然去重） */
+async function putAssetBytes(name: string, bytes: Uint8Array): Promise<boolean> {
+  const exists = await idb<unknown>(STORE_ASSETS, 'readonly', (s) => s.get(name));
+  if (exists) return false;
+  await idb(STORE_ASSETS, 'readwrite', (s) => {
+    s.put({
+      name,
+      blob: new Blob([bytes as unknown as BlobPart], { type: mimeOfAssetName(name) }),
+      bytes: bytes.length,
+      mtime: new Date().toISOString(),
+      kind: kindOfAssetName(name)
+    });
+  });
+  return true;
+}
+
+/** 用户选的文件 → 存库 + 返回容器内引用（blob URL 在这里彻底消失） */
+async function storePickedFile(f: File): Promise<string> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const name = await assetNameForBytes(bytes, f.name);
+  await putAssetBytes(name, bytes);
+  return `${ASSET_PREFIX}${name}`;
+}
+
+/** `bc-img://asset/<name>` → objectURL（库里没有返回空串，界面据此不挂 src） */
+async function assetObjectUrl(ref: string): Promise<string> {
+  const raw = String(ref ?? '');
+  if (!/^bc-img:\/\/asset\//i.test(raw)) return raw;
+  let name = raw.slice(ASSET_PREFIX.length);
+  const cut = name.search(/[?#]/);
+  if (cut >= 0) name = name.slice(0, cut);
+  try { name = decodeURIComponent(name); } catch { /* 忽略 */ }
+  if (!name || name.startsWith('/') || name.includes('..')) return '';
+  const hit = webAssetUrls.get(name);
+  if (hit) return hit;
+  const rec = await idb<{ blob?: Blob } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(name));
+  if (!rec?.blob) return '';
+  const url = URL.createObjectURL(rec.blob);
+  // 缓存**只存 URL 字符串**：Blob 本体留在 IndexedDB 记录里，这里不再长期引用（省内存）
+  webAssetUrls.set(name, url);
+  return url;
+}
+
+/**
+ * 把工程容器里的 `assets/*` 解进网页端素材库（键 = 容器内文件名）。
+ * 桌面端打开 .bcproj 时是把它们解到 data/cache/assets，网页端等价于写 assets store。
+ */
+async function importContainerAssets(entries: { name: string; data: Uint8Array }[]): Promise<number> {
+  let n = 0;
+  for (const e of entries) {
+    if (!e.name.startsWith('assets/')) continue;
+    const name = e.name.slice('assets/'.length).trim();
+    // 目录条目、子目录、越界名字一律不要
+    if (!name || name.endsWith('/') || name.includes('/') || name.includes('..')) continue;
+    try {
+      if (await putAssetBytes(name, e.data)) n += 1;
+    } catch { /* 单个素材坏了不该让整个工程打不开 */ }
+  }
+  return n;
+}
+
+/** 从 HTML 里抽出全部容器内素材名（导出网站时要把它们一起塞进 zip） */
+function assetNamesInHtml(html: string): string[] {
+  const out = new Set<string>();
+  for (const m of String(html ?? '').matchAll(/bc-img:\/\/asset\/([^"')\s]+)/g)) {
+    let name = m[1];
+    const cut = name.search(/[?#]/);
+    if (cut >= 0) name = name.slice(0, cut);
+    try { name = decodeURIComponent(name); } catch { /* 忽略 */ }
+    if (name && !name.includes('..') && !name.includes('/')) out.add(name);
+  }
+  return [...out];
+}
+
+/** 浏览器没有 Buffer：分块转 base64（预览页要把素材内嵌成 data: URI） */
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+/**
+ * 预览用的自包含 HTML：把 `bc-img://asset/...` 换成 data: URI。
+ *
+ * 为什么预览不能像画布那样用 objectURL：预览是**另一个文档**（新标签页 / blob: 页面），
+ * 拿不到当前页的素材库，也不保证能访问当前页创建的 blob URL；data: 内嵌是唯一稳的。
+ */
+async function inlineAssetRefs(html: string): Promise<string> {
+  const names = assetNamesInHtml(html);
+  if (names.length === 0) return html;
+  let out = html;
+  for (const name of names) {
+    try {
+      const rec = await idb<{ blob?: Blob } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(name));
+      if (!rec?.blob) continue;
+      const bytes = new Uint8Array(await rec.blob.arrayBuffer());
+      const mime = rec.blob.type || mimeOfAssetName(name);
+      out = out.split(`${ASSET_PREFIX}${name}`).join(`data:${mime};base64,${toBase64(bytes)}`);
+    } catch { /* 单个素材内嵌失败就保持原引用 */ }
+  }
+  return out;
+}
+
 /** 一个工程在 IndexedDB 里长这样 */
 type StoredProject = {
   fileName: string;
@@ -221,6 +422,10 @@ export function createBrowserBc(version: string, stage: string) {
       const sceneEntry = entries.find((e) => e.name === 'scene.json') ?? entries.find((e) => e.name.endsWith('scene.json'));
       if (!sceneEntry) return { ok: false, error: '这不是有效的工程文件（缺少 scene.json）' };
       const scene = JSON.parse(new TextDecoder().decode(sceneEntry.data));
+      // v0.4.7 第 8 批：容器里的 assets/ 以前被直接丢掉 —— 导入后场景里的
+      // bc-img://asset/... 一条也命中不了（用户反馈的"导入之后动态壁纸就不行了"）。
+      // 现在原样解进素材库，键就是容器内的文件名。
+      await importContainerAssets(entries);
       return { ok: true, project: { name: files[0].name.replace(/\.bcproj$/i, ''), scene }, path: files[0].name, container: 'zip' };
     },
 
@@ -258,22 +463,55 @@ export function createBrowserBc(version: string, stage: string) {
       return { ok: true, htmlPath: base + '.zip', projectPath: '' };
     },
 
-    /** 导出"网站文件夹" → 浏览器里是同一个思路（zip）。v0.4.7：多页 = zip 里多个 html */
+    /**
+     * 导出"网站文件夹" → 浏览器里是同一个思路（zip）。v0.4.7：多页 = zip 里多个 html
+     *
+     * v0.4.7 第 8 批：场景里现在存的是 `bc-img://asset/<name>`（容器内引用），
+     * 导出的网站必须自己带素材 —— 做法与桌面端 export:site 同构：
+     *   · 从 HTML 里抽出所有容器内引用，把对应字节塞进 zip 的 `assets/<name>`；
+     *   · 同时把 HTML 里的引用改写成 `assets/<name>`（相对写法，扔到静态托管就能跑）。
+     */
     exportSite: async (payload: { html: string; scene: unknown; projectName?: string; pages?: { path: string; html: string }[] }) => {
       const base = safeName(payload.projectName ?? 'site');
       const list = payload.pages && payload.pages.length > 1 ? payload.pages : null;
-      const entries = list
+      const pages = (list ?? [{ path: 'index.html', html: payload.html }])
         // 浏览器侧只有 zip：文件名只取最后一段（和主进程导出的"目录是平的"一致）
-        ? list.map((p) => ({ name: String(p.path || 'index.html').replace(/^.*[\\/]/, ''), data: new TextEncoder().encode(p.html) }))
-        : [{ name: 'index.html', data: new TextEncoder().encode(payload.html) }];
+        .map((p) => ({ name: String(p.path || 'index.html').replace(/^.*[\\/]/, '') || 'index.html', html: String(p.html ?? '') }));
+
+      // ① 收集所有页面引用的素材（多页共用一份，避免同一张图塞两遍）
+      const names = new Set<string>();
+      for (const p of pages) for (const n of assetNamesInHtml(p.html)) names.add(n);
+
+      // ② 从素材库读字节 → zip 里放 assets/<name>（读不出来的保持原引用，不破其它素材）
+      const entries: { name: string; data: Uint8Array }[] = [];
+      const copied = new Set<string>();
+      for (const name of names) {
+        try {
+          const rec = await idb<{ blob?: Blob } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(name));
+          if (!rec?.blob) continue;
+          entries.push({ name: `assets/${name}`, data: new Uint8Array(await rec.blob.arrayBuffer()) });
+          copied.add(name);
+        } catch { /* 单个素材读不出来就跳过 */ }
+      }
+
+      // ③ HTML 里的引用改写成相对路径（桌面端导出的文件夹就是这个结构）
+      const rewrite = (html: string): string => {
+        let out = html;
+        for (const name of copied) out = out.split(`${ASSET_PREFIX}${name}`).join(`assets/${name}`);
+        return out;
+      };
+      for (const p of pages) entries.push({ name: p.name, data: new TextEncoder().encode(rewrite(p.html)) });
+
       const zip = zipCreateStore(entries);
       downloadBlob(new Blob([zip as unknown as BlobPart], { type: 'application/zip' }), base + '.zip');
-      return { ok: true, outDir: '', htmlPath: base + '.zip', copied: 0, crossDrive: 0 };
+      return { ok: true, outDir: '', htmlPath: base + '.zip', copied: copied.size, crossDrive: 0 };
     },
 
     /** 预览 → 新标签页（这才是浏览器的"预览"） */
     previewOpen: async (html: string) => {
-      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      // 场景里是容器内引用 → 预览页拿不到素材库，先内嵌成 data: URI（桌面端由协议服务，不用这一步）
+      const selfContained = await inlineAssetRefs(String(html ?? ''));
+      const url = URL.createObjectURL(new Blob([selfContained], { type: 'text/html;charset=utf-8' }));
       const w = window.open(url, '_blank');
       if (!w) return { ok: false, error: '浏览器拦截了新窗口，请允许弹出窗口' };
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -314,25 +552,65 @@ export function createBrowserBc(version: string, stage: string) {
       return { ok: true, items };
     },
 
+    /**
+     * 选图 → 内容 sha1 命名进素材库 → 返回**容器内引用**（不再是会过期的 blob:）。
+     * 返回的字符串会被渲染层原样写进 attrs.src，所以它必须是能存进工程/备份的形态。
+     */
     pickImageSrc: async () => {
       const files = await pickFiles('image/*', false);
       if (!files.length) return { ok: false, canceled: true };
-      const f = files[0];
-      // 浏览器没有"路径"概念 —— 存进素材库，给一个 blob URL
-      await idb(STORE_ASSETS, 'readwrite', (s) => s.put({
-        name: f.name, blob: f, bytes: f.size, mtime: new Date().toISOString(), kind: 'image'
-      }));
-      return { ok: true, path: URL.createObjectURL(f) };
+      try {
+        return { ok: true, path: await storePickedFile(files[0]) };
+      } catch (e) {
+        return { ok: false, error: '读取图片失败：' + String((e as Error)?.message ?? e) };
+      }
     },
 
+    /** 选图/视频/音频（首页背景、媒体属性卡都走这里）—— 规则与 pickImageSrc 完全一致 */
     pickMediaSrc: async () => {
       const files = await pickFiles('image/*,video/*,audio/*', false);
       if (!files.length) return { ok: false, canceled: true };
-      const f = files[0];
-      await idb(STORE_ASSETS, 'readwrite', (s) => s.put({
-        name: f.name, blob: f, bytes: f.size, mtime: new Date().toISOString(), kind: 'other'
-      }));
-      return { ok: true, path: URL.createObjectURL(f) };
+      try {
+        return { ok: true, path: await storePickedFile(files[0]) };
+      } catch (e) {
+        return { ok: false, error: '读取文件失败：' + String((e as Error)?.message ?? e) };
+      }
+    },
+
+    /**
+     * 容器内引用 → 浏览器能直接加载的地址（v0.4.7 第 8 批）。
+     * 桌面端由 bc-img:// 自定义协议服务，实现里原样返回；网页端换成 objectURL。
+     * 库里没有这个素材时返回空串 —— 让调用方"先不挂 src"，避免请求一个必然失败的地址。
+     */
+    assetSrc: async (ref: string) => {
+      try {
+        return await assetObjectUrl(String(ref ?? ''));
+      } catch {
+        return '';
+      }
+    },
+
+    /**
+     * 删除素材库里的一个素材（v0.4.7 第 8 批：素材面板的右键删除）。
+     * 入参是 assets store 的 key（网页端就是文件名）；引用它的元素由渲染层先清空（可撤销）。
+     */
+    deleteAsset: async (name: string) => {
+      const key = String(name ?? '').trim();
+      if (!key) return { ok: false, error: '素材名不能为空' };
+      try {
+        const rec = await idb<unknown>(STORE_ASSETS, 'readonly', (s) => s.get(key));
+        if (rec === undefined || rec === null) return { ok: false, error: '这个素材已经不在库里了' };
+        await idb(STORE_ASSETS, 'readwrite', (s) => s.delete(key));
+        // 缓存的 objectURL 也要作废：留着指向已删 Blob 的地址，后面渲染只会拿到空图
+        const url = webAssetUrls.get(key);
+        if (url) {
+          try { URL.revokeObjectURL(url); } catch { /* 已经坏掉的 URL 忽略 */ }
+          webAssetUrls.delete(key);
+        }
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: String((e as Error)?.message ?? e) };
+      }
     },
 
     // ── ① 完全能实现：配置 / 会话 / 备份 ──────────────────────────────
@@ -523,7 +801,7 @@ export function createBrowserBc(version: string, stage: string) {
               createdAt = obj.createdAt;
               updatedAt = obj.updatedAt || updatedAt;
             } else {
-              // 桌面端的 .bcproj：解出清单与场景（素材二进制网页端用不上，跳过）
+              // 桌面端的 .bcproj：解出清单与场景
               const inner = await zipListBrowser(raw);
               const im = inner.find((x) => x.name === M_MANIFEST);
               const isc = inner.find((x) => x.name === 'scene.json');
@@ -540,6 +818,9 @@ export function createBrowserBc(version: string, stage: string) {
                 } catch { /* 清单坏了还能靠 scene 恢复 */ }
               }
               scene = JSON.parse(new TextDecoder().decode(isc.data));
+              // v0.4.7 第 8 批：容器里的素材一起解进网页端素材库。
+              // 以前这里"跳过素材"，于是从桌面端导入的工程在网页端图全没了。
+              res.assets += await importContainerAssets(inner);
             }
             if (!scene) throw new Error('工程里没有场景数据');
             const now = new Date().toISOString();
@@ -583,16 +864,8 @@ export function createBrowserBc(version: string, stage: string) {
             const raw = decode(asset.path);
             if (!raw) continue;
             const name = safeEntryName(asset.name, 'asset');
-            const exists = await idb<unknown>(STORE_ASSETS, 'readonly', (s) => s.get(name));
-            if (exists) continue;
-            const kind = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(name) ? 'image'
-              : /\.(mp4|webm|mov|m4v|ogv)$/i.test(name) ? 'video'
-                : /\.(mp3|wav|flac|m4a|ogg)$/i.test(name) ? 'audio' : 'other';
-            await idb(STORE_ASSETS, 'readwrite', (s) => s.put({
-              name, blob: new Blob([raw as unknown as BlobPart]), bytes: raw.length,
-              mtime: new Date().toISOString(), kind
-            }));
-            res.assets += 1;
+            // putAssetBytes 自己会判重（同名 = 同内容），返回 true 才算真的新增
+            if (await putAssetBytes(name, raw)) res.assets += 1;
           } catch { /* 忽略 */ }
         }
 

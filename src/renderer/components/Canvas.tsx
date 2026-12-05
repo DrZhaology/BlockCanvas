@@ -17,6 +17,7 @@ import { useFixedFrame } from './canvas/useFixedFrame';
 import { FixedLayerContext } from './canvas/fixedLayer';
 import { useEnterAnim } from './canvas/useEnterAnim';
 import { useCanvasSizeBroadcast } from '@lib/useCanvasSizeBroadcast';
+import { useResolvedAssetRefs } from '@lib/webAssets';
 import { useInlineSel } from './canvas/useInlineSel';
 
 // BlockCanvas · 画布（组装层）
@@ -111,6 +112,17 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
     }
     return parts.join('\n');
   }, [styleSet, activeBreakpoint]);
+
+  /**
+   * v0.4.7 第 8 批：注入画布的 CSS 里可能带 `bc-img://asset/<sha1>.<ext>`（元素类规则上的
+   * 背景图、body 背景图、用户全局 CSS）。浏览器不认识这个 scheme，url() 只会静默失败 →
+   * 网页端先把引用换成 objectURL 再注入。解析中返回 undefined，这一帧继续用原文本。
+   * 桌面端 assetSrc 原样返回引用，所以这里的几个值与原字符串完全相同。
+   */
+  const autoCssResolved = useResolvedAssetRefs(autoCssBlock);
+  const quickCssResolved = useResolvedAssetRefs(quickCssBlock);
+  const globalCssResolved = useResolvedAssetRefs(globalCss);
+  const responsiveCssResolved = useResolvedAssetRefs(canvasResponsiveCss);
 
   const toggleSelect = useScene((s) => s.toggleSelect);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -300,11 +312,11 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
       onClick={onCanvasClick}
     >
       {/* 画布样式注入（与导出同源同序）：① 自动样式类 ② 快速设置 ③ 用户全局 CSS ④ 同类同色（编辑器可视化） */}
-      <style className="bc-auto-css">{autoCssBlock}</style>
-      {quickCssBlock && <style className="bc-quick-css">{quickCssBlock}</style>}
-      {globalCss && globalCss.trim() !== '' && <style className="bc-global-css">{globalCss}</style>}
+      <style className="bc-auto-css">{autoCssResolved ?? autoCssBlock}</style>
+      {quickCssBlock && <style className="bc-quick-css">{quickCssResolved ?? quickCssBlock}</style>}
+      {globalCss && globalCss.trim() !== '' && <style className="bc-global-css">{globalCssResolved ?? globalCss}</style>}
       {classColorCss && <style className="bc-class-colors">{classColorCss}</style>}
-      {canvasResponsiveCss && <style className="bc-canvas-responsive-css">{canvasResponsiveCss}</style>}
+      {canvasResponsiveCss && <style className="bc-canvas-responsive-css">{responsiveCssResolved ?? canvasResponsiveCss}</style>}
       <div
         ref={canvasRef}
         className="canvas"

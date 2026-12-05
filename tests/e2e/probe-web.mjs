@@ -12,9 +12,11 @@
 //
 // 用法：node tests/e2e/probe-web.mjs
 import { createRequire } from 'module';
-import { resolve } from 'path';
-import { existsSync, statSync, readFileSync } from 'fs';
-import { zipEntriesMeta, zipReadEntry } from '../../src/main/zip.ts';
+import { createHash } from 'crypto';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
+import { existsSync, statSync, readFileSync, writeFileSync } from 'fs';
+import { zipCreate, zipEntriesMeta, zipReadEntry } from '../../src/main/zip.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -230,6 +232,168 @@ async function main() {
     unavailableProbe.accept?.ok === false && unavailableProbe.accept?.unavailable === true,
     JSON.stringify(unavailableProbe.accept));
 
+  // ── ⑧ 网页版素材持久化（v0.4.7 第 8 批）────────────────────────────────
+  //
+  // 用户原话：「浏览器版本能设置动态壁纸（背景模式视频），但导入之后不行了」。
+  // 两个根因：
+  //   ① pick 以前返回 blob: URL 并被直接写进场景 —— 页面一刷新/对象被回收就废，
+  //      导出的备份里也没有它；
+  //   ② 导入 .bcproj 时容器里的 assets/ 被丢掉 —— 场景里的 bc-img://asset/... 全部死链。
+  // 这一组把「选图 → 场景引用 → 画布解析 → 导出带素材 → 导入还原 → 去重」整条链钉住。
+  const dismissConfirm = async () => {
+    await page.evaluate(() => { document.querySelector('.bc-confirm-btn')?.click(); });
+    await sleep(250);
+  };
+
+  // 1x1 的合法 PNG（够 <img> 解码出 naturalWidth，断言"画布真的显示出来了"）
+  const pngBuf = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  /** 走真实入口选图：pickImageSrc 自己会点 <input type=file>，用 filechooser 接管 */
+  const pickProbePng = async () => {
+    const chooserP = page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null);
+    const resP = page.evaluate(() => window.bc.pickImageSrc());
+    const chooser = await chooserP;
+    if (chooser) await chooser.setFiles({ name: 'probe-pick.png', mimeType: 'image/png', buffer: pngBuf });
+    return await resP;
+  };
+
+  const picked1 = await pickProbePng();
+  const assetRef1 = String(picked1?.path ?? '');
+  const assetName1 = assetRef1.replace('bc-img://asset/', '');
+  check('网页版选图返回容器内引用（bc-img://asset/<sha1>.<ext>），不再是 blob:',
+    picked1?.ok === true && /^bc-img:\/\/asset\/[0-9a-f]{16}\.png$/.test(assetRef1),
+    assetRef1 || JSON.stringify(picked1));
+
+  // 按 ImgPickerRow 的真实写法（updateAttr src）把引用写进场景
+  const imgInsert = await page.evaluate((ref) => {
+    const st = window.__sceneStore;
+    if (!st) return { ok: false, reason: '没有 __sceneStore' };
+    st.getState().addElement('img');
+    const kids = st.getState().scene.root.children || [];
+    const el = kids[kids.length - 1];
+    if (!el) return { ok: false, reason: '没插进去' };
+    st.getState().updateAttr(el.id, 'src', ref);
+    return { ok: true, id: el.id };
+  }, assetRef1);
+  await sleep(1000);
+
+  const insertedScene = imgInsert.ok ? await page.evaluate((id) => {
+    const st = window.__sceneStore.getState();
+    const walk = (n) => {
+      if (!n) return null;
+      if (n.id === id) return n;
+      for (const c of n.children || []) { const hit = walk(c); if (hit) return hit; }
+      return null;
+    };
+    const node = walk(st.scene.root);
+    return {
+      src: String(node?.attrs?.src ?? ''),
+      sceneHasBlob: /blob:/.test(JSON.stringify(st.scene))
+    };
+  }, imgInsert.id) : { src: '', sceneHasBlob: false };
+  check('插入图片后场景里存的是容器内引用（不是会过期的 blob:）',
+    imgInsert.ok === true && insertedScene.src === assetRef1 && insertedScene.sceneHasBlob === false,
+    `src=${insertedScene.src.slice(0, 48)} blob=${insertedScene.sceneHasBlob}`);
+
+  const imgRender = imgInsert.ok ? await page.evaluate((id) => {
+    const el = document.querySelector(`.canvas [data-bc-id="${CSS.escape(id)}"]`);
+    return { src: el?.getAttribute('src') ?? '', natural: el?.naturalWidth ?? 0 };
+  }, imgInsert.id) : { src: '', natural: 0 };
+  check('画布把容器内引用解析成浏览器能加载的地址（画出来的 img 是 objectURL）',
+    /^blob:/.test(imgRender.src) && imgRender.natural > 0,
+    `src=${imgRender.src.slice(0, 24)} natural=${imgRender.natural}`);
+
+  // 元素背景图（走自动类规则 → 画布注入的 <style>，最容易被忽略的一条链路）
+  const bgProbe = await page.evaluate(([id, ref]) => {
+    const st = window.__sceneStore.getState();
+    st.updateAttr(id, 'className', 'probe-bg');
+    st.updateStyle(id, { backgroundImage: `url("${ref}")`, width: '120px', height: '60px' });
+    return true;
+  }, [added.id, assetRef1]);
+  await sleep(1000);
+  const bgComputed = await page.evaluate((id) => {
+    const el = document.querySelector(`.canvas [data-bc-id="${CSS.escape(id)}"]`);
+    return el ? getComputedStyle(el).backgroundImage : '';
+  }, added.id);
+  check('元素背景图（background-image）里的容器内引用也能解析',
+    bgProbe === true && /url\(["']?blob:/.test(bgComputed), bgComputed.slice(0, 64));
+
+  // 同一份素材再选一次：内容哈希同名 → 素材库里只该有一条记录
+  const picked2 = await pickProbePng();
+  const dedupe = await page.evaluate(async (name) => {
+    const list = await window.bc.listAssets();
+    return { count: list.filter((a) => a.name === name).length, total: list.length };
+  }, assetName1);
+  check('同一份素材导入两次不会产生第二条记录（内容哈希天然去重）',
+    picked2?.path === assetRef1 && dedupe.count === 1,
+    `path=${String(picked2?.path).slice(0, 40)} count=${dedupe.count}/${dedupe.total}`);
+
+  // 导出网站：zip 里必须带 assets/<name>，且 HTML 里的引用改写成相对路径
+  const dlBeforeSite = (await app.evaluate(() => global.__bcDownloads ?? [])).length;
+  await page.locator('.toolbar button', { hasText: '导出 HTML' }).first().click();
+  await sleep(2500);
+  const siteWizard = page.locator('button', { hasText: /继续|跳过|直接导出/ });
+  if (await siteWizard.count()) { await siteWizard.first().click(); await sleep(2000); }
+  await dismissConfirm();
+  const siteDownloads = (await app.evaluate(() => global.__bcDownloads ?? [])).slice(dlBeforeSite);
+  const siteZip = siteDownloads.filter((d) => /\.zip$/i.test(d.name)).pop() ?? null;
+  let siteNames = [];
+  let siteHtml = '';
+  if (siteZip) {
+    const buf = readFileSync(siteZip.path);
+    siteNames = zipEntriesMeta(buf).map((m) => m.name);
+    siteHtml = zipReadEntry(buf, 'index.html')?.toString('utf8') ?? '';
+  }
+  check('导出网站的 zip 里带 assets/ 条目（素材随站点一起走）',
+    Boolean(siteZip) && siteNames.includes(`assets/${assetName1}`),
+    siteNames.filter((n) => n.startsWith('assets/')).join(',') || '(没有 assets/)');
+  check('导出的 index.html 把 bc-img://asset/... 改写成 assets/<name>',
+    siteHtml.includes(`assets/${assetName1}`) && !siteHtml.includes(`bc-img://asset/${assetName1}`),
+    siteHtml.includes(`assets/${assetName1}`) ? 'ok' : 'index.html 里没找到相对引用');
+
+  // 导入一个自带 assets 的 .bcproj：容器里的素材要进素材库（以前这里直接丢掉）
+  const importedBuf = Buffer.concat([pngBuf, Buffer.from([0])]); // 换一份字节 → 换个哈希
+  const importedName = createHash('sha1').update(importedBuf).digest('hex').slice(0, 16) + '.png';
+  const importedScene = {
+    root: {
+      id: 'root', type: 'div', attrs: {}, style: {}, children: [
+        { id: 'im-probe', type: 'img', attrs: { src: `bc-img://asset/${importedName}` }, style: {}, children: [] }
+      ]
+    },
+    selectedId: null,
+    selectedIds: []
+  };
+  const projZip = zipCreate([
+    {
+      name: 'manifest.json',
+      data: Buffer.from(JSON.stringify({
+        format: 'BlockCanvas-Project', schemaVersion: 2, name: '素材导入探针',
+        sections: { scene: 'scene.json' },
+        assets: [{ path: `assets/${importedName}`, name: 'imported.png', bytes: importedBuf.length }]
+      }), 'utf8')
+    },
+    { name: 'scene.json', data: Buffer.from(JSON.stringify(importedScene), 'utf8') },
+    { name: `assets/${importedName}`, data: importedBuf }
+  ]);
+  const projPath = join(tmpdir(), 'bc-probe-with-assets.bcproj');
+  writeFileSync(projPath, projZip);
+
+  const projChooserP = page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null);
+  const projOpenP = page.evaluate(() => window.bc.openProjectFile());
+  const projChooser = await projChooserP;
+  if (projChooser) await projChooser.setFiles(projPath);
+  const openedProj = await projOpenP;
+  await sleep(800);
+  const importedStore = await page.evaluate(async (name) => {
+    const list = await window.bc.listAssets();
+    return { has: list.some((a) => a.name === name), total: list.length };
+  }, importedName);
+  check('导入 .bcproj 时容器里的 assets/ 会解进素材库（不再被丢掉）',
+    openedProj?.ok === true && importedStore.has,
+    `ok=${openedProj?.ok} has=${importedStore.has} 库内 ${importedStore.total} 条`);
+
   // ── ⑥ 网页版外壳（v0.4.7 第 5 批）：菜单条 + 版本标识 + 设置入口 ────────
   //
   // 用户原话：「网页版保留 Electron 应用上方的 文件 编辑 视图 等按钮，
@@ -288,9 +452,15 @@ async function main() {
     `stats=${webData.stats.join('/')}`);
   check('「网页版数据」给出占用统计（工程 / 素材 / 已用 / 配额）',
     webData.stats.length >= 4, webData.stats.join(' | '));
-  check('提供备份与清空两个动作',
-    webData.buttons.some((b) => b.includes('导出备份')) && webData.buttons.some((b) => b.includes('清空数据')),
-    webData.buttons.join(' / '));
+  // 第 8 批把备份卡重排成「导出整站备份」一张卡 + 导入一张卡：
+  // 导出按钮不再是 .fluent-action-btn，直接按 .backup-export-btn 判（文案也换了）。
+  const backupActions = await page.evaluate(() => ({
+    exportText: (document.querySelector('.backup-export-btn')?.textContent || '').trim(),
+    hasClear: [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('清空数据'))
+  }));
+  check('备份提供「导出整站备份」与清空数据两个动作',
+    backupActions.exportText.includes('导出整站备份') && backupActions.hasClear,
+    `导出="${backupActions.exportText}" 清空=${backupActions.hasClear}`);
 
   // ── ⑦ 整站备份 .bcbak（v0.4.7 第 7 批）：网页版也导这个格式 ─────────────
   //

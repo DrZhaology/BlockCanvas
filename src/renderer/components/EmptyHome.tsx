@@ -7,6 +7,7 @@ import { DOC_INDEX, searchDocs, type DocHit } from '@lib/docSearch';
 import { useTabStore } from '@store/tabStore';
 import { showToast } from '@lib/toast';
 import { withViewTransition } from '@lib/viewTransition';
+import { useAssetSrc } from '@lib/webAssets';
 import type { ProjectFileInfo } from '../global';
 
 // ============================================================================
@@ -140,6 +141,26 @@ function bgCss(spec: BgSpec): string {
   if (spec.kind === 'preset') return spec.value;
   if (spec.kind === 'gradient') return spec.css || DEFAULT_GRADIENT;
   return 'var(--bg)';
+}
+
+/**
+ * 保存的背景缩略图（v0.4.7 第 8 批）。
+ *
+ * 网页端的背景引用是容器内引用 `bc-img://asset/<sha1>.<ext>`（与画布同一套），
+ * 浏览器画不出来 → 先解析成 objectURL。单独抽成组件是因为 hook 不能写在 map 里。
+ */
+function SavedMediaThumb({ spec }: { spec: BgSpec }) {
+  const src = useAssetSrc(spec.kind === 'image' || spec.kind === 'video' ? mediaSrc(spec.src) : '');
+  if (!src) return null;
+  if (spec.kind === 'video') {
+    return (
+      <>
+        <video className="eh-saved-media" src={src} muted preload="metadata" />
+        <span className="eh-saved-play"><Icon name="play" size={9} /></span>
+      </>
+    );
+  }
+  return <i className="eh-saved-media" style={{ backgroundImage: `url("${src}")` }} />;
 }
 
 function loadBg(): BgSpec {
@@ -290,6 +311,15 @@ export function EmptyHome(props: {
   const [gradCss, setGradCss] = useState(() => (bg.kind === 'gradient' ? bg.css : DEFAULT_GRADIENT));
   const [saveName, setSaveName] = useState('');
 
+  /**
+   * v0.4.7 第 8 批：网页版的背景引用现在是容器内引用（bc-img://asset/<sha1>.<ext>），
+   * 必须先解析成 objectURL 才能当 img/video 的 src；解析中给 undefined，**先不挂元素**
+   * （尤其视频：空/坏 src 会触发 onError 被误拉黑）。
+   */
+  const bgMediaSrc = useAssetSrc(
+    bg.kind === 'image' || bg.kind === 'video' ? mediaSrc(bg.src) : ''
+  );
+
   // —— 搜索 ——
   const [projects, setProjects] = useState<ProjectFileInfo[]>([]);
   const [query, setQuery] = useState('');
@@ -409,20 +439,20 @@ export function EmptyHome(props: {
   }, [bgSignature(bg)]);
   // 图片：加载后采样一次
   useEffect(() => {
-    if (bg.kind !== 'image' || !bg.src.trim()) return;
+    if (bg.kind !== 'image' || !bgMediaSrc) return;
     let alive = true;
     const img = new Image();
-    if (isLocalMedia(bg.src)) img.crossOrigin = 'anonymous';
+    if (isLocalMedia(bgMediaSrc)) img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (!alive) return;
       const lum = frameLuminance(img);
       if (lum !== null) { const dark = lum < 0.5; setOnDark(dark); rememberOnDark(bg, dark); }
     };
     img.onerror = () => { if (alive) { setOnDark(true); rememberOnDark(bg, true); } };
-    img.src = mediaSrc(bg.src);
+    img.src = bgMediaSrc;
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bg.kind === 'image' ? bg.src : '', bg.kind]);
+  }, [bgMediaSrc, bg.kind]);
   // 视频：每 1.8s 采一帧（成本很低：24×24 缩放）
   useEffect(() => {
     if (bg.kind !== 'video') return;
@@ -598,7 +628,6 @@ export function EmptyHome(props: {
   };
 
   const isMedia = bg.kind === 'image' || bg.kind === 'video';
-  const media = bg.kind === 'image' ? bg.src : bg.kind === 'video' ? bg.src : '';
   const mediaDim = bg.kind === 'image' || bg.kind === 'video' ? bg.dim : 0;
   const mediaBlur = bg.kind === 'image' || bg.kind === 'video' ? bg.blur : 0;
 
@@ -607,30 +636,31 @@ export function EmptyHome(props: {
       className={'empty-home' + (leaving ? ' is-leaving' : '') + (onDark ? ' is-dark-bg' : '')}
       style={{ background: bgCss(bg) }}
     >
-      {bg.kind === 'image' && (
+      {bg.kind === 'image' && bgMediaSrc && (
         <div
           className="eh-media"
           style={{
-            backgroundImage: `url("${mediaSrc(media)}")`,
+            backgroundImage: `url("${bgMediaSrc}")`,
             filter: mediaBlur > 0 ? `blur(${mediaBlur}px)` : undefined,
             transform: mediaBlur > 0 ? `scale(${(1 + mediaBlur / 400).toFixed(3)})` : undefined
           }}
         />
       )}
       {/* v0.4.5（A9）：已知解不了的视频**根本不挂载** <video>，
-          否则每次进首页都会让原生解码器再报一次 Unsupported pixel format。 */}
-      {bg.kind === 'video' && !badVideos.includes(bg.src) && (
+          否则每次进首页都会让原生解码器再报一次 Unsupported pixel format。
+          网页端解析中（bgMediaSrc 为空）也不挂 —— 坏 src 会立刻触发 onError 被误拉黑。 */}
+      {bg.kind === 'video' && bgMediaSrc && !badVideos.includes(bg.src) && (
         <video
           ref={videoRef}
           className="eh-media eh-video"
-          src={mediaSrc(media)}
+          src={bgMediaSrc}
           autoPlay
           muted
           loop
           playsInline
           preload="auto"
           disablePictureInPicture
-          crossOrigin={isLocalMedia(media) ? 'anonymous' : undefined}
+          crossOrigin={isLocalMedia(bgMediaSrc) ? 'anonymous' : undefined}
           // v0.4.5 第 15 批修正（用户反馈："我的 mp4 明明正常播放还提示解码不了、退回默认壁纸"）：
           // 只有**明确的解码/格式错误**才拉黑并回退；网络中断、临时读不到一律不算坏
           //（否则一次偶发失败就会把这个视频永久打进黑名单）。
@@ -730,15 +760,7 @@ export function EmptyHome(props: {
                             : undefined}
                           onClick={() => applyBg(s.spec)}
                         >
-                          {s.spec.kind === 'image' && (
-                            <i className="eh-saved-media" style={{ backgroundImage: `url("${mediaSrc(s.spec.src)}")` }} />
-                          )}
-                          {s.spec.kind === 'video' && (
-                            <>
-                              <video className="eh-saved-media" src={mediaSrc(s.spec.src)} muted preload="metadata" />
-                              <span className="eh-saved-play"><Icon name="play" size={9} /></span>
-                            </>
-                          )}
+                          <SavedMediaThumb spec={s.spec} />
                           <button
                             className="eh-saved-x"
                             title="删除这个背景"

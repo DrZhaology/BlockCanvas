@@ -12,6 +12,7 @@ import { useVideoCodecGate, CodecBlockedNotice } from './videoCodecGate';
 import { Icon } from '../Icon';
 import { toRenderableSrc } from './mediaSrc';
 import { buildMediaPlayProps } from './mediaPlayProps';
+import { useAssetSrc, useResolvedAssetRefs } from '@lib/webAssets';
 import { useFixedLayer } from './fixedLayer';
 import { useTextTapMenu } from './useTextTapMenu';
 import type { TextMenuPayload } from '../CanvasTextMenu';
@@ -242,6 +243,17 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
       : 'inset 0 0 0 1.5px #ffffff';
   }
 
+  /**
+   * v0.4.7 第 8 批：元素背景图里的容器内引用。
+   *
+   * 网页端场景存的是 `bc-img://asset/<sha1>.<ext>`（与桌面端同构），可浏览器不认识这个
+   * scheme，`background-image: url(bc-img://…)` 只会发一个必然失败的请求。这里渲染前换成
+   * objectURL（解析中先换 data: 占位，不破排版也不发坏请求）。
+   */
+  const bgRaw = baseStyle.backgroundImage as string | undefined;
+  const bgResolved = useResolvedAssetRefs(bgRaw);
+  if (bgRaw && bgResolved) baseStyle.backgroundImage = bgResolved;
+
   /** 就地编辑时的"文字观感"：把元素生效的排版样式套到编辑框（含叠加层）上，
    *  让编辑框里的预览与画布一致 —— 字号 / 粗细 / 斜体 / 颜色直接生效；
    *  下划线 / 删除线由叠加层用"透明文字 + 显式 decoration-color"画出（textarea 自身不支持）。 */
@@ -266,8 +278,27 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
   const codecGate = useVideoCodecGate(node.type, node.attrs?.srcAbs, node.attrs?.src);
   const codecBlocked = codecGate.blocked;
 
+  /**
+   * v0.4.7 第 8 批：img / video / audio 的 src 若为容器内引用，网页端要换成 objectURL。
+   *
+   * 解析中返回 undefined —— 这三种元素此时**不挂 src**（`<img src="">` 会去请求当前页面，
+   * 比不挂还糟）。桌面端 assetSrc 原样返回引用，所以行为与以前完全一致。
+   */
+  const assetRenderSrc = useAssetSrc(
+    node.attrs?.src ? toRenderableSrc(node.attrs.src, node.attrs.srcAbs) : ''
+  );
+
   // 媒体元素（video / audio）的播放属性：细节全在 mediaPlayProps.tsx（带三条踩坑结论）
   const mediaProps = buildMediaPlayProps({ node, isSelected, codecBlocked, onSelect });
+  /**
+   * src 统一换成上面解析过的地址。
+   * ⚠ mediaProps 会被铺进 commonProps（对 img 也一样），而它内部的 src 是原样引用 ——
+   * 必须在**这里**覆盖掉，否则 `<img>` 拿到的还是网页端加载不了的 bc-img://…
+   * （v0.4.7 第 8 批踩到：画布上的图片 src 一直是 bc-img://，naturalWidth = 0）。
+   */
+  if (node.attrs?.src) {
+    (mediaProps as Record<string, unknown>).src = assetRenderSrc;
+  }
 
   const commonProps = {
     'data-bc-id': node.id,
@@ -319,7 +350,8 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
     if (node.type === 'img') {
       selfProps.alt = (node.attrs?.alt ?? '') || node.text || '';
       const rawSrc = node.attrs?.src;
-      if (rawSrc) selfProps.src = toRenderableSrc(rawSrc, node.attrs?.srcAbs);
+      // 容器内引用 → 已解析的地址；解析中先不挂 src（空 src 会请求当前页面）
+      if (rawSrc && assetRenderSrc) selfProps.src = assetRenderSrc;
       // v0.4.5 性能：4K 图按原分辨率解码，每张约 33MB RGBA —— 50 张就是 1.6GB。
       // lazy 让浏览器只解码视口附近的；async 让解码不阻塞主线程（滚动更顺）。
       selfProps.loading = 'lazy';

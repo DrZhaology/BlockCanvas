@@ -228,6 +228,14 @@ contextBridge.exposeInMainWorld('bc', {
   /** 首页背景：选择图片 / 视频文件（返回绝对路径） */
   pickMediaSrc: (kind: 'image' | 'video' | 'audio') =>
     ipcRenderer.invoke('media:pick-src', kind),
+  /**
+   * v0.4.7 第 8 批：把场景里的容器内引用 `bc-img://asset/<name>` 解析成能直接加载的地址。
+   * 桌面端什么都不用做 —— bc-img:// 由主进程协议服务，原样返回即可；
+   * 网页端的等价实现在 adapter/browser.ts（读 IndexedDB 生成 objectURL）。
+   */
+  assetSrc: async (ref: string) => String(ref ?? ''),
+  /** v0.4.7 第 8 批：素材面板右键删除（只删素材库里的文件与缩略图） */
+  deleteAsset: (name: string) => ipcRenderer.invoke('assets:delete', name),
 
   // ============ v0.4.6：自绘窗口标题栏 ============
   //

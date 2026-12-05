@@ -330,6 +330,17 @@ declare global {
       }>;
       /** 首页背景用：选择图片 / 视频文件（返回绝对路径，渲染层用 bc-img:// 显示） */
       pickMediaSrc: (kind: 'image' | 'video' | 'audio') => Promise<{ ok: boolean; path?: string; absPath?: string; error?: string; canceled?: boolean }>;
+      /**
+       * v0.4.7 第 8 批：把场景里的容器内引用 `bc-img://asset/<name>` 解析成当前宿主能直接加载的地址。
+       * 桌面端由 bc-img:// 协议服务 → **原样返回**；网页端查素材库生成 objectURL（同名只建一次，
+       * 库里没有这个素材时返回空串 —— 调用方应当"先不挂 src"而不是挂一个空地址）。
+       */
+      assetSrc: (ref: string) => Promise<string>;
+      /**
+       * v0.4.7 第 8 批：素材面板右键删除。
+       * 只删素材库里的文件与其缩略图；引用它的元素由渲染层先清空（可撤销）。
+       */
+      deleteAsset: (name: string) => Promise<{ ok: boolean; error?: string }>;
     };
     __sceneStore?: any;
   }
