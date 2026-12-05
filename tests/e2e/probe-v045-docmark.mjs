@@ -1,5 +1,13 @@
 // v0.4.5 第十批探针：文档搜索落点（黄色荧光笔 + 定位不偏）
 // 用法：node tests/e2e/probe-v045-docmark.mjs
+//
+// ⚠ 一条必须知道的"假红"：
+//   `lib/docSearch.ts` 的检索索引来自 `?raw` 导入的**构建期**文档副本，
+//   而帮助中心正文是 `bc.getDoc()` 读**磁盘**最新版。只要在最后一次 `pnpm build`
+//   之后改过 `README.md` / `docs/使用手册.md` / `docs/开发历程.md`，
+//   标题序号（hc-<doc>-<n>-<slug>）就会错位 → 点搜索结果找不到落点 → 本探针红一片。
+//   实测症状：`.help-doc` 在、`.bc-doc-hit` 为 0、页面停在文档顶部。
+//   遇到这种红先 `pnpm build` 再跑，不要按红去改产品。
 import { createRequire } from 'module';
 import { resolve } from 'path';
 import { tmpdir } from 'os';

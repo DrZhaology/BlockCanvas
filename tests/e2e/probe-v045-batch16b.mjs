@@ -252,8 +252,6 @@ async function main() {
         closed: !document.querySelector('.bc-prop-search'),
         cardShown: !!card,
         hasDisplayRow: !!card?.querySelector('[data-prop-key="display"]'),
-        options: [...(card?.querySelectorAll('[data-prop-key="display"] select option') || [])]
-          .map((o) => (o.textContent || '').trim()),
         // 卡片里不许出现"关闭 / ×"这类手动管理入口（用户明确要求删掉）
         closeBtns: card ? card.querySelectorAll('.ghost-prop-card-head button, [title*="关闭"]').length : 0
       };
@@ -262,21 +260,35 @@ async function main() {
     check('Enter / Ctrl+Enter 后搜索框关闭', ghost.closed === true, String(ghost.closed));
     check('开关关闭时：出现通用「幽灵属性卡片」', ghost.cardShown === true, String(ghost.cardShown));
     check('卡片里就是 display 这条属性（可直接改）', ghost.hasDisplayRow === true, String(ghost.hasDisplayRow));
-    // display 的候选：block / inline / inline-block / flex / inline-flex / grid / inline-grid / none
-    const DISP = ['block', 'flex', 'grid', 'none'];
-    check('display 下拉给出全部显示方式',
-      DISP.every((p) => ghost.options.some((o) => o.includes(p))), ghost.options.join(' / '));
     check('幽灵卡片没有关闭按钮（用户要求删掉 ×）', ghost.closeBtns === 0, String(ghost.closeBtns));
 
+    /**
+     * display 的候选与改值都要按**自绘下拉**来测。
+     *
+     * v0.4.7 第 5 批把全程序 45 处原生 <select> 换成了 ui/Select（按钮 + Portal 弹层），
+     * `<option>` 只是它的入参、不再出现在 DOM 里 —— 所以老写法
+     * `[data-prop-key="display"] select option` 永远取到空，这是**探针过期**，不是产品缺陷。
+     */
+    const dispTrigger = win.locator('[data-bc-ghost-card="1"] [data-prop-key="display"] .bc-select').first();
+    check('display 行用的是自绘下拉（不再是原生 select）',
+      (await dispTrigger.count()) === 1
+      && (await win.locator('[data-bc-ghost-card="1"] [data-prop-key="display"] select').count()) === 0,
+      `bc-select=${await dispTrigger.count()}`);
+
+    await dispTrigger.click();
+    await sleep(300);
+    const dispOptions = await win.evaluate(() =>
+      [...document.querySelectorAll('.bc-select-pop .bc-select-item')].map((el) => el.getAttribute('data-value') || ''));
+    // 候选：block / inline / inline-block / flex / inline-flex / grid / inline-grid / none
+    const DISP = ['block', 'flex', 'grid', 'none'];
+    check('display 下拉给出全部显示方式',
+      DISP.every((p) => dispOptions.includes(p)), dispOptions.join(' / '));
+
     // 在卡片里把 display 改成 grid → store 里生效
+    await win.locator('.bc-select-pop .bc-select-item[data-value="grid"]').first().click();
+    await sleep(600);
     const changed = await win.evaluate(async () => {
-      const sel = document.querySelector('[data-bc-ghost-card="1"] [data-prop-key="display"] select');
-      if (sel) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-        setter?.call(sel, 'grid');
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 300));
       const id = window.__sceneStore.getState().scene.selectedId;
       const bp = window.__sceneStore.getState().activeBreakpoint;
       const n = window.__sceneStore.getState().scene.root.children.find((c) => c.id === id);

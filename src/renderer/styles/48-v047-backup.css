@@ -12,27 +12,9 @@
    颜色一律走 token 或 color-mix(accent)，深色主题自动跟着变，不写第二套。
    ============================================================================ */
 
-.backup-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  color: var(--text-muted, #64748b);
-  font-size: 12px;
-  line-height: 1.5;
-  cursor: pointer;
-  user-select: none;
+.backup-ctrl {
+  gap: 10px;
 }
-
-.backup-switch input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--accent, #1e88e5);
-  cursor: pointer;
-}
-
-.backup-switch:hover { color: var(--text, #1f2937); }
 
 .backup-plan {
   margin: 0 0 14px;

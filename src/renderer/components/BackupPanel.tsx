@@ -179,7 +179,15 @@ export function BackupPanel() {
             把全部工程、应用配置与界面偏好打成一个 .bcbak 文件。桌面版与网页版用的是同一种格式，
             互相都能导入。缓存、日志与临时文件不会被打包。
           </div>
-          <label className="backup-switch" title="开启后每个工程的全部历史快照都会写进备份（体积通常大几倍）">
+          <div className="fluent-card-desc">
+            默认不带历史快照；打开右侧开关后，每个工程的全部快照都会写进去（体积通常大几倍）。
+          </div>
+        </div>
+        <div className="fluent-card-ctrl backup-ctrl">
+          <label
+            className="fluent-switch"
+            title="开启后每个工程的全部历史快照都会写进备份（体积通常大几倍）"
+          >
             <input
               type="checkbox"
               className="backup-snapshot-toggle"
@@ -187,10 +195,8 @@ export function BackupPanel() {
               disabled={busy}
               onChange={(e) => toggleSnapshots(e.target.checked)}
             />
-            <span>包含历史快照（体积更大，默认不带）</span>
+            <span className="fluent-slider" />
           </label>
-        </div>
-        <div className="fluent-card-ctrl">
           <button type="button" className="fluent-action-btn backup-export-btn" disabled={busy} onClick={() => void exportAll()}>
             {busy ? '处理中…' : '导出备份'}
           </button>
