@@ -12,6 +12,7 @@ import {
   type DocHit as Hit,
   type DocSection as Section
 } from '@lib/docSearch';
+import { isWebHost, fetchAllDocsFromCdn } from '@lib/webDocs';
 export type { DocKey } from '@lib/docSearch';
 // README 里引用的截图：显式 import 进来后会被 vite 打进产物，
 // 于是**打包版**也能看到截图（否则 docs/ 不在 asar 里，图会全挂）。
@@ -379,6 +380,22 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
           setMdMap((prev) => ({ ...prev, [d.key]: r.text as string }));
         })
         .catch(() => { /* 保持内联版本 */ });
+    });
+    return () => { alive = false; };
+  }, []);
+
+  /**
+   * 网页版（v0.4.7 第 13 批，用户要求）：三份文档不再靠打包，改从 jsDelivr 读
+   * `github.com/DrZhaology/BlockCanvas` 仓库里的最新版；断网 / 超时就用产物里内联的那份
+   * （所以"先看到内置版、CDN 回来再替换"是**预期行为**，不是闪一下的 bug）。
+   * 与上一段"开发态读磁盘"是同一个思路：桌面读本地、网页读仓库、兜底永远是内联。
+   */
+  useEffect(() => {
+    if (!isWebHost()) return;
+    let alive = true;
+    void fetchAllDocsFromCdn().then((got) => {
+      if (!alive || !got) return;
+      setMdMap((prev) => ({ ...prev, ...got }));
     });
     return () => { alive = false; };
   }, []);
