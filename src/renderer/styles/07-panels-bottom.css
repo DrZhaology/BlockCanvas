@@ -676,6 +676,10 @@
   flex: none;
   font-size: 12px;
   color: var(--text);
+  /* v0.4.7 第 13 批：标签文字与后面的小问号之间要有间距（以前贴着，太挤） */
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 .page-quick-swatch {
   width: 28px;

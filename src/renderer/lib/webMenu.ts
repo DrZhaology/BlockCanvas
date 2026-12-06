@@ -87,7 +87,7 @@ export const WEB_MENU_GROUPS: MenuGroup[] = [
       { label: '项目另存为…', channel: 'menu:save-project-as', keys: 'Ctrl+Shift+S' },
       { sep: true, label: '' },
       { label: '导出 HTML 网页…', channel: 'menu:export-html', keys: 'Ctrl+E' },
-      { label: '在浏览器中预览', channel: 'menu:preview', keys: 'Ctrl+P' },
+      { label: '在浏览器中预览', channel: 'menu:preview', keys: 'Ctrl+P', hint: '网页版请点这一项打开预览；Ctrl+P 在浏览器里是打印，这次改不了' },
       { sep: true, label: '' },
       { label: '浏览本地项目库 (data/projects/)', disabled: true, hint: HINT_NO_LOCAL_DIR },
       { sep: true, label: '' },

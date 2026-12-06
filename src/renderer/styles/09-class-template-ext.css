@@ -395,6 +395,29 @@
 .extm-btn-danger { color: var(--danger); border-color: var(--danger); }
 .extm-btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
 
+/* ===== 第 13 批：扩展导入区拆成「模板 / 插件」两块（zip 放第一位） ===== */
+.extm-import { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.extm-import-block {
+  border: 1px solid var(--border);
+  border-radius: var(--r-2, 10px);
+  background: var(--bg-panel);
+  padding: 10px 12px;
+}
+.extm-import-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.extm-import-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.extm-import-sub { font-size: 11px; color: var(--text-muted); }
+.extm-import-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.extm-import-note {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-2, 10px);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 /* 可滚动主体 */
 .extm-scroll {
   flex: 1;

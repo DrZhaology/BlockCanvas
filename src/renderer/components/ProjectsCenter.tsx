@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTabStore } from '@store/tabStore';
 import { useClosing } from '@lib/useClosing';
+import { claimPopover, releasePopover } from '@lib/popSingleton';
 import { appConfirm } from '@lib/appConfirm';
 import { Icon } from './Icon';
 import type { ProjectFileInfo } from '../global';
@@ -882,6 +883,17 @@ function ProjectKindHelp({ kinds }: { kinds: Record<string, number> }) {
       document.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('keydown', onKey);
     };
+  }, [open]);
+
+  /**
+   * v0.4.7 第 13 批：和其它小问号共用一个"同时只开一个"的登记处 ——
+   * 先把别的问号气泡关掉，再开自己；关掉时注销。这样"点另一个问号关掉前一个"
+   * 是确定行为，不依赖两个 document 监听器的先后。
+   */
+  useEffect(() => {
+    if (!open) return;
+    claimPopover('projects-kindhelp', () => setOpen(false));
+    return () => releasePopover('projects-kindhelp');
   }, [open]);
 
   return (

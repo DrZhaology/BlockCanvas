@@ -232,6 +232,54 @@ async function main() {
     Boolean(menu) && Math.abs(menu.y - cy) <= 8, JSON.stringify({ menu, cx, cy }));
   ok('右键菜单不溢出视口', Boolean(menu) && menu.right >= 0 && menu.bottom >= 0, JSON.stringify(menu));
 
+  // ── ⑥ 小问号气泡：去掉「知道了」、再点即关、点另一个关前一个 ──────────
+  await win.evaluate(() => {
+    const nav = [...document.querySelectorAll('.fluent-nav-item')].find((n) => (n.textContent || '').includes('存储'));
+    nav?.click();
+  });
+  await sleep(900);
+  const helpInfo = await win.evaluate(() => {
+    const btns = [...document.querySelectorAll('.help-btn')];
+    const r = btns[0] ? btns[0].getBoundingClientRect() : null;
+    return { count: btns.length, h: r ? Math.round(r.height) : 0 };
+  });
+  ok('设置页里有可点的小问号（且 ≥18px，不是 16px 的小圆点）',
+    helpInfo.count >= 2 && helpInfo.h >= 18, JSON.stringify(helpInfo));
+
+  await win.evaluate(() => document.querySelectorAll('.help-btn')[0].click());
+  await sleep(400);
+  const pop1 = await win.evaluate(() => {
+    const pop = document.querySelector('.help-pop');
+    if (!pop || pop.classList.contains('is-closing')) return null;
+    return {
+      title: (pop.querySelector('.help-pop-title')?.textContent || '').trim(),
+      hasOkBtn: Boolean(pop.querySelector('.help-pop-ok')),
+      hasOkText: (pop.textContent || '').includes('知道了')
+    };
+  });
+  ok('点小问号能弹出气泡', Boolean(pop1) && pop1.title.length > 0, JSON.stringify(pop1));
+  ok('气泡里不再有「知道了」按钮',
+    Boolean(pop1) && !pop1.hasOkBtn && !pop1.hasOkText, JSON.stringify(pop1));
+
+  await win.evaluate(() => document.querySelectorAll('.help-btn')[0].click());
+  await sleep(420);
+  ok('再点同一个问号就关掉（不是只开不关）',
+    await win.evaluate(() => !document.querySelector('.help-pop') || document.querySelector('.help-pop').classList.contains('is-closing')));
+
+  await win.evaluate(() => document.querySelectorAll('.help-btn')[0].click());
+  await sleep(300);
+  await win.evaluate(() => document.querySelectorAll('.help-btn')[1].click());
+  await sleep(450);
+  const popState = await win.evaluate(() => {
+    const pops = [...document.querySelectorAll('.help-pop')];
+    return {
+      total: pops.length,
+      live: pops.filter((p) => !p.classList.contains('is-closing')).length,
+      titles: pops.map((p) => (p.querySelector('.help-pop-title')?.textContent || '').trim())
+    };
+  });
+  ok('点另一个问号时前一个被关掉（同时只有一个开着）', popState.live <= 1, JSON.stringify(popState));
+
   ok('全程零页面错误', errs.length === 0, errs.slice(0, 2).join(' | '));
 
   await app.close();

@@ -946,20 +946,23 @@
   font-size: 12px;
 }
 
-/* HelpButton 圆形小问号 */
+/* HelpButton 圆形小问号
+   v0.4.7 第 13 批：16px 太小、点起来费劲（用户要求"小问号要看得清、点得着"），
+   放大到 18px；同时给它和左边文字之间留 4px（以前紧跟文字，挤在一起）。 */
 .help-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
+  margin-left: 4px;
 }
 .help-btn {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--accent);
   border-radius: 50%;
   background: transparent;
   color: var(--accent);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   padding: 0;
@@ -968,11 +971,16 @@
   justify-content: center;
   line-height: 1;
   flex-shrink: 0;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease),
+              transform var(--dur-fast, 120ms) var(--ease-out, ease);
 }
-.help-btn:hover {
+.help-btn:hover,
+.help-btn.is-open {
   background: var(--accent);
   color: #fff;
 }
+.help-btn:active { transform: scale(.92); }
 
 /* 帮助气泡淡入动画 */
 .help-pop.fade-in {
