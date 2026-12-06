@@ -619,6 +619,8 @@
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background: var(--muted-bg);
+  /* v0.4.7 第 13 批：蓝色焦点条改成绝对定位的滑块，所以这一层要建立包含块 */
+  position: relative;
 }
 .inspector-tab {
   flex: 1;
@@ -632,7 +634,9 @@
   font-size: 12px;
 }
 .inspector-tab:hover { color: var(--text); background: var(--tab-hover); }
-.inspector-tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.inspector-tab.active { color: var(--accent); font-weight: 600; }
+/* 注：v0.4.7 第 13 批起，激活态的下划线交给 .insp-tab-ind 滑块，
+   这里刻意**不再**设 border-bottom-color（否则会同时出现"硬切的一条 + 滑动的一条"）。 */
 
 /* 页面页签：全局 CSS 编辑区 */
 .page-css-textarea {

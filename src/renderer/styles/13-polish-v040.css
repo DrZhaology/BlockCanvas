@@ -40,7 +40,9 @@
   scrollbar-gutter: stable;
 }
 .insp-tab-anim {
-  animation: bcSwapIn var(--dur-pop) var(--ease-standard);
+  /* v0.4.7 第 13 批：不再播 bcSwapIn（用户说"刷新式动画"），改成按方向的左右换页，
+     规则在 42-v046-propcards.css（.insp-tab-body[data-dir] .insp-tab-anim）。
+     这里只留滚动条槽位，避免切页签时宽度抖一下。 */
   scrollbar-gutter: stable;
 }
 

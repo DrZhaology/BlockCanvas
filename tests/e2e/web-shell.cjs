@@ -9,10 +9,23 @@
 // （比 Playwright 自带的 chromium 更贴近实际，也省掉 130MB 下载）。
 const { app, BrowserWindow, session } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const target = process.argv[process.argv.length - 1];
 
 app.disableHardwareAcceleration();
+
+/**
+ * ⚠ v0.4.7 第 13 批：**每次用干净的 userData**。
+ *
+ * 以前不设这个，壳会把 IndexedDB 落到 Electron 默认的 appData 目录里一直攒着。
+ * 攒坏之后每次启动都报 `UnknownError: Internal error`（会话恢复失败 + 保存工程失败），
+ * 看起来像"网页版坏了"，其实是这条探针自己的配置库烂了 —— 这种红最浪费时间。
+ */
+const profile = path.join(app.getPath('temp'), 'bc-web-shell-profile');
+try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* 被占用就沿用 */ }
+try { fs.mkdirSync(profile, { recursive: true }); } catch { /* 忽略 */ }
+app.setPath('userData', profile);
 
 app.whenReady().then(() => {
   /**

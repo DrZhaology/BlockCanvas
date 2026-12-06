@@ -285,7 +285,6 @@ html[data-bc-dark] .ghost-prop-card {
    ② 内容：旧内容不重新渲染，而是切换前克隆一份 DOM 当"会动的截图"滑出去
       （见 Inspector.tsx 的 setInspectorTab），新内容按方向滑进来。
    ========================================================================== */
-.inspector-tabs { position: relative; }
 .insp-tab-ind {
   position: absolute;
   left: 0;
@@ -297,10 +296,8 @@ html[data-bc-dark] .ghost-prop-card {
   pointer-events: none;
   z-index: 1;
 }
-.inspector-tab.active { border-bottom-color: transparent; }
 
 .insp-tab-body { position: relative; }
-.insp-tab-anim { animation: none; }
 .insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 240ms cubic-bezier(.2, .9, .25, 1) both; }
 .insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 240ms cubic-bezier(.2, .9, .25, 1) both; }
 @keyframes bcInspInFromRight {

@@ -809,7 +809,8 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
         {!stacked && tocBlock}
 
         <div className="help-scroll bc-scroll" ref={scrollRef}>
-          <div className="help-doc" ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
+          {/* key={docKey}：换文章才重挂载 → 播 190ms 入场；同一篇里翻目录/滚动不重播 */}
+          <div className="help-doc" key={docKey} ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       </div>
     </div>

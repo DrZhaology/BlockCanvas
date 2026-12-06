@@ -470,14 +470,15 @@ async function main() {
   // 并且能把这个文件再导入回来（选文件 → 看到清单 → 执行 → 有结果）。
   const panel = await page.evaluate(() => ({
     hasExport: !!document.querySelector('.backup-export-btn'),
-    hasInspect: !!document.querySelector('.backup-inspect-btn'),
+    // 第 13 批：导入 UI 在全局弹窗里，页面内只留入口卡
+    hasImportEntry: !!document.querySelector('.backup-import-entry'),
     hasToggle: !!document.querySelector('.backup-snapshot-toggle'),
     toggleChecked: document.querySelector('.backup-snapshot-toggle')?.checked ?? null,
     text: (document.querySelector('.fluent-content')?.textContent || '').replace(/\s+/g, '')
   }));
   check('网页版备份面板是 .bcbak（不再叫"导出备份（.json）"）',
-    panel.hasExport && panel.hasInspect && !panel.text.includes('导出备份（.json）'),
-    `export=${panel.hasExport} inspect=${panel.hasInspect}`);
+    panel.hasExport && panel.hasImportEntry && !panel.text.includes('导出备份（.json）'),
+    `export=${panel.hasExport} entry=${panel.hasImportEntry}`);
   check('默认不带历史快照（开关默认关，用户拍板）',
     panel.hasToggle && panel.toggleChecked === false, String(panel.toggleChecked));
 
@@ -529,8 +530,12 @@ async function main() {
       `${man.counts?.projects} vs ${names.filter((n) => n.startsWith('projects/')).length}`);
   }
 
-  // 导入：点「选择备份文件」→ 浏览器文件选择框（Electron 壳里能被 Playwright 接管）
+  // 导入：第 13 批起导入流程在**全局弹窗**里 —— 先开弹窗，再点「选择备份文件」
   if (bakPath) {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('bc:open-backup-import')));
+    await sleep(600);
+    check('导入入口能打开全局弹窗（网页版同样走同一个组件）',
+      await page.evaluate(() => Boolean(document.querySelector('.bcbak-dialog'))));
     const chooserP = page.waitForEvent('filechooser', { timeout: 6000 }).catch(() => null);
     await page.click('.backup-inspect-btn');
     const chooser = await chooserP;

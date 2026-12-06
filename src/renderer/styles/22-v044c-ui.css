@@ -326,6 +326,15 @@
   padding: 22px 28px 60px;
 }
 .help-doc { max-width: 900px; margin: 0 auto; color: var(--text); font-size: 13.5px; line-height: 1.78; }
+/* v0.4.7 第 13 批：切换文章时给内容一个短入场（用户："切换文章时卡一下，需补过渡动画"）。
+   配合 HelpCenter 里 <div key={docKey}> 的重挂载：换文章才播，滚动内部更新不播。
+   时长压在 200ms 以内 —— 它只是遮住 Markdown 重排那一瞬，不该让人等。 */
+.help-doc { animation: bcHelpDocIn 190ms cubic-bezier(.2, .9, .25, 1) both; }
+@keyframes bcHelpDocIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-bc-anim='off'] .help-doc { animation: none; }
 
 .help-doc h1,
 .help-doc h2,

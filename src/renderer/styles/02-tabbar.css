@@ -17,6 +17,8 @@
   gap: 8px;
   flex-shrink: 0;
   user-select: none;
+  /* v0.4.7 第 13 批：退出多页时页面卡片栏要绝对定位浮在标签条上，所以外层建立包含块 */
+  position: relative;
 }
 .tab-strip {
   display: flex;

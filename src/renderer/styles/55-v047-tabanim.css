@@ -7,8 +7,8 @@
    ============================================================================ */
 
 /* —— 标签条里的两个动作按钮（紧跟最后一张卡片） —— */
-/* 退出多页时卡片栏要绝对定位浮在标签条上，所以外层必须建立包含块 */
-.project-tab-bar { position: relative; }
+/* 注：.project-tab-bar 的 position: relative 写在 02-tabbar.css 里（同一选择器不放两个文件），
+   它是"退出多页时卡片栏绝对定位"的包含块。 */
 
 .tab-strip-actions {
   display: inline-flex;
