@@ -66,8 +66,10 @@ contextBridge.exposeInMainWorld('bc', {
   backupExportAll: (opts: { includeSnapshots?: boolean; includePreferences?: boolean; preferences?: Record<string, string> }) =>
     ipcRenderer.invoke('backup:export-all', opts),
   /** 选文件 + 只读清单（主进程留 token，导入时用） */
-  backupInspect: () =>
-    ipcRenderer.invoke('backup:inspect'),
+  /** 选文件 + 只读清单（主进程留 token，导入时用）。
+   *  v0.4.7 第 13 批：可以直传一个路径（双击 .bcbak 文件走这里，跳过选文件框）。 */
+  backupInspect: (filePath?: string) =>
+    ipcRenderer.invoke('backup:inspect', filePath),
   /** 按冲突策略执行导入 */
   backupImport: (payload: { token: string; mode: 'overwrite' | 'skip' | 'keep' }) =>
     ipcRenderer.invoke('backup:import', payload),
@@ -201,6 +203,14 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.on('bc:open-project-path', listener);
     return () => ipcRenderer.removeListener('bc:open-project-path', listener);
   },
+  /** v0.4.7 第 13 批：双击 .bcbak 文件 → 渲染进程打开「导入整站备份」弹窗 */
+  onOpenBackupPath: (cb: (path: string) => void) => {
+    const listener = (_e: IpcRendererEvent, p: string) => cb(String(p || ''));
+    ipcRenderer.on('bc:open-backup-path', listener);
+    return () => ipcRenderer.removeListener('bc:open-backup-path', listener);
+  },
+  /** v0.4.7 第 13 批：启动时"系统让我打开哪个文件"的待办槽，按 kind 分别取（互不抢） */
+  takePendingOsOpen: (kind?: 'project' | 'backup') => ipcRenderer.invoke('os:take-pending-open', kind),
   /** v0.4.5：启动加载页的真实进度（主进程在解包素材等步骤里逐条播报） */
   onLoadProgress: (cb: (p: { id: string; label: string; percent: number }) => void) => {
     const listener = (_e: IpcRendererEvent, p: { id: string; label: string; percent: number }) => cb(p);

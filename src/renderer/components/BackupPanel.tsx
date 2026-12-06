@@ -14,7 +14,7 @@
 //   2. 导入后界面偏好要**自己写回 localStorage**（主进程/网页适配层不碰它），
 //      并逐个键派发 storage 事件，让监听者立刻按新值重读。
 // ============================================================================
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { appConfirm } from '@lib/appConfirm';
 import {
@@ -40,7 +40,7 @@ const MODE_LABEL: Record<ImportMode, { label: string; hint: string }> = {
   keep: { label: '两个都留', hint: '同名工程自动改名为「原名 (1)」，两份都保留' }
 };
 
-export function BackupPanel(props: { variant?: 'all' | 'export' | 'import' }) {
+export function BackupPanel(props: { variant?: 'all' | 'export' | 'import'; autoOpenPath?: string | null }) {
   /**
    * v0.4.7 第 13 批（用户："导入 .bcbak 改成全局高优先级弹窗，设置页下方不再出现导入按钮"）：
    * 同一个组件按 variant 拆成两半 —— 设置页只用 export，导入那一半搬进 BackupModal。
@@ -79,6 +79,8 @@ export function BackupPanel(props: { variant?: 'all' | 'export' | 'import' }) {
         parts.push(`${c.projects} 个工程`);
         if (c.snapshots > 0) parts.push(`${c.snapshots} 份快照`);
         if (c.assets > 0) parts.push(`${c.assets} 个素材`);
+        // v0.4.7 第 13 批：会话（打开着的标签）也进备份了
+        if (c.sessionTabs > 0) parts.push(`${c.sessionTabs} 个会话标签`);
         parts.push(`${c.preferences} 项偏好`);
       }
       if (res.bytes) parts.push(`共 ${formatSize(res.bytes)}`);
@@ -90,12 +92,13 @@ export function BackupPanel(props: { variant?: 'all' | 'export' | 'import' }) {
     }
   };
 
-  const inspect = async () => {
+  const inspect = async (explicitPath?: string) => {
     setBusy(true);
     setMsg('');
     setResult(null);
     try {
-      const res = await window.bc.backupInspect();
+      // explicitPath：双击 .bcbak（文件关联）时主进程直接把路径交过来，不弹选文件框
+      const res = await window.bc.backupInspect(explicitPath);
       if (res.canceled) { setMsg('已取消'); return; }
       if (!res.ok || !res.token || !res.manifest) {
         setMsg('读取失败：' + (res.error || '无法识别这个备份'));
@@ -161,17 +164,32 @@ export function BackupPanel(props: { variant?: 'all' | 'export' | 'import' }) {
       if (res.snapshots) parts.push(`恢复 ${res.snapshots} 份快照`);
       if (res.assets) parts.push(`恢复 ${res.assets} 个素材`);
       if (res.appConfig) parts.push('应用配置已合并');
+      if (res.sessionTabs) parts.push(`恢复 ${res.sessionTabs} 个会话标签`);
       if (applied) parts.push(`${applied} 项界面偏好已写回`);
       if (res.failed.length) parts.push(`${res.failed.length} 个工程校验失败`);
       setMsg(parts.join(' · '));
       setInspected(null);
-      if (applied) setMsg((p) => p + '（部分界面设置需要刷新页面后完全生效）');
+      // 会话与偏好都要等下一次启动/刷新才完全接上，这里如实说明，别让人以为没生效
+      if (applied || res.sessionTabs) {
+        setMsg((p) => p + `（${res.sessionTabs ? '会话标签与' : ''}部分界面设置需要重启后完全生效）`);
+      }
     } catch (e) {
       setMsg('导入失败：' + (e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+
+  /**
+   * 双击 .bcbak（文件关联）→ 主进程把路径塞进来，这里直接读清单。
+   * 只在带路径时触发；从设置页正常打开弹窗时 autoOpenPath 为 null，不动。
+   */
+  useEffect(() => {
+    if (!props.autoOpenPath) return;
+    void inspect(props.autoOpenPath);
+    // inspect 是每次渲染新建的普通函数，故意只跟着路径变（否则会重复读文件）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.autoOpenPath]);
 
   const m = inspected?.manifest;
 
@@ -247,6 +265,7 @@ export function BackupPanel(props: { variant?: 'all' | 'export' | 'import' }) {
             <b>{inspected.fileName}</b>
             <span className="backup-plan-meta">
               {m.counts.projects} 个工程 · {m.counts.snapshots} 份快照 · {formatSize(inspected.bytes)}
+              {m.counts.sessionTabs > 0 ? ` · ${m.counts.sessionTabs} 个会话标签` : ''}
               {m.createdBy?.host === 'web' ? ' · 来自网页版' : ' · 来自桌面版'}
             </span>
           </div>

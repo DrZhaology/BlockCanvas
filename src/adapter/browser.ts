@@ -783,6 +783,7 @@ export function createBrowserBc(version: string, stage: string) {
 
     backupInspect: async () => {
       try {
+        // 浏览器没有文件系统路径（双击 .bcbak 走不到这里），永远只能弹文件选择框
         const files = await pickFiles(`${BACKUP_EXT},application/zip`, false);
         if (!files.length) return { ok: false, canceled: true };
         const buf = new Uint8Array(await files[0].arrayBuffer());
@@ -1033,6 +1034,9 @@ export function createBrowserBc(version: string, stage: string) {
     onMenu: (channel: string, handler: (...a: unknown[]) => void) => on(channel, handler),
     onLoadProgress: () => () => { /* noop */ },
     onOpenProjectPath: () => () => { /* noop */ },
+    /** 浏览器里没有"系统让我打开某个文件"这回事（双击文件由操作系统交给别的程序） */
+    onOpenBackupPath: () => () => { /* noop */ },
+    takePendingOsOpen: async () => ({ project: null, backup: null }),
 
     // ── 内部：让别的模块能推送"加载进度"之类的假事件 ─────────────────
     __emit: emit,

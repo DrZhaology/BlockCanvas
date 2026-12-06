@@ -32,8 +32,17 @@ export const D_PROJECTS = 'projects/';
 export const D_SNAPSHOTS = 'snapshots/';
 export const D_CONFIG = 'config/';
 export const D_ASSETS = 'assets/';
+export const D_SESSION = 'session/';
 export const F_APP_CONFIG = 'config/app.json';
 export const F_PREFERENCES = 'config/preferences.json';
+/**
+ * 会话（打开着哪些标签、哪些是未保存草稿）。
+ *
+ * 为什么单独一条而不塞进 config/：它的形状与 `data/session.json` 完全一样，
+ * 导入时原样写回就能让"整站备份"真的恢复成导出那一刻的样子 —— 用户报过
+ * 「备份导回来，工程都在，但当时开着的标签一个都没了」。
+ */
+export const F_SESSION = 'session.json';
 
 /** 界面偏好统一前缀（localStorage 里所有 bc-* 都进备份） */
 export const PREF_PREFIX = 'bc-';
@@ -73,6 +82,22 @@ export interface BackupAssetEntry {
   bytes: number;
 }
 
+/** 会话里的"未保存草稿"（每个标签最多一份，与 data/session/<tabId>.bcproj 一一对应） */
+export interface BackupSessionDraft {
+  tabId: string;
+  path: string;
+  bytes: number;
+}
+
+/** 会话在备份里的形状：轻量索引 + 若干草稿（已保存且不脏的标签不产生草稿） */
+export interface BackupSessionEntry {
+  /** 索引本身（导出时可能不存在：从没写过会话） */
+  index?: { path: string; bytes: number };
+  drafts: BackupSessionDraft[];
+  /** 索引里记了几个标签（没索引时等于草稿数） */
+  tabs: number;
+}
+
 export interface BackupManifest {
   format: string;
   schemaVersion: number;
@@ -84,11 +109,13 @@ export interface BackupManifest {
     /** 是否含界面偏好 */
     includePreferences: boolean;
   };
-  counts: { projects: number; snapshots: number; assets: number; preferences: number };
+  counts: { projects: number; snapshots: number; assets: number; preferences: number; sessionTabs: number };
   bytes: { total: number; projects: number; snapshots: number; assets: number };
   projects: BackupProjectEntry[];
   snapshots: BackupSnapshotEntry[];
   assets: BackupAssetEntry[];
+  /** 会话（打开着的标签 + 未保存草稿）。老备份没有这一节 → 解析成空 */
+  sessions?: BackupSessionEntry;
   /** 包里出现、但本版本不认识的顶层目录（导入时跳过并提示，绝不整包失败） */
   unknownSections?: string[];
   /** 预留：逐条 sha1（v1 不写） */
@@ -117,10 +144,10 @@ export function localDateStamp(d: Date = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** 本地时刻 `HH-MM`（同一天要存多份备份，文件名必须带时间，否则只能靠 "(1)" 区分） */
+/** 本地时刻 `HHMM`（同一天要存多份备份，文件名必须带时间，否则只能靠 "(1)" 区分） */
 export function localClockStamp(d: Date = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getHours())}-${p(d.getMinutes())}`;
+  return `${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
 /** 默认文件名：BlockCanvas-备份-2026-12-05-1432.bcbak（第 13 批起带时刻） */
@@ -207,6 +234,8 @@ export interface BuildManifestInput {
   assets: BackupAssetEntry[];
   preferences: Record<string, string>;
   appConfigIncluded: boolean;
+  /** 会话（可选；网页版暂不导出会话 → 传 undefined 即可） */
+  sessions?: BackupSessionEntry;
   now?: Date;
 }
 
@@ -214,6 +243,9 @@ export function buildManifest(input: BuildManifestInput): BackupManifest {
   const projects = [...input.projects].sort((a, b) => a.path.localeCompare(b.path));
   const snapshots = [...input.snapshots].sort((a, b) => a.path.localeCompare(b.path));
   const assets = [...input.assets].sort((a, b) => a.path.localeCompare(b.path));
+  const sessions: BackupSessionEntry | undefined = input.sessions && (input.sessions.index || input.sessions.drafts.length)
+    ? { ...input.sessions, drafts: [...input.sessions.drafts].sort((a, b) => a.path.localeCompare(b.path)) }
+    : undefined;
   const sum = (list: { bytes: number }[]) => list.reduce((n, x) => n + (Number.isFinite(x.bytes) ? x.bytes : 0), 0);
   const projBytes = sum(projects);
   const snapBytes = sum(snapshots);
@@ -234,7 +266,8 @@ export function buildManifest(input: BuildManifestInput): BackupManifest {
       projects: projects.length,
       snapshots: snapshots.length,
       assets: assets.length,
-      preferences: Object.keys(input.preferences).length
+      preferences: Object.keys(input.preferences).length,
+      sessionTabs: sessions ? Math.max(sessions.tabs || 0, sessions.drafts.length) : 0
     },
     bytes: {
       total: projBytes + snapBytes + assetBytes + prefBytes,
@@ -245,6 +278,7 @@ export function buildManifest(input: BuildManifestInput): BackupManifest {
     projects,
     snapshots,
     assets,
+    ...(sessions ? { sessions } : {}),
     notes: buildNotes(input.includeSnapshots, input.appConfigIncluded)
   };
 }
@@ -306,6 +340,22 @@ export function parseManifest(raw: string | Uint8Array | null | undefined): Pars
       bytes: Number(a.bytes) || 0
     }))
     : [];
+  /**
+   * 会话：老备份没有这一节 → 解析成"没有会话"。有这一节就按形状归一化，
+   * 坏条目（缺 path / tabId）直接丢掉，不让它把整次导入带崩。
+   */
+  const rawSessions = m.sessions as Partial<BackupSessionEntry> | undefined;
+  const sessions: BackupSessionEntry | undefined = rawSessions && (rawSessions.index || Array.isArray(rawSessions.drafts))
+    ? {
+      ...(rawSessions.index && typeof rawSessions.index.path === 'string'
+        ? { index: { path: rawSessions.index.path, bytes: Number(rawSessions.index.bytes) || 0 } }
+        : {}),
+      drafts: (Array.isArray(rawSessions.drafts) ? rawSessions.drafts : [])
+        .filter((d) => d && typeof d.path === 'string' && typeof d.tabId === 'string')
+        .map((d) => ({ tabId: String(d.tabId), path: d.path, bytes: Number(d.bytes) || 0 })),
+      tabs: Number(rawSessions.tabs) || 0
+    }
+    : undefined;
   return {
     ok: true,
     manifest: {
@@ -325,7 +375,8 @@ export function parseManifest(raw: string | Uint8Array | null | undefined): Pars
         projects: projects.length,
         snapshots: snapshots.length,
         assets: assets.length,
-        preferences: Number(m.counts?.preferences) || 0
+        preferences: Number(m.counts?.preferences) || 0,
+        sessionTabs: sessions ? (Number(rawSessions?.tabs) || sessions.drafts.length) : 0
       },
       bytes: {
         total: Number(m.bytes?.total) || 0,
@@ -336,6 +387,7 @@ export function parseManifest(raw: string | Uint8Array | null | undefined): Pars
       projects,
       snapshots,
       assets,
+      ...(sessions ? { sessions } : {}),
       unknownSections: Array.isArray(m.unknownSections) ? m.unknownSections.map((x) => String(x)) : undefined,
       checksums: m.checksums,
       notes: m.notes
@@ -423,6 +475,8 @@ export interface BackupImportResult {
   appConfig: boolean;
   /** 恢复的偏好条数（渲染层负责写回 localStorage） */
   preferences: Record<string, string>;
+  /** 恢复的会话标签数（0 = 这份备份里没有会话，或按策略没动会话） */
+  sessionTabs: number;
   /** 包里看不懂的顶层目录（跳过，但如实报出） */
   unknownSections: string[];
   error?: string;
@@ -439,6 +493,7 @@ export function emptyImportResult(): BackupImportResult {
     assets: 0,
     appConfig: false,
     preferences: {},
+    sessionTabs: 0,
     unknownSections: []
   };
 }
@@ -449,7 +504,12 @@ export const KNOWN_SECTIONS = [
   D_PROJECTS.replace(/\/$/, ''),
   D_SNAPSHOTS.replace(/\/$/, ''),
   D_CONFIG.replace(/\/$/, ''),
-  D_ASSETS.replace(/\/$/, '')
+  D_ASSETS.replace(/\/$/, ''),
+  // v0.4.7 第 13 批：会话（session.json + session/ 草稿）
+  // ⚠ 两个都要登记：unknownSectionsOf 是按 `name.split('/')[0]` 比对的，
+  //   顶层那个文件（session.json）和目录（session）是两种字符串。
+  F_SESSION,
+  D_SESSION.replace(/\/$/, '')
 ];
 
 export function unknownSectionsOf(entryNames: string[]): string[] {

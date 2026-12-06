@@ -18,6 +18,7 @@ import {
   forgetExternalProject, readAppConfig, registerExternalProject
 } from '../userData';
 import { readSession, writeSession } from '../session';
+import { takePendingOsOpen } from '../osOpen';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
 import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir } from '../assets';
@@ -367,6 +368,12 @@ export function registerProjectIpc(): void {
   });
 
   ipcMain.handle('session:get', () => readSession());
+  /**
+   * v0.4.7 第 13 批：渲染进程挂载好后主动来取"启动时攒下的待打开目标"。
+   * 真正的实现挂在 main.ts 上（那里才有 argv / 单实例 / open-file 的信息），
+   * 这里只是把它注册成 IPC 通道。取一次就清空，不会重复打开。
+   */
+  ipcMain.handle('os:take-pending-open', (_e, kind?: 'project' | 'backup') => takePendingOsOpen(kind));
   ipcMain.handle('session:set', (_evt, sessionData: any) => writeSession(sessionData));
 
   // ============ 自动备份与崩溃恢复 (按项目隔离专属快照) ============

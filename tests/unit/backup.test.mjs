@@ -36,8 +36,9 @@ const J = (v) => JSON.stringify(v);
 // ─────────────────────────────────────────────────────────────
 // ① 命名
 // ─────────────────────────────────────────────────────────────
-ok('默认文件名带日期与 .bcbak', backupFileName(new Date(2026, 11, 5)) === 'BlockCanvas-备份-2026-12-05.bcbak',
-  backupFileName(new Date(2026, 11, 5)));
+ok('默认文件名带日期 + 时刻 + .bcbak（同一天能存多份）',
+  backupFileName(new Date(2026, 11, 5, 14, 32)) === 'BlockCanvas-备份-2026-12-05-1432.bcbak',
+  backupFileName(new Date(2026, 11, 5, 14, 32)));
 ok('日期用本地时间（不是 UTC）', localDateStamp(new Date(2026, 0, 9, 23, 30)) === '2026-01-09', localDateStamp(new Date(2026, 0, 9, 23, 30)));
 ok('safeName 剔除 Windows 非法字符', safeName('a/b:c*?"<>|d') === 'a_b_c_d', safeName('a/b:c*?"<>|d'));
 ok('safeName 空名有兜底', safeName('') === '未命名工程', safeName(''));
@@ -85,7 +86,9 @@ ok('format 固定', manifest.format === BACKUP_FORMAT, manifest.format);
 ok('schemaVersion = 1', manifest.schemaVersion === BACKUP_SCHEMA_VERSION, manifest.schemaVersion);
 ok('createdAt 用传入时间', manifest.createdAt === '2026-12-05T12:00:00.000Z', manifest.createdAt);
 ok('记录来源宿主', manifest.createdBy.host === 'electron' && manifest.createdBy.version === '0.4.7');
-ok('counts 分别统计', J(manifest.counts) === J({ projects: 2, snapshots: 1, assets: 1, preferences: 1 }), manifest.counts);
+ok('counts 分别统计（含会话标签数）',
+  J(manifest.counts) === J({ projects: 2, snapshots: 1, assets: 1, preferences: 1, sessionTabs: 0 }),
+  manifest.counts);
 ok('bytes.projects 累加', manifest.bytes.projects === 400, manifest.bytes.projects);
 ok('bytes.total = 工具体积 + 快照 + 素材 + 偏好',
   manifest.bytes.total === 400 + 50 + 7 + new TextEncoder().encode('{"bc-x":"1"}').length, manifest.bytes.total);

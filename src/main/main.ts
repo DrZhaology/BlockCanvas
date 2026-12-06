@@ -7,6 +7,7 @@ import * as pathUtils from './paths';
 import { dataRoot, initDataDirectories, readAppConfig } from './userData';
 import { runStartupCleanup } from './storage';
 import { migrateAllProjectFilesAsync } from './projectFile';
+import { rememberOsOpen } from './osOpen';
 import * as projectFileApi from './projectFile';
 // v0.4.6（R6-4）：IPC 按域拆到 ipc/* —— 这里只留注册调用
 import { registerExportIpc } from './ipc/export';
@@ -105,25 +106,53 @@ protocol.registerSchemesAsPrivileged([
 //
 // 现在：单实例锁 + 三种入口（首次启动的 argv / 第二个实例的 argv / macOS 的 open-file）
 // 统一走 openProjectFromOs()，最终给渲染进程发 `bc:open-project-path`。
-let pendingOsOpenPath: string | null = null;
+/** 系统让本程序打开的目标：要么是工程，要么是整站备份 */
+type OsOpenTarget = { kind: 'project' | 'backup'; path: string };
 
-/** 从命令行里挑出 .bcproj 路径（跳过 - 开头的开关；不认其它扩展名，避免误开无关文件） */
-function extractProjectPathFromArgv(argv: string[]): string | null {
+/**
+ * 有待打开目标时记一下。
+ * 槽位在 main/osOpen.ts 里（渲染进程挂载好后会主动来取，见那边的注释）。
+ */
+function rememberPending(target: OsOpenTarget): void {
+  rememberOsOpen(target);
+}
+
+/**
+ * 从命令行里挑出 .bcproj / .bcbak 路径（跳过 - 开头的开关；不认其它扩展名，
+ * 避免误开无关文件）。
+ *
+ * v0.4.7 第 13 批：`.bcbak` 也注册了文件关联（双击备份包 → 直接进全局导入弹窗），
+ * 所以这里不再只认 .bcproj。
+ */
+function extractOsOpenFromArgv(argv: string[]): OsOpenTarget | null {
   for (const a of argv.slice(1)) {
     if (!a || a.startsWith('-')) continue;
     const p = a.replace(/^"|"$/g, '');
-    if (!/\.bcproj$/i.test(p)) continue;
-    if (existsSync(p)) return p;
+    if (/\.bcproj$/i.test(p)) {
+      if (existsSync(p)) return { kind: 'project', path: p };
+      continue;
+    }
+    if (/\.bcbak$/i.test(p)) {
+      if (existsSync(p)) return { kind: 'backup', path: p };
+    }
   }
   return null;
 }
 
+/** 按扩展名判断一个路径该怎么开（macOS 的 open-file 只有路径，没有 argv） */
+function targetOfPath(p: string): OsOpenTarget | null {
+  if (!p) return null;
+  if (/\.bcproj$/i.test(p)) return { kind: 'project', path: p };
+  if (/\.bcbak$/i.test(p)) return { kind: 'backup', path: p };
+  return null;
+}
+
 /** 把"要打开哪个工程"这件事交给渲染进程；窗口还没建好就先记下来，等它加载完再发 */
-function openProjectFromOs(p: string | null) {
-  if (!p) return;
+function openProjectFromOs(target: OsOpenTarget | null) {
+  if (!target) return;
   const win = BrowserWindow.getAllWindows()[0];
   if (!win || win.webContents.isLoading()) {
-    pendingOsOpenPath = p;
+    rememberPending(target);
     return;
   }
   // v0.4.5：自动化模式下**不要** restore/focus —— 那两步正是"突然弹到最前面"的来源
@@ -131,29 +160,29 @@ function openProjectFromOs(p: string | null) {
     if (win.isMinimized()) win.restore();
     win.focus();
   }
-  win.webContents.send('bc:open-project-path', p);
+  if (target.kind === 'backup') win.webContents.send('bc:open-backup-path', target.path);
+  else win.webContents.send('bc:open-project-path', target.path);
 }
 
-/** 窗口加载完成时把"启动时攒下的待打开工程"发出去 */
-function flushPendingOsOpen() {
-  if (!pendingOsOpenPath) return;
-  const p = pendingOsOpenPath;
-  pendingOsOpenPath = null;
-  const win = BrowserWindow.getAllWindows()[0];
-  if (win && !win.isDestroyed()) win.webContents.send('bc:open-project-path', p);
-}
+/**
+ * 启动时的待打开目标**只走"拉"**（渲染进程挂载好后调 os:take-pending-open）。
+ *
+ * 以前这里在 did-finish-load 里推一次，但那个事件与 React 挂监听是竞速的：
+ * 主进程先发、渲染进程还没注册监听 → 消息永久丢失（双击 .bcbak 没反应就是这么来的）。
+ * 应用已经开着时再双击文件走的是 second-instance 的实时推送，那条路监听一定在。
+ */
 
 // 单实例：拿不到锁说明已经有一个在跑 → 把参数交给那个实例，自己退出
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (_e, argv) => {
-    openProjectFromOs(extractProjectPathFromArgv(argv));
+    openProjectFromOs(extractOsOpenFromArgv(argv));
   });
   // macOS：Finder 里双击文档走的是 open-file 事件（不是 argv）
   app.on('open-file', (e, p) => {
     e.preventDefault();
-    openProjectFromOs(p);
+    openProjectFromOs(targetOfPath(p));
   });
 }
 
@@ -282,9 +311,10 @@ async function createWindow() {
     nativeTheme.themeSource = source === 'dark' || source === 'light' ? source : 'system';
   });
 
-  // v0.4.5：加载完成后把"启动时攒下的待打开工程"（双击 .bcproj 启动的那条路径）发给渲染进程。
-  // 放在 did-finish-load 而不是 loadURL 之后立刻发：渲染进程的监听器要等 React 挂载才有。
-  win.webContents.on('did-finish-load', () => { flushPendingOsOpen(); });
+  // v0.4.7 第 13 批：启动时的「要打开哪个文件」不再在这里推 —— did-finish-load 与
+  // React 挂监听是竞速的，推早了消息就永久丢。改成渲染进程挂载后主动调
+  // `os:take-pending-open` 来取（见 main/osOpen.ts 与 App.tsx）。
+  // 应用已经开着时再双击文件走 second-instance 的实时推送，那条路监听一定在。
 
   // 自动化模式：**不激活地显示，并移到屏幕外**（屏幕上什么都不出现，但渲染照常）。
   //
@@ -486,10 +516,10 @@ app.whenReady().then(() => {
   // 首次启动时若命令行里带了 .bcproj（双击文件启动），窗口还没加载完 → 先记下，
   // did-finish-load 时再发给渲染进程。
   {
-    const fromArgv = extractProjectPathFromArgv(process.argv);
+    const fromArgv = extractOsOpenFromArgv(process.argv);
     if (fromArgv) {
-      pendingOsOpenPath = fromArgv;
-      ulog(`启动参数里带工程文件：${fromArgv}`);
+      rememberPending(fromArgv);
+      ulog(`启动参数里带${fromArgv.kind === 'backup' ? '整站备份' : '工程文件'}：${fromArgv.path}`);
     }
   }
 

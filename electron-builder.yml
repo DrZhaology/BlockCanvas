@@ -53,6 +53,13 @@ fileAssociations:
     icon: build/bcproj.ico
     role: Editor
     mimeType: application/x-blockcanvas-project
+  # v0.4.7 第 13 批：整站备份也注册关联 —— 双击 .bcbak 直接打开「导入整站备份」弹窗
+  - ext: bcbak
+    name: BlockCanvas 整站备份
+    description: BlockCanvas 积木画布整站备份文件
+    icon: build/bcbak.ico
+    role: Editor
+    mimeType: application/x-blockcanvas-backup
 
 win:
   # 用 build/icon.png（1024×1024，三色 Logo 4× 超采样矢量风重绘）生成 exe 图标

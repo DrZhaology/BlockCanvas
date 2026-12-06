@@ -182,11 +182,12 @@ declare global {
         path?: string;
         fileName?: string;
         bytes?: number;
-        counts?: { projects: number; snapshots: number; assets: number; preferences: number };
+        counts?: { projects: number; snapshots: number; assets: number; preferences: number; sessionTabs: number };
         error?: string;
       }>;
-      /** 选一个 .bcbak 并只解析清单（不落盘），返回 token 供导入 */
-      backupInspect: () => Promise<{
+      /** 选一个 .bcbak 并只解析清单（不落盘），返回 token 供导入。
+       *  传 path 时直接读那个文件（双击 .bcbak 文件关联用），不弹对话框。 */
+      backupInspect: (filePath?: string) => Promise<{
         ok: boolean;
         canceled?: boolean;
         token?: string;
@@ -302,6 +303,10 @@ declare global {
       quietLaunch: boolean;
       /** v0.4.5：系统层要求打开某个 .bcproj（双击文件 / 第二个实例 / macOS open-file） */
       onOpenProjectPath: (cb: (path: string) => void) => () => void;
+      /** v0.4.7 第 13 批：系统让本程序打开某个 .bcbak（双击文件关联 / 第二个实例） */
+      onOpenBackupPath: (cb: (path: string) => void) => () => void;
+      /** v0.4.7 第 13 批：启动时攒下的"要打开哪个文件"，按 kind 取一次即清空（两边互不抢） */
+      takePendingOsOpen: (kind?: 'project' | 'backup') => Promise<{ project: string | null; backup: string | null }>;
       /** v0.4.5：启动加载页的真实进度（主进程逐条播报） */
       onLoadProgress: (cb: (p: { id: string; label: string; percent: number }) => void) => () => void;
       setNativeTheme: (source: 'dark' | 'light' | 'system') => void;

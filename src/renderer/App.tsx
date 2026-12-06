@@ -798,6 +798,15 @@ export default function App() {
     // 系统层要求打开某个 .bcproj（双击文件关联 / 第二个实例）
     const offOpenPath = window.bc.onOpenProjectPath((p) => { if (p) void openProjectAt(p); });
 
+    /**
+     * v0.4.7 第 13 批：启动那一刻"系统让我打开哪个文件"要**主动来取**一次。
+     * 只靠主进程 did-finish-load 推是不可靠的 —— 那个事件与 React 挂监听是竞速的，
+     * 晚一帧就永久丢（双击 .bcbak 没反应就是这么来的）。
+     */
+    void window.bc.takePendingOsOpen?.('project').then((pending) => {
+      if (pending?.project) void openProjectAt(pending.project);
+    }).catch(() => { /* 旧版宿主没有这个通道，忽略 */ });
+
     const onExportHtml = () => {
       window.dispatchEvent(new CustomEvent('bc:export-html'));
     };

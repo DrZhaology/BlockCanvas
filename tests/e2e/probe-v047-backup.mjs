@@ -58,11 +58,11 @@ function makeScene(label, n = 3) {
   };
 }
 
-function launch(envExtra) {
+function launch(envExtra, extraArgs = []) {
   const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR, ...envExtra };
   delete env.ELECTRON_RUN_AS_NODE;
   return electron.launch({
-    args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],
+    args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox', ...extraArgs],
     cwd: ROOT,
     executablePath: electronPath,
     env
@@ -188,6 +188,18 @@ async function main() {
     ok('包里有界面偏好', names.includes('config/preferences.json'));
     ok('默认包没有 snapshots/', !names.some((n) => n.startsWith('snapshots/')), names.filter((n) => n.startsWith('snapshots/')).join(','));
 
+    /**
+     * 会话（v0.4.7 第 13 批）：备份要带上"当时开着哪些标签"，
+     * 否则导回来工程都在、标签一个不剩（用户报过的原话）。
+     */
+    ok('包里带会话索引 session.json（打开着的标签）', names.includes('session.json'), names.join(','));
+    const sessIdx = JSON.parse(zipReadEntry(buf, 'session.json').toString('utf8'));
+    ok('会话索引里有标签（至少 1 个）', Array.isArray(sessIdx.tabs) && sessIdx.tabs.length >= 1,
+      JSON.stringify(sessIdx.tabs?.map((t) => t.name)));
+    ok('会话索引是轻量格式（不在索引里塞整棵场景）',
+      Array.isArray(sessIdx.tabs) && sessIdx.tabs.every((t) => !('scene' in t)),
+      JSON.stringify(Object.keys(sessIdx.tabs?.[0] ?? {})));
+
     const man = JSON.parse(zipReadEntry(buf, 'manifest.json').toString('utf8'));
     ok('清单 format 正确', man.format === 'BlockCanvas-Backup', man.format);
     ok('清单 schemaVersion = 1', man.schemaVersion === 1, String(man.schemaVersion));
@@ -195,6 +207,9 @@ async function main() {
     ok('清单里工程带显示名与文件名', man.projects.every((p) => p.name && p.fileName), JSON.stringify(man.projects).slice(0, 120));
     ok('清单声明不含快照', man.options && man.options.includeSnapshots === false, JSON.stringify(man.options));
     ok('清单 notes 写明不含快照', typeof man.notes === 'string' && man.notes.includes('不含历史快照'), man.notes);
+    ok('清单里有会话节（sessions）', Boolean(man.sessions) && Array.isArray(man.sessions.drafts),
+      JSON.stringify(man.sessions && { tabs: man.sessions.tabs, drafts: man.sessions.drafts.length }));
+    ok('清单 counts 里统计了会话标签数', Number(man.counts?.sessionTabs) >= 1, String(man.counts?.sessionTabs));
 
     const prefs = JSON.parse(zipReadEntry(buf, 'config/preferences.json').toString('utf8'));
     ok('偏好文件里带着我们写进去的键', prefs['bc-probe-pref'] === 'hello-bcbak', JSON.stringify(prefs));
@@ -233,6 +248,18 @@ async function main() {
     ok('偏好被原样带回渲染层', imp.preferences && imp.preferences['bc-probe-pref'] === 'hello-bcbak', JSON.stringify(imp.preferences));
     ok('应用配置已合并', imp.appConfig === true, String(imp.appConfig));
     ok('默认包不带快照 → 恢复 0 份', imp.snapshots === 0, String(imp.snapshots));
+
+    // ── 会话：覆盖导入后，data/session.json 应该被恢复成备份里的样子 ────────
+    const sessAfter = JSON.parse(readFileSync(join(DATA_DIR, 'session.json'), 'utf8'));
+    ok('会话被恢复到 data/session.json', Array.isArray(sessAfter.tabs) && sessAfter.tabs.length >= 1,
+      JSON.stringify(sessAfter.tabs?.map((t) => t.name)));
+    ok('导入结果里报了恢复的会话标签数', Number(imp.sessionTabs) >= 1, String(imp.sessionTabs));
+    ok('恢复的标签 filePath 已重映射到本机工程库（不是导出机的绝对路径）',
+      sessAfter.tabs.every((t) => !t.filePath || t.filePath.startsWith(DATA_DIR)),
+      JSON.stringify(sessAfter.tabs?.map((t) => t.filePath)));
+    ok('恢复的标签指向的文件真的存在',
+      sessAfter.tabs.every((t) => !t.filePath || existsSync(t.filePath)),
+      JSON.stringify(sessAfter.tabs?.map((t) => t.filePath)));
 
     // 恢复出来的工程要真的能打开（不只是文件摆在那儿）
     const back = await win.evaluate((p) => window.bc.openProjectFile(p), aFile);
@@ -298,6 +325,33 @@ async function main() {
     const imp = await win.evaluate(([token]) => window.bc.backupImport({ token, mode: 'skip' }), [insp.token]);
     ok('带未知目录的包仍能正常导入', imp.ok === true, JSON.stringify(imp).slice(0, 160));
     ok('导入结果里也报未知目录', JSON.stringify(imp.unknownSections) === JSON.stringify(['themes']), JSON.stringify(imp.unknownSections));
+    await app.close();
+  }
+
+  // ── 启动 5：双击 .bcbak（文件关联）→ 直接开导入弹窗并读出清单 ──────────
+  {
+    const app = await launch({}, [PKG_DEFAULT]);
+    const win = await app.firstWindow();
+    await ensureEditor(win);
+    await win.waitForSelector('.toolbar', { timeout: 20000 });
+    await sleep(1400);
+    const assoc = await win.evaluate(() => {
+      const dlg = document.querySelector('.bcbak-dialog');
+      const plan = document.querySelector('.backup-plan');
+      return {
+        modal: Boolean(dlg),
+        plan: Boolean(plan),
+        meta: (plan?.querySelector('.backup-plan-meta')?.textContent || '').replace(/\s+/g, ''),
+        hasImportBtn: Boolean(document.querySelector('.backup-import-btn')),
+        busy: Boolean(document.querySelector('.backup-inspect-btn')?.disabled)
+      };
+    });
+    ok('命令行带 .bcbak 启动 → 自动弹出导入弹窗（不用再点一次选文件）',
+      assoc.modal === true, JSON.stringify(assoc));
+    ok('弹窗里已经读好清单（工程数 / 会话标签都在）',
+      assoc.plan === true && assoc.meta.includes('2个工程'), assoc.meta);
+    ok('清单里能看到会话标签数', assoc.meta.includes('会话标签'), assoc.meta);
+    ok('可以直接点「开始导入」', assoc.hasImportBtn === true);
     await app.close();
   }
 
