@@ -381,6 +381,21 @@ export default function App() {
     }
   }, [shell.layout]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  /**
+   * v0.4.7 第 9 批：**从会话页进入项目 = 放大进入**（用户："会话页面进入项目也要是放大进入"）。
+   *
+   * 走 View Transitions 的 root 快照做 scale + fade，而不是给 `.workspace` 挂 transform 动画：
+   * 后者会让整个编辑区在动画期间变成 fixed 定位的包含块（浮层/抽屉会整体错位一拍）。
+   * 标记 `html[data-vtzoom='in']` 只活 460ms —— 动画结束后必须摘掉，
+   * 否则后续任何一次整页切换都会被这条规则改写（包括设置页的右进右出）。
+   * 不支持 VT / 系统开了"减少动态效果"时由 CSS 侧降级（见 53-v047-pagecards.css）。
+   */
+  const enterEditorZoom = useCallback(() => {
+    const html = document.documentElement;
+    html.dataset.vtzoom = 'in';
+    switchView('editor');
+    window.setTimeout(() => { if (html.dataset.vtzoom === 'in') html.dataset.vtzoom = ''; }, 460);
+  }, [switchView]);
   const [showAbout, setShowAbout] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [pocketExpanded, setPocketExpanded] = useState(() => {
@@ -906,10 +921,7 @@ export default function App() {
       {shell.layout === 'split' && <TitleBar />}
       <div className="bc-win-ring" aria-hidden="true" />
       {view === 'sessions' ? (
-        <SessionsView
-          onBack={() => switchView('editor')}
-          onNewPage={() => { void requestNewPage().then(() => switchView('editor')); }}
-        />
+        <SessionsView onEnter={enterEditorZoom} />
       ) : view === 'table' && tableEditId ? (
         <TableEditor tableId={tableEditId} onBack={() => switchView('editor')} />
       ) : view === 'update' ? (

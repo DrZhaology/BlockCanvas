@@ -1,0 +1,83 @@
+/* ============================================================================
+   v0.4.7 第 9 批 · 页面卡片栏 + 会话页多页分组 + 放大进入
+   ----------------------------------------------------------------------------
+   三块，同一诉求：「多页工程的页面，要在**上面那一条**里看得见」——
+     ① .page-cards-*  顶部标签条整条换成页面卡片（‹ 返回 / 页卡片 / ＋ 新页），行高不变；
+     ② .sess-card.is-multi + .sess-group-*  会话页里一个多页工程用**一张大框**装它的所有页；
+     ③ [data-vtzoom]  从会话页进项目时「放大进入」（用 View Transitions 的 root 快照，
+                      不给 .workspace 挂 transform —— 那会让浮层在动画期间整体错位）。
+   圆角 / 时长 / 缓动一律走 token（--r-* / --dur-* / --ease-*），零 !important。
+   ⚠ --dur-* / --ease-* 目前没有在 :root 里定义，靠 var() 的第二参数落地，所以这两个的
+     fallback 不能删；其余 token 都真实存在，为省字节不再写 fallback。
+   ========================================================================== */
+
+/* ── ① 页面卡片栏（顶替 .project-tab-bar 里的标签条） ─────────────────────── */
+.page-cards { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; }
+/* 返回按钮兼"当前项目标签"（卡片模式下别的标签不显示），所以它带着 .tab-item.active ——
+   这里把标签那一套（30px 高、上圆角、min-width 120px）压回一颗圆角小按钮。 */
+.page-cards .page-cards-back { flex: 0 0 auto; height: 26px; min-width: 0; max-width: none; margin: 0; padding: 0 6px; gap: 2px; border: 1px solid transparent; border-radius: var(--r-1); background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500; box-shadow: none; transition: background-color var(--dur-fast, 140ms) var(--ease-out, ease), color var(--dur-fast, 140ms) var(--ease-out, ease); }
+.page-cards .page-cards-back:hover { background: var(--hover, rgba(15, 23, 42, .06)); color: var(--text-1); }
+.page-cards-back:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.page-cards-back-text { line-height: 1; }
+.page-cards-list { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.page-cards-list::-webkit-scrollbar { display: none; }
+
+/* 一张页卡片 = 页名 + 导出文件名（两行塞进 28px） */
+.page-card { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; flex: 0 0 auto; max-width: 190px; height: 28px; padding: 1px 8px; border: 1px solid transparent; border-radius: var(--r-2); background: transparent; color: var(--text-2); cursor: pointer; user-select: none; transition: background-color var(--dur-fast, 140ms) var(--ease-out, ease), border-color var(--dur-fast, 140ms) var(--ease-out, ease), color var(--dur-fast, 140ms) var(--ease-out, ease); }
+.page-card:hover { background: var(--surface-2); border-color: var(--line); }
+/* 当前页：白底 + 主色文字 + 1px 内描边（不用外投影，免得和画布选中框混淆） */
+.page-card.is-active { background: var(--surface-2); border-color: color-mix(in srgb, var(--accent) 42%, transparent); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent); }
+.page-card:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.page-card-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.2; font-weight: 600; color: var(--text-1); }
+.page-card.is-active .page-card-name { color: var(--accent); }
+.page-card-path { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; line-height: 1.1; color: var(--text-3); }
+/* 删除 ×：悬浮/当前页才出现（每张卡都挂一颗会很吵） */
+.page-card-x { position: absolute; top: 1px; right: 2px; display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast, 140ms) var(--ease-out, ease), background-color var(--dur-fast, 140ms) var(--ease-out, ease), color var(--dur-fast, 140ms) var(--ease-out, ease); }
+.page-card:hover .page-card-x, .page-card.is-active .page-card-x { opacity: 1; }
+.page-card-x:hover { background: rgba(220, 38, 38, .12); color: #dc2626; }
+/* 就地改名：输入框别把卡片撑变形 */
+.page-card.is-editing { padding: 1px 6px; }
+.page-card-input { width: 104px; height: 20px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 5px; background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 11.5px; outline: none; }
+/* 末尾的「＋ 新页」：虚线描边，和页卡片同高 */
+.page-card-add { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; height: 28px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-2); background: transparent; color: var(--text-2); font-size: 11px; line-height: 1; cursor: pointer; transition: background-color var(--dur-fast, 140ms) var(--ease-out, ease), color var(--dur-fast, 140ms) var(--ease-out, ease), border-color var(--dur-fast, 140ms) var(--ease-out, ease); }
+.page-card-add:hover { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
+/* 深色：卡片是"纸"，跟着面板底走 */
+html[data-bc-dark] .page-card:hover, html[data-bc-dark] .page-card.is-active { background: #1b2231; }
+html[data-bc-dark] .page-card.is-active, html[data-bc-dark] .page-card.is-active .page-card-name { color: #4c9ff0; }
+html[data-bc-dark] .page-card-input { background: #1b2231; color: #e8edf6; }
+html[data-bc-dark] .page-card-add { border-color: #3b4759; color: #a8b4c6; }
+html[data-bc-dark] .page-cards .page-cards-back { color: #a8b4c6; }
+
+/* ── ② 会话页：一个多页工程 = 一张大框（外层唯一边框，内层只描边不投影） ───── */
+/* 大框横跨整行：单页工程仍是半行两列（Edge 手机版那套），多页要"一眼看出这是一整个站" */
+.sess-card.is-multi { grid-column: 1 / -1; }
+.sess-group { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 2px; }
+.sess-group-head { display: flex; align-items: baseline; gap: 6px; }
+.sess-group-label { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-3); }
+.sess-group-num { font-size: 10px; color: var(--text-3); }
+.sess-group-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sess-fold-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface-2); }
+.sess-fold-card.is-current { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sess-fold-name { padding: 3px 5px; font-size: 10px; line-height: 1.2; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sess-fold-card .sess-thumb.is-compact { height: 78px; }
+html[data-bc-dark] .sess-fold-card { background: #1b2231; border-color: #2a3444; }
+/* 新建出来的那张卡片：单独补一段"出现"（进场那套只在挂载时播一次）。
+   ⚠ 53 在 36 之后 import：所以这条盖得住刚打开会话页那 900ms 内残留的 .enter/.enter-active，
+     新建卡片一律按"轻巧出现"播，不会忽然从 3.2 倍缩放砸下来。 */
+.sess-card.is-arrived { animation: sessCardIn 320ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; }
+html[data-bc-anim='off'] .sess-card.is-arrived { animation: none; }
+@media (prefers-reduced-motion: reduce) { .sess-card.is-arrived { animation: none; } }
+
+/* ── ③ 从会话页进项目：放大进入（整页快照做 scale+fade，不动布局） ─────────── */
+@keyframes bcEnterZoom { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes bcLeaveZoom { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.04); } }
+html[data-vtzoom='in']::view-transition-old(root) { animation: bcLeaveZoom 200ms var(--ease-in, cubic-bezier(.4, 0, 1, 1)) both; }
+html[data-vtzoom='in']::view-transition-new(root) { animation: bcEnterZoom 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; }
+/* 宿主不支持 View Transitions（或旧内核）：退回给编辑区自己播一段放大进场 */
+@supports not (view-transition-name: none) { html[data-vtzoom='in'] .workspace { animation: bcEnterZoom 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; transform-origin: center; } }
+html[data-bc-anim='off'][data-vtzoom='in']::view-transition-old(root),
+html[data-bc-anim='off'][data-vtzoom='in']::view-transition-new(root) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-vtzoom]::view-transition-old(root), html[data-vtzoom]::view-transition-new(root) { animation: none; }
+  html[data-vtzoom='in'] .workspace { animation: none; }
+}

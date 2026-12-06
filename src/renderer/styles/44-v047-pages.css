@@ -179,6 +179,13 @@ html[data-bc-dark] .page-chip.is-active { color: #4c9ff0; }
 html[data-bc-dark] .page-chip-input { background: #1b2231; color: #e8edf6; }
 html[data-bc-dark] .page-add { border-color: #3b4759; color: #a8b4c6; }
 
+/* ── 多页工程在宽屏下"收起"（v0.4.7 第 9 批） ─────────────────────────────────
+   宽屏的页面切换已经由顶部的页面卡片栏（53-v047-pagecards.css 的 .page-cards）接管，
+   两条都在列同一份页表就是重复。竖屏**不收**：那里没有项目标签条、也就没有卡片栏，
+   这条细栏是多页工程唯一的切页入口。
+   收起用 display:none（不卸载）：DOM 里仍保留真实页表，读屏与探针仍能读到页数。 */
+.page-bar.is-collapsed { display: none; }
+
 /* ============================================================================
    程序内确认框（v0.4.7 第 4 批 · ConfirmHost）
    ----------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { showToast } from '@lib/toast';
 import { TipsTicker } from './TipsTicker';
 import { Icon } from './Icon';
 import { TabPagesBadge } from './TabPagesBadge';
+import { PageCardsStrip } from './PageCardsStrip';
 import { MultiPageModal, type MultiPageModalMode } from './MultiPageModal';
 import { appConfirm } from '@lib/appConfirm';
 import { requestTabClose } from './TabCloseGuard';
@@ -42,6 +43,41 @@ export function ProjectTabBar() {
   const [pageModal, setPageModal] = useState<{ tabId: string; mode: MultiPageModalMode; name: string } | null>(null);
   const [converting, setConverting] = useState(false);
 
+  /**
+   * v0.4.7 第 9 批：**页面卡片模式**（用户："进入多页面的标签的时候，整个上方的标签栏
+   * 瞬间变化，变成这个多页面项目的各个页面…最左侧放一个返回按钮"）。
+   *
+   * 状态只有一个「用户点了返回的是哪个标签」：
+   *   · 当前标签是多页 且 没为它按过返回 → 整条标签栏换成页面卡片（PageCardsStrip）；
+   *   · 按过返回 → 回到项目标签条，**页面不动**（返回只改显示，不碰 scene）；
+   *   · 再点一次这个多页项目的标签 → `tabsBarFor` 清掉 → 又进入卡片。
+   *
+   * ⚠ 别的项目标签在卡片模式下不渲染（用户明确："切换项目必须先返回"），
+   *   所以"当前项目是谁"只剩返回按钮代表 —— 它带着 `tab-item active` 类与单/多页标识。
+   */
+  const activeTabObj = tabs.find((t) => t.id === activeTabId) ?? null;
+  const multiPages = livePages > 1 && activeTabObj?.kind !== 'snapshot';
+  const [tabsBarFor, setTabsBarFor] = useState<string | null>(null);
+  const cardsMode = Boolean(activeTabObj) && multiPages && tabsBarFor !== activeTabId;
+
+  // 切到别的标签后"刚才为谁按过返回"就作废（否则从 A 返回、切到 B、再切回 A 会莫名其妙停在标签条）
+  const prevActiveId = useRef(activeTabId);
+  useEffect(() => {
+    if (prevActiveId.current === activeTabId) return;
+    prevActiveId.current = activeTabId;
+    setTabsBarFor(null);
+  }, [activeTabId]);
+
+  const goTab = (tab: ProjectTab) => {
+    if (tab.id === useTabStore.getState().activeTabId) {
+      // 点自己：多页项目 = 再次进入页面卡片（单页项目点了没别的意思）
+      setTabsBarFor((cur) => (cur === tab.id ? null : cur));
+      return;
+    }
+    setTabsBarFor(null);
+    switchTab(tab.id);
+  };
+
   const openPagesModal = (tab: ProjectTab) => {
     // 非激活标签先切过去：转换要改"当前文档"，在别的标签上偷偷改会让人莫名其妙
     if (tab.id !== useTabStore.getState().activeTabId) useTabStore.getState().switchTab(tab.id);
@@ -55,7 +91,7 @@ export function ProjectTabBar() {
     try {
       useScene.getState().addPage('第 2 页');
       setPageModal(null);
-      showToast('已转为多页项目：用页面栏切换、加页、改名');
+      showToast('已转为多页项目：上方换成页面卡片，点卡片切换、末尾 ＋ 加页');
     } finally {
       setConverting(false);
     }
@@ -70,13 +106,13 @@ export function ProjectTabBar() {
   const [overflow, setOverflow] = useState(false);
   useEffect(() => {
     const el = stripRef.current;
-    if (!el) return;
+    if (!el) { setOverflow(false); return; }
     const update = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tabs]);
+  }, [tabs, cardsMode]);
 
   const startRename = (e: React.MouseEvent, tab: ProjectTab) => {
     e.stopPropagation();
@@ -163,84 +199,99 @@ export function ProjectTabBar() {
   };
 
   return (
-    <div className={"project-tab-bar" + (overflow ? " tabs-overflow" : "")} data-bc-avoid="tabbar">
-      <div className={"tab-strip bc-hscroll" + (overflow ? " has-overflow" : "")} ref={stripRef}>
-        {tabs.map((tab) => {
-          const isActive = tab.id === activeTabId;
-          const isEditing = editingId === tab.id;
+    <div
+      className={"project-tab-bar" + (overflow && !cardsMode ? " tabs-overflow" : "") + (cardsMode ? " is-page-cards" : "")}
+      data-bc-avoid="tabbar"
+      data-bar={cardsMode ? 'pages' : 'tabs'}
+    >
+      {cardsMode && activeTabObj ? (
+        <PageCardsStrip
+          projectName={activeTabObj.name}
+          onBack={() => setTabsBarFor(activeTabId)}
+          onOpenInfo={() => openPagesModal(activeTabObj)}
+        />
+      ) : (
+        <div className={"tab-strip bc-hscroll" + (overflow ? " has-overflow" : "")} ref={stripRef}>
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTabId;
+            const isEditing = editingId === tab.id;
 
-          return (
-            <div
-              key={tab.id}
-              className={"tab-item" + (isActive ? " active" : "") + (tab.isDirty ? " is-dirty" : "") + (tab.kind === 'snapshot' ? " is-snapshot" : "")}
-              onClick={() => switchTab(tab.id)}
-              onDoubleClick={(e) => { if (tab.kind !== 'snapshot') startRename(e, tab); }}
-              title={tab.kind === 'snapshot'
-                ? `${tab.name}\n只读快照预览（不可保存，关闭时不会提示保存）`
-                : (tab.filePath ? `${tab.name}\n路径: ${tab.filePath}\n(点击铅笔按钮或双击重命名)` : `${tab.name} (未保存，点击铅笔按钮或双击重命名)`)}
-            >
-              {/* 铅笔图标放到前面（快照标签换成相机，且不可重命名） */}
-              {tab.kind === 'snapshot' ? (
-                <span className="tab-snap-ico" title="只读快照"><Icon name="camera" size={12} /></span>
-              ) : (
-                <button
-                  className="tab-rename-btn-front"
-                  onClick={(e) => startRename(e, tab)}
-                  title="重命名此项目"
-                >
-                  <Icon name="pencil" size={12} />
-                </button>
-              )}
+            return (
+              <div
+                key={tab.id}
+                className={"tab-item" + (isActive ? " active" : "") + (tab.isDirty ? " is-dirty" : "") + (tab.kind === 'snapshot' ? " is-snapshot" : "")}
+                onClick={() => goTab(tab)}
+                onDoubleClick={(e) => { if (tab.kind !== 'snapshot') startRename(e, tab); }}
+                title={tab.kind === 'snapshot'
+                  ? `${tab.name}\n只读快照预览（不可保存，关闭时不会提示保存）`
+                  : (tab.filePath ? `${tab.name}\n路径: ${tab.filePath}\n(点击铅笔按钮或双击重命名)` : `${tab.name} (未保存，点击铅笔按钮或双击重命名)`)}
+              >
+                {/* 铅笔图标放到前面（快照标签换成相机，且不可重命名） */}
+                {tab.kind === 'snapshot' ? (
+                  <span className="tab-snap-ico" title="只读快照"><Icon name="camera" size={12} /></span>
+                ) : (
+                  <button
+                    className="tab-rename-btn-front"
+                    onClick={(e) => startRename(e, tab)}
+                    title="重命名此项目"
+                  >
+                    <Icon name="pencil" size={12} />
+                  </button>
+                )}
 
-              {isEditing ? (
-                <input
-                  type="text"
-                  className="tab-rename-input"
-                  value={editName}
-                  autoFocus
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setEditName(e.target.value)}
-                  onBlur={() => finishRename(tab)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') finishRename(tab);
-                    else if (e.key === 'Escape') setEditingId(null);
-                  }}
+                {isEditing ? (
+                  <input
+                    type="text"
+                    className="tab-rename-input"
+                    value={editName}
+                    autoFocus
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setEditName(e.target.value)}
+                    onBlur={() => finishRename(tab)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') finishRename(tab);
+                      else if (e.key === 'Escape') setEditingId(null);
+                    }}
+                  />
+                ) : (
+                  <span className="tab-title">{tab.name}</span>
+                )}
+
+                {/* 单页 / 多页 标识：点它才知道这个工程是"一页"还是"一个小网站" */}
+                <TabPagesBadge
+                  pages={tab.id === activeTabId ? livePages : pageCount(tab.scene)}
+                  hidden={tab.kind === 'snapshot'}
+                  onClick={() => openPagesModal(tab)}
                 />
-              ) : (
-                <span className="tab-title">{tab.name}</span>
-              )}
 
-              {/* 单页 / 多页 标识：点它才知道这个工程是"一页"还是"一个小网站" */}
-              <TabPagesBadge
-                pages={tab.id === activeTabId ? livePages : pageCount(tab.scene)}
-                hidden={tab.kind === 'snapshot'}
-                onClick={() => openPagesModal(tab)}
-              />
-
-              {/* VS Code 标准指示槽：未保存显示圆点(hover变叉)；已保存直接显示叉 */}
-              <div className="tab-indicator-slot">
-                <span className="tab-dirty-dot" title="有未保存的修改 (Ctrl+S 保存)" />
-                <button
-                  className="tab-close-btn"
-                  onClick={(e) => handleClose(e, tab)}
-                  title="关闭标签"
-                >
-                  <Icon name="close" size={12} />
-                </button>
+                {/* VS Code 标准指示槽：未保存显示圆点(hover变叉)；已保存直接显示叉 */}
+                <div className="tab-indicator-slot">
+                  <span className="tab-dirty-dot" title="有未保存的修改 (Ctrl+S 保存)" />
+                  <button
+                    className="tab-close-btn"
+                    onClick={(e) => handleClose(e, tab)}
+                    title="关闭标签"
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
-      {/* 新建按钮：不随标签滚动，常驻可见 */}
-      <button
-        className="tab-add-btn"
-        onClick={() => newTab()}
-        title="新建空白项目工程 (Ctrl+N)"
-      >
-        <Icon name="plus" size={15} />
-      </button>
+      {/* 新建按钮：不随标签滚动，常驻可见。
+          卡片模式下它是多余的（卡片栏末尾自带「＋ 新页」），不渲染。 */}
+      {!cardsMode && (
+        <button
+          className="tab-add-btn"
+          onClick={() => newTab()}
+          title="新建空白项目工程 (Ctrl+N)"
+        >
+          <Icon name="plus" size={15} />
+        </button>
+      )}
 
       {/* 帮助入口统一收进菜单「帮助 → 使用手册」(F1)，标签栏不再重复放一个「?」 */}
       {/* 小技巧轮播条：标签再多也常驻右端（自身允许收窄省略，绝不把标签挤没） */}

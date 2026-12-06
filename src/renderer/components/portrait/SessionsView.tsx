@@ -15,18 +15,31 @@
 //   ⑤ 关闭动画以前只有第一张有 → 因为其余页是"脏"的，走的是确认浮层、根本没进动画。
 //      现在确认面板就画在**卡片内部**，确认完照样播退场动画；
 //   ⑥ 关闭保存提示放到卡片下面，进入 / 关闭都给动画。
+//
+// v0.4.7 第 9 批（多页工程 + 两个真机反馈）：
+//   ⑦ 多页工程**一个大的框包住它所有页面**（用户："各个页面同时显示在会话页面，
+//      只不过一个大的框包一起了。注意阴影和边框的应用，不要让显示变丑"）——
+//      外层会话卡是唯一一层边框/投影，里面每页一张小卡只描边；
+//   ⑧ 长按菜单：单页工程多一项「转为多页项目」（复用电脑端那个全屏说明；多页不显示，多不可变单）；
+//   ⑨ 新建项目：卡片先播"出现"，再放大进入编辑器；进入已有项目也走放大进场（App 的 data-vtzoom）。
 // ============================================================================
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTabStore } from '@store/tabStore';
+import { useScene } from '@store/sceneStore';
 import { isTabDirty, saveTabThenClose } from '../TabCloseGuard';
 import { exportHTML } from '@lib/exporter';
+import { collectPages, activePageIdOf, pageCount } from '@shared/scenePages';
+import { showToast } from '@lib/toast';
+import { MultiPageModal } from '../MultiPageModal';
 import type { SceneGraph } from '@lib/types';
 
 /** 关闭动画时长（与 CSS 的 sessOut 保持一致） */
 const CLOSE_MS = 190;
 /** 缩略图高度（与 .sess-thumb 的 CSS 高度一致） */
 const THUMB_H = 132;
+/** 多页工程里那一格格小缩略图的高度（与 53 分片的 .sess-fold-card .sess-thumb 一致） */
+const THUMB_H_COMPACT = 78;
 /** 没有显式宽度时按这个宽度当基准（与导出的桌面画布量级一致） */
 const FALLBACK_W = 1100;
 
@@ -37,10 +50,13 @@ const parseIntPx = (v?: string) => {
 void parseIntPx; // 保留工具函数（导出宽度兜底时曾用过，避免 tree-shake 争议）
 
 // ── 缩略图：exporter 出的真 HTML + 缩放到卡片宽 ──────────────────────────────
-function SessThumb({ scene }: { scene?: SceneGraph }) {
+// `compact`：多页工程的大框里那一格小缩略图 —— 高度更矮，量宽/取中间那块的比例要跟着改
+//（写死 132 而 CSS 只有 78，展开的 iframe 会矮一截、卡片里露出的是页面顶部而不是中间）。
+function SessThumb({ scene, compact }: { scene?: SceneGraph; compact?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(0);
   const [contentW, setContentW] = useState(0);
+  const thumbH = compact ? THUMB_H_COMPACT : THUMB_H;
 
   // 真实 HTML（和「导出 HTML」「预览」**完全相同的一份**），按 scene 引用记忆
   //
@@ -89,10 +105,10 @@ function SessThumb({ scene }: { scene?: SceneGraph }) {
   //   结果卡片里是**一片空白**（用户看到的就是"缩略图没有"）。现在永远渲染看得见的那一个。
   const cw = contentW > 0 ? contentW : FALLBACK_W;
   const scale = boxW > 0 ? (boxW / cw) * ZOOM : 0;
-  const frameH = scale > 0 ? Math.ceil(THUMB_H / scale) : 0;
+  const frameH = scale > 0 ? Math.ceil(thumbH / scale) : 0;
 
   return (
-    <div className="sess-thumb" ref={boxRef}>
+    <div className={'sess-thumb' + (compact ? ' is-compact' : '')} ref={boxRef} style={compact ? { height: thumbH } : undefined}>
       {srcdoc && scale > 0 ? (
         <iframe
           className="sess-thumb-frame"
@@ -110,7 +126,7 @@ function SessThumb({ scene }: { scene?: SceneGraph }) {
   );
 }
 
-export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewPage: () => void }) {
+export function SessionsView({ onEnter }: { onEnter: () => void }) {
   const tabs = useTabStore((s) => s.tabs);
   const activeTabId = useTabStore((s) => s.activeTabId);
   const switchTab = useTabStore((s) => s.switchTab);
@@ -134,10 +150,20 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
   /** 进场动画：播完就摘标记（只播一次） */
   const [entering, setEntering] = useState(true);
   /**
+   * 刚新建出来的那张卡片：单独再播一次「出现」动画。
+   * 用户原话：「移动端新建项目：会话页面会先没动画出现卡片然后直接进入，
+   *   应该是新建卡片（出现动画），然后放大进入」—— 进场那一套只在页面挂载时播一次，
+   * 新建的卡片是**后来才长出来的**，没有它上面那段就是"啪一下出现"。
+   */
+  const [arrived, setArrived] = useState<string | null>(null);
+  /**
    * 点卡片进会话：先让**这张卡片放大淡出**（= 进会话页时"画布缩小成缩略图"的逆过程），
    * 200ms 后再切标签。用户原话：「会话页面点击会话进入的时候进入动画和退出动画同理，反过来。」
    */
   const [opening, setOpening] = useState<string | null>(null);
+  /** 单 → 多页 转换弹层（复用电脑端那一个，全屏说明 + 明确确认） */
+  const [convFor, setConvFor] = useState<string | null>(null);
+  const [converting, setConverting] = useState(false);
   /** 「新建页面」按钮的引用（关闭卡片后给它补一段 FLIP 位移动画） */
   const addRef = useRef<HTMLButtonElement>(null);
 
@@ -270,10 +296,68 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
     setOpening(id);
     window.setTimeout(() => {
       switchTab(id);
-      onBack();
-      setOpening(null);
+      // 交给 App 用「放大进入」把编辑器接上来（见 App.enterEditorZoom 与 data-vtzoom）
+      onEnter();
     }, 200);
   };
+
+  /**
+   * 新建项目（用户："会先没动画出现卡片然后直接进入，应该是新建卡片（出现动画），然后放大进入"）。
+   *
+   * 三段，缺一段就是用户抱怨的观感：
+   *   ① 立刻建出标签 → `arrived` 让这张卡片播"出现"（320ms）；
+   *   ② 出现播完再让它放大淡出（is-opening，200ms）—— 和点已有卡片进入是同一套；
+   *   ③ 最后才切视图（App 那边挂 `data-vtzoom` 做编辑器的放大进场）。
+   * 以前是 App 里 requestNewPage() 先建标签、马上 switchView → 卡片根本没机会出现。
+   */
+  const addNewProject = () => {
+    if (opening) return;
+    const id = useTabStore.getState().newTab();
+    setArrived(id);
+    window.setTimeout(() => {
+      setOpening(id);
+      window.setTimeout(() => {
+        onEnter();
+        setOpening(null);
+        window.setTimeout(() => setArrived((cur) => (cur === id ? null : cur)), 300);
+      }, 200);
+    }, 340);
+  };
+
+  /**
+   * 单页 → 多页：先切到那个会话（转换改的是"当前文档"，偷偷改别的会话会让人莫名其妙），
+   * 再弹和电脑端一模一样的全屏说明。多页工程**不显示**这一项（多不可变单，提示也不写）。
+   */
+  const askConvert = (id: string) => {
+    switchTab(id);
+    setConvFor(id);
+  };
+
+  const doConvert = () => {
+    setConverting(true);
+    try {
+      useScene.getState().addPage('第 2 页');
+      setConvFor(null);
+      showToast('已转为多页项目：这个会话里现在能看到它的每一页');
+    } finally {
+      setConverting(false);
+    }
+  };
+
+  /** 多页工程的每一页各自出一张缩略图（scene 换成那一页的 root；导出器会忽略 pages 字段） */
+  const pageScenes = useMemo(() => {
+    const out: Record<string, { id: string; name: string; path: string; scene: SceneGraph }[]> = {};
+    for (const t of tabs) {
+      if (pageCount(t.scene) <= 1) continue;
+      out[t.id] = collectPages(t.scene).map((p) => ({
+        id: p.id,
+        name: p.name,
+        path: p.path,
+        scene: { ...t.scene, root: p.root }
+      }));
+    }
+    return out;
+  }, [tabs]);
 
   let order = -1;
   /** 正在问"要不要保存"的那个会话（面板 Portal 到 body，所以要单独找出来） */
@@ -303,14 +387,20 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
           order += 1;
           const idx = order;
           const isActive = t.id === activeTabId;
+          const pagesOfTab = pageScenes[t.id];
+          const isMulti = Boolean(pagesOfTab && pagesOfTab.length > 1);
+          const curPageId = isMulti ? activePageIdOf(t.scene) : '';
           return (
             <div
               key={t.id}
               data-tab={t.id}
+              data-pages={isMulti ? pagesOfTab!.length : 1}
               className={
                 'sess-card'
                 + (isActive ? ' is-active' : '')
+                + (isMulti ? ' is-multi' : '')
                 + (leaving === t.id ? ' is-leaving' : '')
+                + (arrived === t.id ? ' is-arrived' : '')
                 + (entering ? (isActive ? ' enter-active' : ' enter') : '')
                 + (opening === t.id ? ' is-opening' : '')
               }
@@ -325,7 +415,33 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
               onPointerCancel={endHold}
               onClick={() => onCardClick(t.id)}
             >
-              <SessThumb scene={t.scene} />
+              {/* 多页工程：**一个大框包住所有页面**（用户原话：「多页面的项目显示很简单，
+                  一个多页面项目的各个页面同时显示在会话页面，只不过一个大的框包一起了。
+                  注意阴影和边框的应用，不要让显示变丑」）。
+                  所以外层还是这一张会话卡（唯一的边框 + 投影在这里），
+                  里面每页一张小卡：只给 1px 描边、**不再叠投影**，避免"一层套一层"。 */}
+              {isMulti ? (
+                <div className="sess-group" data-pages={pagesOfTab!.length}>
+                  <div className="sess-group-head">
+                    <span className="sess-group-label">多页项目</span>
+                    <span className="sess-group-num">{pagesOfTab!.length} 页</span>
+                  </div>
+                  <div className="sess-group-pages">
+                    {pagesOfTab!.map((p) => (
+                      <div
+                        key={p.id}
+                        className={'sess-fold-card' + (p.id === curPageId ? ' is-current' : '')}
+                        title={`${p.name} → 导出为 ${p.path}`}
+                      >
+                        <SessThumb compact scene={p.scene} />
+                        <span className="sess-fold-name">{p.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <SessThumb scene={t.scene} />
+              )}
               <div className="sess-meta">
                 {renaming === t.id ? (
                   <input
@@ -374,6 +490,14 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
                     role="menuitem" type="button"
                     onClick={() => { setRenaming(t.id); setDraft(t.name); setMenuFor(null); }}
                   >重命名</button>
+                  {/* 只给单页工程：多不可变单（用户："多不可变单，这个提示先不写" —— 多页干脆不出现这一项） */}
+                  {!isMulti && (
+                    <button
+                      role="menuitem" type="button"
+                      className="sess-menu-convert"
+                      onClick={() => { setMenuFor(null); askConvert(t.id); }}
+                    >转为多页项目</button>
+                  )}
                   <button
                     role="menuitem" type="button"
                     onClick={(ev) => { setMenuFor(null); askOrClose(t.id, (ev.currentTarget as HTMLElement).getBoundingClientRect()); }}
@@ -386,12 +510,13 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
       </div>
 
       {/* 用户："多标签页下面加入新增页面的按钮"。
-          新增一张卡片时它会整块被推下去，用 FLIP 补一段过渡（见 animateOut）。 */}
+          新增一张卡片时它会整块被推下去，用 FLIP 补一段过渡（见 animateOut）。
+          v0.4.7 第 9 批：新建流程也收进本组件 —— 先让新卡片"出现"，再放大进入编辑器。 */}
       <button
         ref={addRef}
         className="sess-addnew"
         type="button"
-        onClick={onNewPage}
+        onClick={addNewProject}
       >
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -419,6 +544,18 @@ export function SessionsView({ onBack, onNewPage }: { onBack: () => void; onNewP
         </div>,
         document.body
       )}
+
+      {/* 单 → 多页：和电脑端**同一个**全屏说明弹层（它自己 Portal 到 body，
+          不会受会话卡片 transform / overflow 影响）。 */}
+      <MultiPageModal
+        open={Boolean(convFor)}
+        mode="convert"
+        pages={1}
+        projectName={convFor ? tabs.find((x) => x.id === convFor)?.name : undefined}
+        busy={converting}
+        onClose={() => setConvFor(null)}
+        onConfirm={doConvert}
+      />
     </div>
   );
 }

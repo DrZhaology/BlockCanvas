@@ -99,7 +99,9 @@ export const DOMAIN_OF = {
   // v0.4.7 第 8 批：素材库改版（两段折叠 / 无限滚动 / 右键菜单 / 全屏预览）
   '50-v047-assets.css': 'element',
   // v0.4.7 第 8 批：多页项目 UI（标签单/多页标识 + 单→多转换弹层）
-  '51-v047-multipage.css': 'shell'
+  '51-v047-multipage.css': 'shell',
+  // v0.4.7 第 9 批：页面卡片栏（标签条整条换成页卡片）+ 会话页多页分组 + 放大进入
+  '53-v047-pagecards.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

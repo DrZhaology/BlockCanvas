@@ -17,6 +17,7 @@ import { useScene } from '@store/sceneStore';
 import { useTabStore } from '@store/tabStore';
 import { collectPages, activePageIdOf, DEFAULT_PAGE_NAME } from '@shared/scenePages';
 import { appConfirm } from '@lib/appConfirm';
+import { useShellLayout } from '@lib/shellMode';
 import type { SceneGraph } from '@lib/types';
 
 export function PageBar() {
@@ -25,6 +26,7 @@ export function PageBar() {
   const removePage = useScene((s) => s.removePage);
   const renamePage = useScene((s) => s.renamePage);
   const sceneAtPage = useScene((s) => s.sceneAtPage);
+  const shell = useShellLayout();
 
   /** 正在就地改名的页 id（null = 没人改名） */
   const [editing, setEditing] = useState<string | null>(null);
@@ -35,6 +37,18 @@ export function PageBar() {
   const pages = collectPages(scene);
   const activeId = activePageIdOf(scene);
   const canDelete = pages.length > 1;
+  /**
+   * v0.4.7 第 9 批：**多页工程在宽屏下把这条细页栏收起来**。
+   *
+   * 用户原话：「多页时收起画布上方的 PageBar（两处都在列页会重复）」——
+   * 宽屏（split）里页的切换/改名/增删已经由顶部的页面卡片栏接管，两条都在列同一份页表
+   * 就是重复。竖屏（stack）**不能收**：那里没有项目标签条、也就没有卡片栏，
+   * 这条 26px 的细栏是多页工程唯一的切页入口。
+   *
+   * 注意是"收起"（display:none）而不是不渲染：DOM 里仍保留真实的页表节点，
+   * 无脚本的读屏/探针仍能读到"这个工程有几页"，切回单页工程时也不会重建闪烁。
+   */
+  const collapsed = pages.length > 1 && shell.layout === 'split';
 
   useEffect(() => {
     if (editing && inputRef.current) {
@@ -93,7 +107,13 @@ export function PageBar() {
   };
 
   return (
-    <div className="page-bar" role="tablist" aria-label="页面" data-page-count={pages.length}>
+    <div
+      className={'page-bar' + (collapsed ? ' is-collapsed' : '')}
+      role="tablist"
+      aria-label="页面"
+      aria-hidden={collapsed ? true : undefined}
+      data-page-count={pages.length}
+    >
       <span className="page-bar-label" title="一个工程里可以有多个页面，导出时每页各生成一个 HTML">
         页面
       </span>
