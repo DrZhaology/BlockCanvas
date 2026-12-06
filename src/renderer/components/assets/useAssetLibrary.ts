@@ -12,7 +12,7 @@
 //   现在按页走：当前页用 `scene.root`，其余页用各自的 `pages[i].root`，每棵树只数一次。
 //
 // 嵌入状态：`scene.embeddedAssets` 里有的素材，卡片换成蓝色（项目素材段里能一眼看出来）。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScene } from '@store/sceneStore';
 import { activePageIdOf, collectPages } from '@shared/scenePages';
 import type { GridAsset } from './AssetGrid';
@@ -93,8 +93,27 @@ export function useAssetLibrary(): AssetLibraryState {
 
   const refs = scanAssetRefs(scene);
   const byName = new Map(items.map((a) => [a.name, a]));
-  const projectItems: GridAsset[] = [...refs.entries()]
-    .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+  /**
+   * 顺序定格（用户要求）：「项目素材会把插入数量最多的放在前面，但在这个页面插入的时候，
+   * 数量变多了不要直接刷新排到前面，下次进来时再变。」
+   * 做法：第一次算出来的顺序记在 ref 里，之后新增的引用只改角标数字，不改位置；
+   * 新出现的素材排在最后。组件卸载/重新进入 → ref 清空 → 按新次数重排。
+   */
+  const orderRef = useRef<string[] | null>(null);
+  const sorted = [...refs.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
+  const ordered = (() => {
+    const prev = orderRef.current;
+    if (!prev || prev.length === 0) return sorted;
+    const rank = new Map(prev.map((n, i) => [n, i]));
+    return sorted.slice().sort((a, b) => {
+      const ra = rank.has(a[0]) ? rank.get(a[0])! : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b[0]) ? rank.get(b[0])! : Number.MAX_SAFE_INTEGER;
+      if (ra !== rb) return ra - rb;
+      return (b[1] - a[1]) || a[0].localeCompare(b[0]);
+    });
+  })();
+  orderRef.current = ordered.map((x) => x[0]);
+  const projectItems: GridAsset[] = ordered
     .map(([name, count]) => {
       const hit = byName.get(name);
       if (hit) return { ...hit, refs: count, embedded: embedded.has(name) };

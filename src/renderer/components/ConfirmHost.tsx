@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { onConfirmRequest, type ConfirmOptions } from '@lib/appConfirm';
 import { usePresence } from '@lib/motion';
+import { useOverlayScrim } from '@lib/overlay';
 
 interface PendingConfirm extends ConfirmOptions {
   id: number;
@@ -65,6 +66,8 @@ export function ConfirmHost() {
   if (cur) lastRef.current = cur;
   const view = cur ?? lastRef.current;
   const { mounted, state } = usePresence(Boolean(cur));
+  // 全局只有一层遮罩：连开两个确认框时它不会消失（见 lib/overlay.ts）
+  useOverlayScrim(mounted);
 
   if (!mounted || !view) return null;
 

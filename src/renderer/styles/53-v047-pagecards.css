@@ -19,8 +19,8 @@
 .page-cards .page-cards-back:hover { background: var(--hover, rgba(15, 23, 42, .06)); color: var(--text-1); }
 .page-cards-back:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 .page-cards-back-text { line-height: 1; }
-.page-cards-list { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.page-cards-list::-webkit-scrollbar { display: none; }
+.page-cards-strip { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.page-cards-strip::-webkit-scrollbar { display: none; }
 
 /* 一张页卡片 = 页名 + 导出文件名（两行塞进 28px） */
 .page-card { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; flex: 0 0 auto; max-width: 190px; height: 28px; padding: 1px 8px; border: 1px solid transparent; border-radius: var(--r-2); background: transparent; color: var(--text-2); cursor: pointer; user-select: none; transition: background-color var(--dur-fast, 140ms) var(--ease-out, ease), border-color var(--dur-fast, 140ms) var(--ease-out, ease), color var(--dur-fast, 140ms) var(--ease-out, ease); }

@@ -79,8 +79,8 @@ export function safeRmSync(p: string, tries = 4): boolean {
 // ----------------------------------------------------------------------------
 // 三条铁律：
 //  1. **读取与下载都做镜像回退**，全程自动、用户无感（不弹窗、不要求手动重试）：
-//       读取发行版信息：NexaCode 镜像 → gh-proxy(v4) → GitHub 直连
-//       下载更新包：    gh-proxy(v4) → NexaCode → GitHub 直连
+//       读取发行版信息：gh-proxy(v4) → GitHub 直连（NexaCode 镜像已坏，已移除）
+//       下载更新包：    gh-proxy(v4) → GitHub 直连
 //     （"程序自带的镜像"就是 v4.gh-proxy.org，与下载首选一致，已去重）
 //  2. **用户数据永远不碰**：便携版的全部数据都在软件目录 `data/` 下，
 //     更新时只替换程序本体（排除 data / .update），删掉 data 程序也能自己重建。
@@ -134,14 +134,13 @@ export interface MirrorDef {
 
 export const MIRRORS: MirrorDef[] = [
   { id: 'ghproxy-v4', name: 'gh-proxy 镜像 (v4)', prefix: 'https://v4.gh-proxy.org/' },
-  { id: 'nexacode', name: 'NexaCode 镜像', prefix: 'https://gh.nexacode.dpdns.org/' },
   { id: 'direct', name: 'GitHub 直连', prefix: '' }
 ];
 
-/** 读取发行版信息的尝试顺序：NexaCode 优先 */
-const READ_ORDER = ['nexacode', 'ghproxy-v4', 'direct'];
+/** 读取发行版信息的尝试顺序：gh-proxy v4 优先，其次直连（NexaCode 镜像已坏，2026-12-06 移除） */
+const READ_ORDER = ['ghproxy-v4', 'direct'];
 /** 下载更新包的尝试顺序：gh-proxy v4 优先（Cloudflare 节点，理论上最稳） */
-export const DOWNLOAD_ORDER = ['ghproxy-v4', 'nexacode', 'direct'];
+export const DOWNLOAD_ORDER = ['ghproxy-v4', 'direct'];
 
 export function mirrorById(id: string): MirrorDef {
   return MIRRORS.find((m) => m.id === id) || MIRRORS[MIRRORS.length - 1];
@@ -215,7 +214,7 @@ async function fetchJsonWithTimeout(url: string, ms: number): Promise<any> {
 
 /**
  * 拉取发行版列表（最新在前，含预发行版）。
- * 依次尝试 NexaCode → gh-proxy(v4) → GitHub 直连，任何一个成功即返回；
+ * 依次尝试 gh-proxy(v4) → GitHub 直连，任何一个成功即返回；
  * 全部失败才返回 null（界面提示：请关闭 Watt Toolkit / Clash 等代理后重试）。
  */
 export async function fetchReleases(perPage = 100): Promise<ReleaseFetchResult | null> {

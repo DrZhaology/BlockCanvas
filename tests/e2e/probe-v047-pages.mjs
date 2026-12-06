@@ -1,19 +1,22 @@
-// v0.4.7 第 9 批 · 多页工程验收（页面卡片栏 + 返回保持页 + 会话页分组 + 放大进入）
+// v0.4.7 第 10 批 · 多页工程验收（标签条内的新建/首页按钮 + 页面卡片栏 + 会话页分组 + 动效类）
 //
 // 用法：node tests/e2e/probe-v047-pages.mjs
 //
 // 为什么这条探针必须存在：多页是**唯一会动工程文件形状**的功能，而且这一批把
-// "页"的入口从画布上方的细页栏**搬到了顶部标签条**（整条变成页面卡片）。
-// 纯函数单测验不了"点了卡片到底切没切""返回后还是不是原来那页"，所以用真 Electron 走一遍：
-//   ① 单页：细页栏一页、没有删除键、独立一行不压画布、不进卡片模式
-//   ② 点标签上的多页标识 → 全屏说明 → 转多页 → 顶部整条换成页面卡片
-//   ③ 卡片：切页 / 双击改名 / ＋ 新页 / hover × 删页（保留确认与撤销语义）
-//   ④ 宽屏下细页栏收起（两处都列页会重复），竖屏保留（它是唯一的切页入口）
-//   ⑤ 返回：标签条回来、**仍停在返回前那页**；切到别的项目再回来 → 卡片栏又出现、页还是那页
-//   ⑥ 存盘 → 重开：两页都在、名字在、manifest 标成「网站项目」；单页工程**没有** pages 字段
-//   ⑦ 会话页：多页工程各页装在**一张大框**里（外层唯一投影，内层只描边）
-//   ⑧ 会话卡片右键：单页才有「转为多页项目」（多页不出现任何"不能变单"的提示）
-//   ⑨ 移动端：新建 → 卡片先"出现"、再放大进入编辑器；进入项目同样是放大进入
+// "页"的入口从画布上方的细页栏搬到了顶部标签条 —— 第 10 批又把细页栏**整条删掉**，
+// 加页只剩标签上的单/多页 SVG 标识。纯函数单测验不了这些，所以用真 Electron 走一遍：
+//   ① 标签条新形态：新建 / 返回首页两个按钮**紧跟最后一张卡片**、旧 .tab-add-btn 与
+//      细页栏 .page-bar 都不再存在、标签恒有浮入动画
+//   ② 单页加页入口 = 标签上的 SVG 标识（平时 opacity:0，点击仍有效）→ 全屏说明 → 转多页
+//   ③ 进卡片时整条挂 is-splitting/split-in（MutationObserver 抓类名，不靠死等）
+//   ④ 卡片：切页 / 双击改名 / ＋ 新页 / hover × 删页（确认与撤销语义都保留）
+//   ⑤ 卡片条挂 bcCardsExpand；返回时整条 split-out、标签带 is-flying 与 --fly
+//   ⑥ 返回：标签条回来、**仍停在返回前那页**；再次点该多页项目的标签 → 又进卡片
+//   ⑦ 关标签先挂 .is-closing（150ms 后才真关）
+//   ⑧ 存盘 → 重开：两页都在、名字在、manifest 标成「网站项目」；单页工程**没有** pages 字段
+//   ⑨ 会话页：多页工程各页装在**一张大框**里（外层唯一边框，内层只描边零投影）
+//   ⑩ 会话卡片长按菜单：单页才有「转为多页项目」（多页不出现任何"不能变单"的提示）
+//   ⑪ 移动端：新建 → 卡片先"出现"、再放大进入编辑器；进入项目同样是放大进入
 import { createRequire } from 'module';
 import { resolve, join } from 'path';
 import { tmpdir } from 'os';
@@ -32,33 +35,40 @@ const check = (name, ok, detail) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  → ' + detail : ''}`);
 };
 
-/** 页表 + 卡片栏 + 标签条的合并快照（一次 evaluate 拿全，避免断言之间状态漂移） */
+/** 标签条 + 卡片栏 + store 的合并快照（一次 evaluate 拿全，避免断言之间状态漂移） */
 const snap = () => {
   const txt = (el) => (el?.textContent || '').trim();
   const rect = (el) => (el ? el.getBoundingClientRect() : null);
-  const bar = document.querySelector('.page-bar');
-  const br = rect(bar);
   const tabBar = document.querySelector('.project-tab-bar');
   const tr = rect(tabBar);
-  const cv = document.querySelector('.canvas-area');
-  const cr = rect(cv);
   const cards = [...document.querySelectorAll('.page-cards .page-card')];
-  const st = window.__sceneStore.getState();
   const activeCard = cards.find((c) => c.getAttribute('data-active') === '1');
+  const stripTabs = [...document.querySelectorAll('.tab-strip .tab-item')];
+  const actions = document.querySelector('.tab-strip-actions');
+  const st = window.__sceneStore.getState();
+  const tst = window.__tabStore.getState();
   return {
-    // 细页栏
-    barVisible: !!bar && getComputedStyle(bar).display !== 'none' && br.height > 0,
-    barHeight: br ? Math.round(br.height) : 0,
-    barOverlapsCanvas: br && cr ? br.bottom > cr.top + 1 : false,
-    chips: [...document.querySelectorAll('.page-bar .page-chip')].map((c) => ({
-      id: c.getAttribute('data-page-id'),
-      name: txt(c.querySelector('.page-chip-name')),
-      active: c.getAttribute('data-active') === '1',
-      hasX: !!c.querySelector('.page-chip-x')
-    })),
-    // 顶部：标签条 / 卡片栏
+    // 顶部那一条
     tabBarHeight: tr ? Math.round(tr.height) : 0,
+    barMode: tabBar?.getAttribute('data-bar') || '',
+    barClass: tabBar?.className || '',
     tabItems: document.querySelectorAll('.project-tab-bar .tab-item').length,
+    stripTabs: stripTabs.length,
+    actionsExists: !!actions,
+    actionsInStrip: !!actions && !!actions.closest('.tab-strip'),
+    // 「紧跟最后一张标签」：DOM 里 actions 的直接前一个兄弟就是最后那张标签
+    actionsAfterLastTab: Boolean(actions && stripTabs.length && actions.previousElementSibling === stripTabs[stripTabs.length - 1]),
+    actionsCount: actions ? actions.children.length : 0,
+    // 旧入口 / 旧细页栏都该消失
+    hasLegacyAdd: !!document.querySelector('.tab-add-btn'),
+    legacyPageBar: document.querySelectorAll('.page-bar').length,
+    // 单/多页标识
+    badgePages: document.querySelector('.tab-item.active .tab-pages-badge')?.getAttribute('data-pages') || '',
+    badgeOpacity: (() => {
+      const b = document.querySelector('.tab-item.active .tab-pages-badge');
+      return b ? parseFloat(getComputedStyle(b).opacity) : -1;
+    })(),
+    // 卡片栏
     cardsMode: !!document.querySelector('.page-cards'),
     cardCount: cards.length,
     cardNames: cards.map((c) => txt(c.querySelector('.page-card-name'))),
@@ -66,14 +76,54 @@ const snap = () => {
     activeCardName: txt(activeCard?.querySelector('.page-card-name')),
     hasAddCard: !!document.querySelector('.page-card-add'),
     hasBack: !!document.querySelector('.page-cards-back'),
+    backBadge: document.querySelector('.page-cards-back .tab-pages-badge')?.getAttribute('data-pages') || '',
     editingCard: !!document.querySelector('.page-card-input'),
     // 场景事实
     pageCount: st.pageCount(),
     activePageId: st.scene.activePageId || '',
     rootKids: st.scene.root.children.length,
     firstText: st.scene.root.children[0]?.text || '',
-    past: st.history.past.length
+    past: st.history.past.length,
+    tabCount: tst.tabs.length,
+    activeTabId: tst.activeTabId || ''
   };
+};
+
+/** 计算样式里的动画名（不依赖时间：动画播完 animationName 仍在） */
+const animNames = () => {
+  const tab = document.querySelector('.tab-strip .tab-item');
+  const strip = document.querySelector('.page-cards-strip');
+  return {
+    animMode: document.documentElement.getAttribute('data-bc-anim') || '',
+    tabAnim: tab ? getComputedStyle(tab).animationName : '',
+    stripAnim: strip ? getComputedStyle(strip).animationName : ''
+  };
+};
+
+/**
+ * 开始盯某个元素的 class 变化（用来抓 .is-closing / is-splitting，别死等 sleep）。
+ * ⚠ 这两个函数是**页面内函数**（会被 evaluate 序列化进去），所以里面只用 DOM/window，
+ *   不能引用这个文件里的任何变量。
+ */
+const startClassWatch = (selector) => {
+  const el = document.querySelector(selector);
+  if (!el) return false;
+  window.__probeCls = [el.className || ''];
+  const push = () => {
+    const c = el.className || '';
+    if (!window.__probeCls.includes(c)) window.__probeCls.push(c);
+  };
+  const mo = new MutationObserver(push);
+  mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+  window.__probeMo = mo;
+  return true;
+};
+
+const readClassWatch = () => {
+  try { window.__probeMo?.disconnect(); } catch { /* 忽略 */ }
+  const out = window.__probeCls || [];
+  window.__probeCls = [];
+  return out;
 };
 
 async function main() {
@@ -93,62 +143,95 @@ async function main() {
   win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   await ensureEditor(win);
   await win.waitForSelector('.toolbar', { timeout: 20000 });
-  await win.waitForSelector('.page-bar', { timeout: 15000 });
+  await win.waitForSelector('.tab-item', { timeout: 15000 });
+  await win.waitForSelector('.tab-strip-actions', { timeout: 15000 });
+  // 启动收尾：全局单例遮罩（.bc-global-scrim）比加载页多亮 220ms —— 不等它归零，
+  // 第一次真实点击会被它拦掉（Playwright 会一直重试到超时）。best-effort，不等就继续。
+  await win.waitForSelector('.bc-global-scrim[data-on="0"]', { timeout: 4000 }).catch(() => {});
   await sleep(600);
 
-  // 先建第二个项目：后面要验"返回后能选别的项目 / 再次点这个多页项目的标签又进去"
-  await win.locator('.tab-add-btn').click();
-  await sleep(500);
-  await win.locator('.tab-item').first().click();
-  await sleep(500);
-  const twoTabs = await win.evaluate(() => document.querySelectorAll('.tab-item').length);
-  check('准备了两个标签（一个稍后转多页，一个单页对照）', twoTabs === 2, `tabs=${twoTabs}`);
-
-  // ── ① 单页：细页栏一页、没有删除键、不压画布、不进卡片模式 ────────────────
+  // ── ① 标签条新形态：两个按钮紧跟最后一张卡片；旧入口已删 ──────────────────
+  // 鼠标先移开：单页标识是 hover 才显形的，别让光标停在标签上把 opacity 变成 1
+  await win.mouse.move(700, 520);
+  await sleep(300);
   const s1 = await win.evaluate(snap);
-  check('单页时细页栏有且只有一页', s1.chips.length === 1 && s1.chips[0].name === '首页' && s1.chips[0].active, JSON.stringify(s1.chips));
-  check('只剩一页时没有删除键（否则会删成 0 页）', s1.chips[0].hasX === false);
-  check('细页栏是独立一行、不压画布、可见',
-    s1.barVisible && s1.barHeight >= 24 && s1.barHeight <= 40 && !s1.barOverlapsCanvas,
-    `h=${s1.barHeight} visible=${s1.barVisible} overlaps=${s1.barOverlapsCanvas}`);
-  check('单页工程不进页面卡片模式（顶部还是项目标签）', s1.cardsMode === false && s1.tabItems === 2, `cards=${s1.cardsMode} tabs=${s1.tabItems}`);
+  check('标签条里两个动作按钮都在（新建 / 返回首页）',
+    s1.actionsExists && s1.actionsCount === 2 && s1.actionsInStrip === true,
+    `count=${s1.actionsCount} inStrip=${s1.actionsInStrip}`);
+  check('①「新建 / 返回首页」紧跟在最后一张标签之后（DOM 顺序，不是浮在最右）',
+    s1.actionsAfterLastTab === true, `actions=${s1.actionsExists} after=${s1.actionsAfterLastTab}`);
+  check('旧的最右侧 .tab-add-btn 已删除（被标签条内的按钮取代）', s1.hasLegacyAdd === false);
+  check('画布上方的细页栏整条已删（.page-bar 不再存在于 DOM）', s1.legacyPageBar === 0, `page-bar=${s1.legacyPageBar}`);
+  check('单页时没有页面卡片栏（还是项目标签条）',
+    s1.cardsMode === false && s1.barMode === 'tabs' && s1.cardCount === 0,
+    `cards=${s1.cardsMode} bar=${s1.barMode}`);
+  check('加页入口 = 标签上的单/多页 SVG 标识（单页态 is-single）',
+    s1.badgePages === 'single', `badge=${s1.badgePages}`);
+  check('单页标识平时不显形（opacity 0，hover 才出现）',
+    s1.badgeOpacity === 0, `opacity=${s1.badgeOpacity}`);
+  const floatAnim = await win.evaluate(animNames);
+  check('每个标签恒有"浮入"动画（bcTabFloatIn）',
+    floatAnim.tabAnim.includes('bcTabFloatIn'), `anim=${floatAnim.tabAnim} mode=${floatAnim.animMode}`);
 
-  // ── ② 标签上的多页标识 → 全屏说明 → 转多页 → 顶部换成页面卡片 ──────────────
-  const tabBarH = s1.tabBarHeight;
-  await win.locator('.tab-item.active .tab-pages-badge').first().click();
-  await sleep(400);
+  // ── ② 第二个标签（用标签条里的新建按钮）+ 单页 → 多页 ────────────────────
+  await win.locator('.tab-add-inline').click();
+  await sleep(600);
+  const s2 = await win.evaluate(snap);
+  check('点标签条里的新建按钮多出一个标签', s2.tabCount === 2 && s2.stripTabs === 2, `${s2.tabCount}/${s2.stripTabs}`);
+  // 回到第一个项目
+  await win.evaluate(() => document.querySelectorAll('.tab-strip .tab-item')[0]?.click());
+  await sleep(600);
+  const s3 = await win.evaluate(snap);
+  check('可以在两个标签之间切换，且仍是标签条（没进卡片）',
+    s3.stripTabs === 2 && s3.cardsMode === false, `tabs=${s3.stripTabs} cards=${s3.cardsMode}`);
+  const tabBarH = s3.tabBarHeight;
+
+  // 转换期间盯 .project-tab-bar 的类名（要抓 is-splitting/split-in）
+  await win.locator('.tab-item.active .tab-pages-badge').first().click({ force: true });
+  await sleep(450);
   const modalText = await win.evaluate(() => (document.querySelector('.bc-multipage')?.textContent || '').replace(/\s+/g, ''));
   check('点标识弹出全屏「转为多页项目」说明', modalText.includes('转为多页项目'), modalText.slice(0, 40));
   check('说明里写清了"不能变回单页"', modalText.includes('不能变回单页'), '');
+
+  await win.evaluate(startClassWatch, '.project-tab-bar');
   await win.locator('.bc-multipage-actions button', { hasText: '转为多页项目' }).first().click();
   await sleep(700);
+  const splitIn = await win.evaluate(readClassWatch);
+  const s4 = await win.evaluate(snap);
+  check('转换后 store 里是 2 页', s4.pageCount === 2, `${s4.pageCount}`);
+  check('③ 进入卡片时整条标签栏挂 is-splitting + split-in（分裂动画窗口）',
+    splitIn.some((c) => c.includes('is-splitting') && c.includes('split-in')),
+    splitIn.join(' | ').slice(0, 120));
 
-  const s2 = await win.evaluate(snap);
-  check('转换后 store 里是 2 页', s2.pageCount === 2, `${s2.pageCount}`);
-  check('顶部整条标签栏换成页面卡片（其他项目标签不再显示）',
-    s2.cardsMode === true && s2.tabItems === 1, `cards=${s2.cardsMode} tabItems=${s2.tabItems}`);
-  check('卡片数 = 页数，且当前是新建的那页', s2.cardCount === 2 && s2.activeCardName === '第 2 页',
-    JSON.stringify(s2.cardNames) + ' active=' + s2.activeCardName);
-  check('每张卡片都带导出文件名', s2.cardPaths.length === 2 && s2.cardPaths.every((p) => /\.html?$/i.test(p)),
-    JSON.stringify(s2.cardPaths));
-  check('卡片栏有「＋ 新页」与「返回」', s2.hasAddCard === true && s2.hasBack === true);
-  check('卡片栏与项目标签条同高（不改变外壳预算）', Math.abs(s2.tabBarHeight - tabBarH) <= 1,
-    `${s2.tabBarHeight} vs ${tabBarH}`);
-  check('多页时画布上方的细页栏收起（两处都列页会重复）',
-    s2.barVisible === false && s2.chips.length === 2, `visible=${s2.barVisible} chips=${s2.chips.length}`);
+  // ── ③ 卡片栏本体 ──────────────────────────────────────────────────────
+  check('顶部整条换成页面卡片（其他项目标签不再显示）',
+    s4.cardsMode === true && s4.barMode === 'pages' && s4.tabItems === 1,
+    `cards=${s4.cardsMode} bar=${s4.barMode} tabs=${s4.tabItems}`);
+  check('卡片数 = 页数，且当前是新建的那页', s4.cardCount === 2 && s4.activeCardName === '第 2 页',
+    JSON.stringify(s4.cardNames) + ' active=' + s4.activeCardName);
+  check('每张卡片都带导出文件名', s4.cardPaths.length === 2 && s4.cardPaths.every((p) => /\.html?$/i.test(p)),
+    JSON.stringify(s4.cardPaths));
+  check('卡片栏有「＋ 新页」与「返回」', s4.hasAddCard === true && s4.hasBack === true);
+  check('返回按钮顶着当前项目的单/多页标识（多页；点它弹"已经是多页"）',
+    s4.backBadge === 'multi', `badge=${s4.backBadge}`);
+  check('卡片栏与项目标签条同高（不改变外壳预算）', Math.abs(s4.tabBarHeight - tabBarH) <= 1, `${s4.tabBarHeight} vs ${tabBarH}`);
+  check('多页时也没有细页栏（整条已删，不是收起）', s4.legacyPageBar === 0, `page-bar=${s4.legacyPageBar}`);
+  check('标签条里的新建按钮在卡片模式下不渲染（入口是卡片末尾的 ＋ 新页）',
+    s4.actionsExists === false, `actions=${s4.actionsExists}`);
+  const cardsAnim = await win.evaluate(animNames);
+  check('卡片条挂"展开"动画（bcCardsExpand）', cardsAnim.stripAnim.includes('bcCardsExpand'), `anim=${cardsAnim.stripAnim}`);
 
-  // ── ③ 卡片操作：切页 / 改名 / ＋ 新页 / 删页 + 撤销 ───────────────────────
+  // ── ④ 卡片操作：切页 / 改名 / ＋新页 / 删页 + 撤销 ───────────────────────
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '首页');
     c?.click();
   });
   await sleep(450);
-  const s3 = await win.evaluate(snap);
-  check('点卡片切到「首页」', s3.activeCardName === '首页' && s3.activePageId === 'p_default', `${s3.activeCardName}/${s3.activePageId}`);
-  check('切页清空撤销栈（撤销不该跨页）', s3.past === 0, `past=${s3.past}`);
+  const s5 = await win.evaluate(snap);
+  check('点卡片切到「首页」', s5.activeCardName === '首页' && s5.activePageId === 'p_default', `${s5.activeCardName}/${s5.activePageId}`);
+  check('切页清空撤销栈（撤销不该跨页）', s5.past === 0, `past=${s5.past}`);
 
-  // 改名：双击「第 2 页」→ 就地输入
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '第 2 页');
@@ -160,8 +243,8 @@ async function main() {
   await win.locator('.page-card-input').fill('关于');
   await win.locator('.page-card-input').press('Enter');
   await sleep(400);
-  const s4 = await win.evaluate(snap);
-  check('改名生效（卡片上就是新名字）', s4.cardNames.includes('关于'), JSON.stringify(s4.cardNames));
+  const s6 = await win.evaluate(snap);
+  check('改名生效（卡片上就是新名字）', s6.cardNames.includes('关于'), JSON.stringify(s6.cardNames));
 
   // 两页内容互不串
   await win.evaluate(() => {
@@ -183,46 +266,43 @@ async function main() {
     c?.click();
   });
   await sleep(450);
-  const s5 = await win.evaluate(snap);
-  check('「首页」看不到「关于」页的元素（内容没串）', s5.rootKids === 0, `kids=${s5.rootKids}`);
+  const s7 = await win.evaluate(snap);
+  check('「首页」看不到「关于」页的元素（内容没串）', s7.rootKids === 0, `kids=${s7.rootKids}`);
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '关于');
     c?.click();
   });
   await sleep(450);
-  const s6 = await win.evaluate(snap);
-  check('切回「关于」后元素还在', s6.rootKids === 1 && s6.firstText === '只在关于页', `${s6.rootKids}/${s6.firstText}`);
+  const s8 = await win.evaluate(snap);
+  check('切回「关于」后元素还在', s8.rootKids === 1 && s8.firstText === '只在关于页', `${s8.rootKids}/${s8.firstText}`);
 
-  // ＋ 新页：默认进改名态
   await win.locator('.page-card-add').click();
   await sleep(400);
-  const s7 = await win.evaluate(snap);
-  check('点「＋ 新页」多出一页', s7.pageCount === 3 && s7.cardCount === 3, `${s7.pageCount}/${s7.cardCount}`);
-  check('新建页直接进入改名态（不用再双击）', s7.editingCard === true);
+  const s9 = await win.evaluate(snap);
+  check('点「＋ 新页」多出一页', s9.pageCount === 3 && s9.cardCount === 3, `${s9.pageCount}/${s9.cardCount}`);
+  check('新建页直接进入改名态（不用再双击）', s9.editingCard === true);
   await win.locator('.page-card-input').fill('联系');
   await win.locator('.page-card-input').press('Enter');
   await sleep(400);
-  const s8 = await win.evaluate(snap);
-  check('新页改名生效', s8.cardNames.includes('联系'), JSON.stringify(s8.cardNames));
+  const s10 = await win.evaluate(snap);
+  check('新页改名生效', s10.cardNames.includes('联系'), JSON.stringify(s10.cardNames));
 
-  // 删空页：直接删（不弹确认），撤销能回来
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '联系');
     c?.querySelector('.page-card-x')?.click();
   });
   await sleep(500);
-  const s9 = await win.evaluate(snap);
+  const s11 = await win.evaluate(snap);
   const noConfirm = await win.evaluate(() => !document.querySelector('.bc-confirm'));
-  check('删空页不弹确认、直接删掉（3 → 2）', s9.pageCount === 2 && noConfirm, `${s9.pageCount} confirm=${!noConfirm}`);
-  check('删页进了撤销栈', s9.past > 0, `past=${s9.past}`);
+  check('删空页不弹确认、直接删掉（3 → 2）', s11.pageCount === 2 && noConfirm, `${s11.pageCount} confirm=${!noConfirm}`);
+  check('删页进了撤销栈', s11.past > 0, `past=${s11.past}`);
   await win.evaluate(() => window.__sceneStore.getState().undo());
   await sleep(400);
-  const s10 = await win.evaluate(snap);
-  check('Ctrl+Z 能把删掉的页撤回来', s10.pageCount === 3, `${s10.pageCount}`);
+  const s12 = await win.evaluate(snap);
+  check('Ctrl+Z 能把删掉的页撤回来', s12.pageCount === 3, `${s12.pageCount}`);
 
-  // 删有内容的页：先弹确认，撤销仍能恢复
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '联系');
@@ -246,57 +326,128 @@ async function main() {
     btn?.click();
   });
   await sleep(600);
-  const s11 = await win.evaluate(snap);
-  check('删页成功（2 → 1）', beforeDel === 2 && s11.pageCount === 1, `${beforeDel} → ${s11.pageCount}`);
+  const s13 = await win.evaluate(snap);
+  check('删页成功（2 → 1）', beforeDel === 2 && s13.pageCount === 1, `${beforeDel} → ${s13.pageCount}`);
   await win.evaluate(() => window.__sceneStore.getState().undo());
   await sleep(400);
-  const s12 = await win.evaluate(snap);
-  check('撤销把删掉的那页（含内容）恢复回来', s12.pageCount === 2 && s12.cardNames.includes('关于'),
-    `${s12.pageCount} ${JSON.stringify(s12.cardNames)}`);
-
-  // ── ④ 返回：标签条回来、页不变；切走再回来 → 卡片栏又出现、还是那页 ────────
-  // 先停在「关于」
+  const s14 = await win.evaluate(snap);
+  check('撤销把删掉的那页（含内容）恢复回来', s14.pageCount === 2 && s14.cardNames.includes('关于'),
+    `${s14.pageCount} ${JSON.stringify(s14.cardNames)}`);
+  // 停在「关于」再返回（下面要验"返回保持页"）
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '关于');
     c?.click();
   });
   await sleep(450);
-  const beforeBack = await win.evaluate(snap);
-  await win.evaluate(() => document.querySelector('.page-cards-back')?.click());
-  await sleep(500);
-  const s13 = await win.evaluate(snap);
-  check('点返回 → 回到项目标签条（所有标签都在）', s13.cardsMode === false && s13.tabItems === 2,
-    `cards=${s13.cardsMode} tabs=${s13.tabItems}`);
-  check('返回后仍停在返回前那一页（页面没被重置）',
-    s13.activePageId === beforeBack.activePageId && s13.firstText === '只在关于页',
-    `${s13.activePageId} / ${s13.firstText}`);
-  check('返回后细页栏仍然收起（多页工程的页由卡片栏代表）', s13.barVisible === false, `visible=${s13.barVisible}`);
 
-  // 切到另一个（单页）项目：细页栏重新出现
+  // ── ⑤ 返回（split-out）+ 再进入 ────────────────────────────────────────
+  const beforeBack = await win.evaluate(snap);
+  const backAnim = await win.evaluate(async () => {
+    const out = { bar: [], flying: 0, flyVar: '' };
+    const bar = document.querySelector('.project-tab-bar');
+    const t0 = performance.now();
+    document.querySelector('.page-cards-back')?.click();
+    while (performance.now() - t0 < 600) {
+      const c = bar?.className || '';
+      if (!out.bar.includes(c)) out.bar.push(c);
+      const f = document.querySelector('.tab-item.is-flying');
+      if (f) { out.flying += 1; if (!out.flyVar) out.flyVar = f.style.getPropertyValue('--fly') || ''; }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return out;
+  });
+  const s15 = await win.evaluate(snap);
+  check('点返回 → 回到项目标签条（所有标签都在）', s15.cardsMode === false && s15.stripTabs === 2,
+    `cards=${s15.cardsMode} tabs=${s15.stripTabs}`);
+  check('返回后仍停在返回前那一页（页面没被重置）',
+    s15.activePageId === beforeBack.activePageId && s15.firstText === '只在关于页',
+    `${s15.activePageId} / ${s15.firstText}`);
+  check('退出卡片时整条挂 split-out、标签带 is-flying 与 --fly（两侧飞回）',
+    backAnim.bar.some((c) => c.includes('split-out')) && backAnim.flying > 0 && /%$/.test(backAnim.flyVar),
+    `bar=${backAnim.bar.length} flying=${backAnim.flying} fly=${backAnim.flyVar}`);
+  check('标签条里的新建/返回首页按钮回来了（卡片模式外一直都在）',
+    s15.actionsExists === true && s15.actionsAfterLastTab === true);
+
+  // 切到单页项目：不出现卡片栏
   await win.evaluate(() => {
-    const tabs = [...document.querySelectorAll('.project-tab-bar .tab-item')];
+    const tabs = [...document.querySelectorAll('.tab-strip .tab-item')];
     tabs.find((t) => !t.querySelector('.tab-pages-badge[data-pages="multi"]'))?.click();
   });
   await sleep(600);
-  const s14 = await win.evaluate(snap);
-  check('切到单页项目后细页栏重新出现（只有多页才收起）',
-    s14.barVisible === true && s14.chips.length === 1 && s14.cardsMode === false,
-    `visible=${s14.barVisible} chips=${s14.chips.length}`);
+  const s16 = await win.evaluate(snap);
+  check('切到单页项目：仍是标签条、没有卡片栏、也没有细页栏',
+    s16.cardsMode === false && s16.cardCount === 0 && s16.legacyPageBar === 0,
+    `cards=${s16.cardsMode} chips=${s16.cardCount} bar=${s16.legacyPageBar}`);
 
   // 再次点那个多页项目的标签 → 又进卡片栏，且还是「关于」那页
   await win.evaluate(() => {
-    document.querySelector('.project-tab-bar .tab-pages-badge[data-pages="multi"]')?.closest('.tab-item')?.click();
+    document.querySelector('.tab-strip .tab-pages-badge[data-pages="multi"]')?.closest('.tab-item')?.click();
   });
-  await sleep(600);
-  const s15 = await win.evaluate(snap);
-  check('再次点该多页项目的标签 → 卡片栏再次出现', s15.cardsMode === true && s15.cardCount === 2,
-    `cards=${s15.cardsMode} n=${s15.cardCount}`);
-  check('再次进入时仍是上次停留的那一页', s15.activeCardName === '关于' && s15.firstText === '只在关于页',
-    `${s15.activeCardName} / ${s15.firstText}`);
-  check('卡片模式下仍然只有当前项目一个标签代表（切换项目必须先返回）', s15.tabItems === 1, `${s15.tabItems}`);
+  await sleep(700);
+  const s17 = await win.evaluate(snap);
+  check('再次点该多页项目的标签 → 卡片栏再次出现', s17.cardsMode === true && s17.cardCount === 2,
+    `cards=${s17.cardsMode} n=${s17.cardCount}`);
+  check('再次进入时仍是上次停留的那一页', s17.activeCardName === '关于' && s17.firstText === '只在关于页',
+    `${s17.activeCardName} / ${s17.firstText}`);
+  check('卡片模式下仍只有当前项目一个"标签"代表（切换项目必须先返回）', s17.tabItems === 1, `${s17.tabItems}`);
 
-  // ── ⑤ 存盘 → 重开 ─────────────────────────────────────────────────────
+  // ── ⑥ 关闭标签：先挂 .is-closing 再真关 ────────────────────────────────
+  await win.evaluate(() => document.querySelector('.page-cards-back')?.click());
+  await sleep(650);
+  await win.locator('.tab-add-inline').click();
+  await sleep(600);
+  const s18 = await win.evaluate(snap);
+  check('用标签条里的新建按钮再建一个标签（临时，马上关掉）', s18.tabCount === 3, `${s18.tabCount}`);
+  const closingProbe = await win.evaluate(async () => {
+    const el = [...document.querySelectorAll('.tab-strip .tab-item')].pop();
+    if (!el) return { ok: false, cls: [] };
+    const seen = [el.className || ''];
+    const push = () => {
+      const c = el.className || '';
+      if (!seen.includes(c)) seen.push(c);
+    };
+    const mo = new MutationObserver(push);
+    mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+    el.querySelector('.tab-close-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // 只盯 600ms：关闭动画 150ms，之后节点会被移除
+    const t0 = performance.now();
+    while (performance.now() - t0 < 600) {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    mo.disconnect();
+    return { ok: true, cls: seen };
+  });
+  check('② 关标签先挂 .is-closing（向下退出的动画先播，150ms 后才真关）',
+    closingProbe.ok === true && closingProbe.cls.some((c) => String(c).includes('is-closing')),
+    JSON.stringify(closingProbe.cls || []).slice(0, 120));
+  await sleep(500);
+  const s19 = await win.evaluate(snap);
+  check('关闭动画之后标签真的被关掉（3 → 2）', s19.tabCount === 2, `${s19.tabCount}`);
+
+  // ── ⑦ 返回首页按钮（bc:go-home → 会话页），会话都保留 ──────────────────
+  // 关完标签后多页项目重新成为当前标签 → 又进了卡片模式；按钮只在标签条里，先返回
+  await win.evaluate(() => document.querySelector('.page-cards-back')?.click());
+  await sleep(700);
+  const beforeHome = await win.evaluate(() => window.__tabStore.getState().tabs.length);
+  await win.evaluate(() => document.querySelector('.tab-home-inline')?.click());
+  await sleep(900);
+  const home = await win.evaluate(() => ({
+    sess: !!document.querySelector('.sess-page'),
+    workspace: !!document.querySelector('.workspace'),
+    tabs: window.__tabStore.getState().tabs.length
+  }));
+  check('点「返回首页」切到会话页（派发 bc:go-home）', home.sess === true && home.workspace === false, JSON.stringify(home));
+  check('返回首页不动会话（标签一个不少）', home.tabs === beforeHome, `${home.tabs}/${beforeHome}`);
+
+  // 从会话页点卡片回编辑器（顺便验证会话卡进入链路）
+  await win.evaluate(() => document.querySelector('.sess-card.is-multi')?.click() ?? document.querySelector('.sess-card')?.click());
+  await sleep(1100);
+  const s20 = await win.evaluate(snap);
+  check('点会话卡回到编辑器（多页项目仍是卡片模式）', s20.cardsMode === true && s20.cardCount === 2,
+    `cards=${s20.cardsMode} n=${s20.cardCount}`);
+
+  // ── ⑧ 存盘 → 重开 ─────────────────────────────────────────────────────
   const target = join(DATA_DIR, 'projects', '多页测试.bcproj');
   const saved = await win.evaluate(([p]) => {
     const scene = window.__sceneStore.getState().scene;
@@ -332,13 +483,12 @@ async function main() {
   check('单页工程读回与原场景一致（往返不增字段）',
     JSON.stringify(singleBack.project?.scene) === JSON.stringify(singleScene));
 
-  // ── ⑥ 会话页：多页工程 = 一张大框（内层不重复投影） ──────────────────────
-  // 回到刚才那个多页标签（上面的 openProjectFile 只是读了文件，没开标签）
+  // ── ⑨ 会话页：多页工程 = 一张大框（内层不重复投影） ──────────────────────
+  // 上面 openProjectFile 只是读了文件、没开标签；把场景装回当前标签
   await win.evaluate((scene) => { window.__tabStore.getState().loadSceneSilently(scene); }, reopened.project.scene);
   await sleep(400);
   await waitSplashGone(win);
 
-  // 切到竖屏外壳（会话页是竖屏的入口）
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setContentSize(412, 860);
@@ -348,12 +498,14 @@ async function main() {
   await waitSplashGone(win);
   const inStack = await win.evaluate(() => ({
     shell: document.querySelector('.app')?.getAttribute('data-shell'),
-    barVisible: (() => { const b = document.querySelector('.page-bar'); return !!b && getComputedStyle(b).display !== 'none'; })(),
-    chips: document.querySelectorAll('.page-bar .page-chip').length,
-    cardsMode: !!document.querySelector('.page-cards')
+    // v0.4.7 第 10 批：细页栏整条删了 → 竖屏也不该有它
+    legacyPageBar: document.querySelectorAll('.page-bar').length,
+    cardsMode: !!document.querySelector('.page-cards'),
+    pageCount: window.__sceneStore.getState().pageCount()
   }));
-  check('竖屏外壳：细页栏**保留**（那里没有卡片栏，它是唯一切页入口）',
-    inStack.shell === 'stack' && inStack.chips === 2, JSON.stringify(inStack));
+  check('竖屏外壳：细页栏也没有了（整条已删，多页靠会话页大框看）',
+    inStack.shell === 'stack' && inStack.legacyPageBar === 0 && inStack.pageCount === 2,
+    JSON.stringify(inStack));
 
   await win.evaluate(() => {
     const btns = [...document.querySelectorAll('.pt-bar1 .pt-btn')];
@@ -373,7 +525,7 @@ async function main() {
       foldCount: folds.length,
       foldNames: folds.map((f) => txt(f.querySelector('.sess-fold-name'))),
       foldShadow: folds[0] ? getComputedStyle(folds[0]).boxShadow : '',
-      // ⚠ 边框宽度要 parseFloat：整套界面在 1.5 缩放屏上 1px 会算成 0.667px
+      // ⚠ 边框宽度要 parseFloat：1.5 缩放屏上 1px 会算成 0.667px
       outerBorderWidth: outerCs ? parseFloat(outerCs.borderTopWidth) : 0,
       outerBorderStyle: outerCs ? outerCs.borderTopStyle : '',
       outerW: outer ? Math.round(outer.width) : 0,
@@ -394,7 +546,7 @@ async function main() {
     sess.outerW > sess.vw * 0.8, `w=${sess.outerW} vw=${sess.vw} cols=${sess.gridCols}`);
   check('每页都有缩略图、卡片上仍有关闭键', sess.thumbs === 2 && sess.hasClose === true, `thumbs=${sess.thumbs}`);
 
-  // ── ⑦ 移动端：新建项目 → 卡片先出现 → 放大进入编辑器 ─────────────────────
+  // ── ⑩ 移动端：新建项目 → 卡片先出现 → 放大进入编辑器 ─────────────────────
   const arrived = await win.evaluate(async () => {
     const btn = document.querySelector('.sess-addnew');
     if (!btn) return { ok: false, why: 'no .sess-addnew' };
@@ -424,7 +576,7 @@ async function main() {
   check('新建后自动进入编辑器', zoom.sawEditor === true, JSON.stringify(zoom));
   check('进入编辑器挂了「放大进入」标记（data-vtzoom=in）', zoom.sawZoom === 'in', zoom.sawZoom);
 
-  // ── ⑧ 会话卡片右键：单页才有「转为多页项目」 ─────────────────────────────
+  // ── ⑪ 会话卡片长按菜单：单页才有「转为多页项目」 ─────────────────────────
   await win.evaluate(() => {
     const btns = [...document.querySelectorAll('.pt-bar1 .pt-btn')];
     btns.find((b) => (b.getAttribute('aria-label') || '').includes('管理会话'))?.click();

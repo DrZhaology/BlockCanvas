@@ -135,7 +135,10 @@ export function PageCardsStrip(props: {
         <TabPagesBadge pages={pages.length} onClick={onOpenInfo} />
       </div>
 
-      <div className="page-cards-list bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>
+      {/* 类名与 55-v047-tabanim.css 的 `bcCardsExpand`（"卡片条展开"）对齐：
+          那条规则写的是 .page-cards-strip，最早我这里叫 page-cards-list，
+          结果展开动画从来没播过（选择器对不上），改回同一个名字。 */}
+      <div className="page-cards-strip bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>
         {pages.map((p) => {
           const isActive = p.id === activeId;
           const isEditing = editing === p.id;

@@ -56,7 +56,7 @@ export function registerUpdateIpc(): void {
         localVersion: localVer,
         platform: process.platform,
         mirrors: getMirrorInfo(),
-        error: '三个来源都连不上（NexaCode 镜像 / gh-proxy 镜像 / GitHub 直连）。请检查网络，并关闭 Watt Toolkit / Clash 等后台代理后重试。'
+        error: '两个来源都连不上（gh-proxy 镜像 / GitHub 直连）。请检查网络，并关闭 Watt Toolkit / Clash 等后台代理后重试。'
       };
     }
     const built = buildUpdateList(localVer, fetched.list, fetched.source);

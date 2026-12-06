@@ -13,6 +13,25 @@
    时长/缓动一律 token；`html[data-bc-anim='off']` 时全部退化为"瞬间出现/消失"。
    ============================================================================ */
 
+/* ---------- 全局遮罩单例（永远挂着，只用 opacity 过渡） ---------- */
+/* 弹窗自己那层 scrim 只负责居中和点击拦截，背景是透明的 —— 见 lib/overlay.ts */
+.bc-global-scrim {
+  position: fixed;
+  inset: 0;
+  /* 必须低于所有弹窗（确认框 9998 / 单→多 6500 / 预览 6600 / 右键菜单 6200），
+     否则它会把弹窗盖住、按钮点不到。它只占"页面内容之上、弹窗之下"这一层。 */
+  z-index: 6100;
+  background: rgba(12, 18, 28, .42);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base, 180ms) var(--ease-out, ease-out);
+}
+.bc-global-scrim[data-on='1'] { opacity: 1; pointer-events: auto; }
+
+/* 打开动画关掉时：遮罩瞬间切换，不做渐变 */
+html[data-bc-anim='off'] .bc-global-scrim { transition: none; }
+
 /* ---------- 遮罩 ---------- */
 .bc-mx-scrim[data-state='open'] { animation: bcMxFadeIn var(--dur-fast, 120ms) var(--ease-out, ease-out); }
 .bc-mx-scrim[data-state='closing'] { animation: bcMxFadeOut var(--dur-fast, 120ms) var(--ease-in, ease-in) forwards; }
@@ -95,6 +114,8 @@ html[data-bc-anim='off'] .bc-mx-media { animation: none; }
   opacity: 1;
 }
 .asset-collapse > * { min-height: 0; overflow: hidden; }
+/* 展开时要允许溢出：卡片的 hover 上浮/外圈会被这个 overflow 裁掉（用户报"边框被折叠头挡住"） */
+.asset-collapse[data-open='1'] > * { overflow: visible; }
 .asset-collapse[data-open='0'] { grid-template-rows: 0fr; opacity: 0; }
 html[data-bc-anim='off'] .asset-collapse { transition: none; }
 

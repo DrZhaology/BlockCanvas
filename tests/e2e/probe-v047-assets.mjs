@@ -383,14 +383,15 @@ async function main() {
       pages: b?.getAttribute('data-pages'),
       num: (b?.querySelector('.tab-pages-num')?.textContent || '').trim(),
       pageCount: (st.scene.pages || []).length || 1,
-      pageBarCount: document.querySelectorAll('.page-bar .page-chip').length,
+      pageCards: document.querySelectorAll('.page-cards .page-card').length,
+      cardsMode: !!document.querySelector('.project-tab-bar.is-page-cards'),
       modalGone: !document.querySelector('.bc-multipage')
     };
   });
   ok('转换后标识变成多页并显示页数',
     afterConvert.pages === 'multi' && afterConvert.pageCount >= 2,
     JSON.stringify(afterConvert));
-  ok('转换后页面栏里真的有两页', afterConvert.pageBarCount >= 2, String(afterConvert.pageBarCount));
+  ok('转换后顶部换成页面卡片，且真的有两页', afterConvert.cardsMode === true && afterConvert.pageCards >= 2, JSON.stringify({ cards: afterConvert.pageCards, mode: afterConvert.cardsMode }));
   ok('转换弹层已关闭', afterConvert.modalGone === true);
 
   // 多页再点：明确"转不回单页"

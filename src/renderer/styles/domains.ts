@@ -105,7 +105,9 @@ export const DOMAIN_OF = {
   // v0.4.7 第 9 批：页面卡片栏（标签条整条换成页卡片）+ 会话页多页分组 + 放大进入
   '53-v047-pagecards.css': 'shell',
   // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 视频首帧 / 音频波形）
-  '54-v047-assets2.css': 'element'
+  '54-v047-assets2.css': 'element',
+  // v0.4.7 第 10 批：标签栏动效（浮入/向下退出/分裂/焦点过渡）+ 标签条左侧按钮
+  '55-v047-tabanim.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

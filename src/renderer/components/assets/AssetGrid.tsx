@@ -52,12 +52,18 @@ export function AssetGrid(props: {
   onDelete?: (a: GridAsset) => void;
   /** 批量删除（右上角的"已选 N 个"条用） */
   onDeleteSelected?: (items: GridAsset[]) => void;
+  /** 批量嵌入 / 取消嵌入（右键"对选中的 N 个"用） */
+  onEmbedSelected?: (items: GridAsset[]) => void;
+  onUnembedSelected?: (items: GridAsset[]) => void;
+  /** 批量插入画布 */
+  onInsertSelected?: (items: GridAsset[]) => void;
   loading?: boolean;
   emptyText?: string;
   emptyHint?: string;
   resetKey?: string;
   /** 多选 */
-  selected?: Set<string>;
+  /** 选中顺序 = 用户点选顺序（卡片角标显示序号，不是勾） */
+  selected?: string[];
   onToggleSelect?: (name: string) => void;
   /** 删除中的卡片（先播 150ms 出场再真正移除） */
   leaving?: Set<string>;
@@ -170,12 +176,17 @@ export function AssetGrid(props: {
   }
 
   const selectMode = Boolean(selected && onToggleSelect);
+  const selSet = new Set(selected ?? []);
+  const selItems = (selected ?? [])
+    .map((n) => items.find((x) => x.name === n))
+    .filter((x): x is GridAsset => Boolean(x));
 
   return (
     <div className="asset-grid-wrap">
       <div className="asset-gallery-grid" ref={gridRef}>
         {items.slice(0, shown).map((a) => {
-          const isSel = Boolean(selected?.has(a.name));
+          const isSel = selSet.has(a.name);
+          const selIndex = selected ? selected.indexOf(a.name) : -1;
           const isLeaving = Boolean(leaving?.has(a.name));
           return (
             <button
@@ -204,8 +215,8 @@ export function AssetGrid(props: {
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                const w = 190;
-                const h = 190;
+                const w = 200;
+                const h = 250;
                 setMenu({
                   x: Math.min(e.clientX, window.innerWidth - w - 8),
                   y: Math.min(e.clientY, window.innerHeight - h - 8),
@@ -218,7 +229,7 @@ export function AssetGrid(props: {
                 <AssetThumb item={a} />
                 {a.refs ? <span className="asset-refs" title="当前工程引用次数">{a.refs}</span> : null}
                 {a.missing ? <span className="asset-missing">缺失</span> : null}
-                {isSel ? <span className="asset-sel-tick"><Icon name="check" size={11} /></span> : null}
+                {isSel ? <span className="asset-sel-tick" title="第几个被选中">{selIndex + 1}</span> : null}
               </span>
               <span className="asset-meta">
                 <span className="asset-kind">{KIND_LABEL[a.kind] ?? '文件'}</span>
@@ -243,6 +254,37 @@ export function AssetGrid(props: {
           style={{ left: menuView.x, top: menuView.y }}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          {/*
+            右键点的是"多选集合里的一个"时，菜单顶部加一组批量操作（用户要求：多选要包含
+            右键菜单的全部功能）。单张的操作仍然保留，避免"想删这一张却被迫全删"。
+          */}
+          {selItems.length > 1 && selSet.has(menuView.asset.name) && (
+            <>
+              <div className="asset-menu-title">对选中的 {selItems.length} 个</div>
+              {props.onInsertSelected && (
+                <button className="asset-menu-item" onClick={() => { setMenu(null); props.onInsertSelected?.(selItems); }}>
+                  <Icon name="plus" size={13} /> 全部插入画布
+                </button>
+              )}
+              {props.onEmbedSelected && (
+                <button className="asset-menu-item is-embed" onClick={() => { setMenu(null); props.onEmbedSelected?.(selItems); }}>
+                  <Icon name="download" size={13} /> 全部嵌入项目
+                </button>
+              )}
+              {props.onUnembedSelected && (
+                <button className="asset-menu-item is-embed" onClick={() => { setMenu(null); props.onUnembedSelected?.(selItems); }}>
+                  <Icon name="lockOpen" size={13} /> 全部取消嵌入
+                </button>
+              )}
+              {props.onDeleteSelected && (
+                <button className="asset-menu-item is-danger" onClick={() => { setMenu(null); props.onDeleteSelected?.(selItems); }}>
+                  <Icon name="trash" size={13} /> 删除这 {selItems.length} 个
+                </button>
+              )}
+              <div className="asset-menu-sep" />
+            </>
+          )}
+
           <button className="asset-menu-item" onClick={() => { setMenu(null); onPreview(menuView.asset); }}>
             <Icon name="eye" size={13} /> 预览
           </button>

@@ -1,0 +1,141 @@
+/* ============================================================================
+   BlockCanvas · 标签栏动效与左侧按钮（v0.4.7 第 10 批）
+   ----------------------------------------------------------------------------
+   用户这一轮点名要的：
+     · 新建 / 返回首页两个按钮搬进标签条、紧跟最后一张卡片，卡片变多时它们跟着走；
+     · 新标签「从下往上浮上来」；关标签「向下退出」；会话焦点切换要丝滑；
+     · 单页项目的 SVG 平时不显示，鼠标浮在标签上才出现；多页项目一直显示；
+     · 点多页项目：两侧标签以非线性动画向左右飞出，随后卡片展开分裂成页面卡片；
+     · 多页卡片里的页面标签，外观与项目标签一致（复用同一套 .tab-item 视觉）。
+   ============================================================================ */
+
+/* —— 标签条里的两个动作按钮（紧跟最后一张卡片） —— */
+.tab-strip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 0 4px 0 2px;
+}
+
+.tab-add-inline,
+.tab-home-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--r-1, 8px);
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease),
+              transform var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+
+.tab-add-inline:hover,
+.tab-home-inline:hover {
+  background: var(--hover, rgba(15, 23, 42, .06));
+  color: var(--accent, #1e88e5);
+}
+
+.tab-add-inline:active,
+.tab-home-inline:active { transform: scale(.94); }
+
+/* —— 标签本身：进场/关闭/焦点都要过渡（之前是硬切） —— */
+.tab-item {
+  transition: background var(--dur-base, 180ms) var(--ease-out, ease),
+              color var(--dur-base, 180ms) var(--ease-out, ease),
+              box-shadow var(--dur-base, 180ms) var(--ease-out, ease),
+              border-color var(--dur-base, 180ms) var(--ease-out, ease),
+              opacity var(--dur-base, 180ms) var(--ease-out, ease),
+              transform var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1));
+  animation: bcTabFloatIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+
+@keyframes bcTabFloatIn {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 关闭：往下退出 */
+.tab-item.is-closing {
+  animation: bcTabFloatOut 150ms var(--ease-in, ease-in) forwards;
+  pointer-events: none;
+}
+
+@keyframes bcTabFloatOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(14px) scale(.96); }
+}
+
+/* 分裂动画窗口：两侧标签向左右飞出去（非线性：先慢后快） */
+.project-tab-bar.is-splitting.split-in .tab-item.is-flying {
+  animation: bcTabFlyOut 320ms cubic-bezier(.5, -0.2, .7, 1) forwards;
+}
+@keyframes bcTabFlyOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(var(--fly, 130%)) scale(.94); }
+}
+
+/* 退出卡片（返回标签条）：标签从两侧飞回来 */
+.project-tab-bar.is-splitting.split-out .tab-item {
+  animation: bcTabFlyIn 300ms cubic-bezier(.2, .9, .25, 1) both;
+}
+@keyframes bcTabFlyIn {
+  from { opacity: 0; transform: translateX(var(--fly, 130%)) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 页面卡片栏展开：从中间"分裂"出来 */
+.project-tab-bar.is-page-cards .page-cards-strip,
+.project-tab-bar.is-page-cards .page-cards-strip > * {
+  animation: bcCardsExpand 300ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+@keyframes bcCardsExpand {
+  from { opacity: 0; transform: scaleX(.6) translateY(-2px); transform-origin: left center; }
+  to { opacity: 1; transform: none; }
+}
+
+/* —— 单页项目的标识：平时不显示，hover 才出现；多页项目一直显示 —— */
+.tab-pages-badge.is-single {
+  opacity: 0;
+  transform: scale(.9);
+  transition: opacity var(--dur-fast, 120ms) var(--ease-out, ease),
+              transform var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.tab-item:hover .tab-pages-badge.is-single,
+.tab-item.active:hover .tab-pages-badge.is-single {
+  opacity: 1;
+  transform: none;
+}
+
+/* 关掉动画时全部瞬时 */
+html[data-bc-anim='off'] .tab-item,
+html[data-bc-anim='off'] .tab-pages-badge.is-single { transition: none; animation: none; }
+html[data-bc-anim='off'] .tab-item.is-closing { animation: none; opacity: 0; }
+html[data-bc-anim='off'] .project-tab-bar.is-page-cards .page-cards-strip { animation: none; }
+/* 分裂窗口里的标签影子：绝对定位浮在卡片栏上，只负责「飞出去」 */
+.tab-strip-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.tab-strip-ghost .tab-item.is-ghost {
+  flex: 0 0 auto;
+  pointer-events: none;
+  opacity: .9;
+  animation: bcTabFlyOut 320ms cubic-bezier(.5, -0.2, .7, 1) forwards;
+}
+html[data-bc-anim='off'] .tab-strip-ghost { display: none; }

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Toolbar } from '@comp/Toolbar';
 import { ElementPanel } from '@comp/ElementPanel';
 import { Canvas } from '@comp/Canvas';
-import { PageBar } from '@comp/PageBar';
 import { CanvasOverlays } from '@comp/CanvasOverlays';
 import { Inspector } from '@comp/Inspector';
 import { LayerTree } from '@comp/LayerTree';
@@ -44,6 +43,7 @@ import { SessionsView } from '@comp/portrait/SessionsView';
 import { PortraitLayers } from '@comp/portrait/PortraitLayers';
 import { TabCloseGuard } from '@comp/TabCloseGuard';
 import { ConfirmHost } from '@comp/ConfirmHost';
+import { OverlayScrim } from '@comp/OverlayScrim';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
@@ -813,6 +813,9 @@ export default function App() {
     window.addEventListener('bc:set-pocket', onSetPocket);
     window.addEventListener('bc:open-projects', openProjects);
     window.addEventListener('bc:open-settings', () => openSettings());
+    // v0.4.7 第 10 批：标签栏「返回首页」（会话全部保留，只是切到会话页）
+    const onGoHome = () => switchView('sessions');
+    window.addEventListener('bc:go-home', onGoHome);
     window.addEventListener('menu:layout-left', toLeft);
     window.addEventListener('menu:layout-bottom', toBottom);
     window.addEventListener('menu:ext', () => openSettings('extensions'));
@@ -876,6 +879,7 @@ export default function App() {
       window.removeEventListener('bc:set-pocket', onSetPocket);
       window.removeEventListener('bc:open-projects', openProjects);
       window.removeEventListener('bc:open-settings', () => openSettings());
+    window.removeEventListener('bc:go-home', onGoHome);
       window.removeEventListener('menu:layout-left', toLeft);
       window.removeEventListener('menu:layout-bottom', toBottom);
       window.removeEventListener('menu:ext', () => openSettings('extensions'));
@@ -989,7 +993,6 @@ export default function App() {
               {/* v0.4.7 第 4 批：页面栏（多页工程）。
                   两种外壳都渲染 —— 竖屏只是把高度从 32 收到 26px（见 44-v047-pages.css）。
                   只读快照不渲染：快照是某一刻的内容副本，改页面结构没有意义。 */}
-              {!(readonly && activeTab) && <PageBar />}
           {(() => {
             const effectiveBottomHeight = pocketExpanded
               ? Math.max(520, Math.round(window.innerHeight * 0.65))
@@ -1187,6 +1190,8 @@ export default function App() {
       <TabCloseGuard />
       {/* v0.4.7 第 4 批：程序内确认框宿主。以前这个组件根本不存在，
           `appConfirm()` 一直兜底成系统原生 confirm（详见 ConfirmHost.tsx 文件头）。 */}
+      {/* v0.4.7 第 10 批：全局遮罩单例（永远挂着，只用 opacity 过渡）→ 连续弹窗之间不再闪黑 */}
+      <OverlayScrim />
       <ConfirmHost />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}

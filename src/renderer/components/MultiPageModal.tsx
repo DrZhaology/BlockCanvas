@@ -9,6 +9,7 @@
 //   这种单向操作必须先讲清楚后果 —— 所以是"铺满窗口的解释 + 一个明确的确认按钮"。
 import { createPortal } from 'react-dom';
 import { usePresence } from '@lib/motion';
+import { useOverlayScrim } from '@lib/overlay';
 import { Icon } from './Icon';
 
 export type MultiPageModalMode = 'convert' | 'already';
@@ -26,6 +27,7 @@ export function MultiPageModal(props: {
   const { open, mode, pages, projectName, busy, onClose, onConfirm } = props;
   /** 出场也要播完（统一走 lib/motion 的 usePresence + .bc-mx-* 通用类） */
   const presence = usePresence(open);
+  useOverlayScrim(presence.mounted);
   if (!presence.mounted) return null;
 
   const isConvert = mode === 'convert';

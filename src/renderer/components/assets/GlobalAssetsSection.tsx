@@ -15,6 +15,7 @@ import { AssetGrid, type GridAsset } from './AssetGrid';
 import { AssetLightbox } from './AssetLightbox';
 import { useAssetLibrary } from './useAssetLibrary';
 import { clearAssetReferences, deleteAssetFromLibrary } from '@lib/assetOps';
+import { DEFAULT_COMPRESS_MB, readCompressThresholdMB, writeCompressThresholdMB } from '@lib/assetPrefs';
 
 const fmtSize = (n: number) => {
   const b = Number(n) || 0;
@@ -29,6 +30,15 @@ export function GlobalAssetsSection() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<GridAsset | null>(null);
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
+  /** 多选（用户要求设置在设置里也能多选删除）：按点选顺序存名字 */
+  const [selected, setSelected] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
+  const [threshold, setThreshold] = useState(() => String(readCompressThresholdMB()));
+
+  const toggleSelect = useCallback((name: string) => {
+    setSelected((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
+  }, []);
+  const exitSelect = useCallback(() => { setSelected([]); setSelectMode(false); }, []);
 
   const totalBytes = items.reduce((n, a) => n + (a.bytes || 0), 0);
   const byKind = items.reduce<Record<string, number>>((acc, a) => {
@@ -64,6 +74,24 @@ export function GlobalAssetsSection() {
       : `已删除「${a.name}」（只删素材库里的副本，不动电脑上的原文件）`);
   }, [reload]);
 
+  /** 批量删除（设置里直接删，不弹确认；引用照样清空，可撤销） */
+  const removeMany = useCallback(async (names: string[]) => {
+    if (names.length === 0) return;
+    setLeaving(new Set(names));
+    window.setTimeout(() => setLeaving(new Set()), 170);
+    let cleared = 0;
+    for (const name of names) {
+      const refs = items.find((x) => x.name === name)?.refs ?? 0;
+      if (refs > 0) cleared += clearAssetReferences(name);
+      await deleteAssetFromLibrary(name);
+    }
+    exitSelect();
+    await reload();
+    showToast(cleared > 0
+      ? `已删除 ${names.length} 个素材，并清空画布上 ${cleared} 处引用（可撤销）`
+      : `已删除 ${names.length} 个素材（只删素材库里的副本，不动电脑上的原文件）`);
+  }, [items, reload, exitSelect]);
+
   return (
     <>
       <div className="fluent-group-title">素材库概览</div>
@@ -90,7 +118,60 @@ export function GlobalAssetsSection() {
         </div>
       </div>
 
+      <div className="fluent-card">
+        <div className="fluent-card-icon"><Icon name="image" /></div>
+        <div className="fluent-card-info">
+          <div className="fluent-card-title">大图嵌入前的压缩提示阈值</div>
+          <div className="fluent-card-desc">
+            嵌入工程时，超过这个体积的图片会先问一句"是否压缩后再嵌入"（压缩 = 质量 85% 的 JPG，
+            最长边超过 4000 像素会等比缩小）。低于阈值的图片直接原样嵌入。可以填小数，例如 0.5。
+          </div>
+        </div>
+        <div className="fluent-card-ctrl">
+          <input
+            className="asset-threshold-input"
+            type="number"
+            min="0.1"
+            max="200"
+            step="0.1"
+            value={threshold}
+            onChange={(e) => setThreshold(e.target.value)}
+            onBlur={() => {
+              const n = Number(threshold);
+              writeCompressThresholdMB(n);
+              setThreshold(String(readCompressThresholdMB()));
+              showToast(`阈值已保存：${readCompressThresholdMB()} MB`);
+            }}
+            title="单位 MB；默认 0.5"
+          />
+          <span className="asset-threshold-unit">MB</span>
+          <button
+            type="button"
+            className="fluent-action-btn"
+            onClick={() => { setThreshold(String(DEFAULT_COMPRESS_MB)); writeCompressThresholdMB(DEFAULT_COMPRESS_MB); }}
+            title="恢复默认 0.5 MB"
+          >恢复默认</button>
+        </div>
+      </div>
+
       <div className="fluent-group-title">全部素材</div>
+      <div className="asset-global-actions">
+        <button
+          className={'btn-mini' + (selectMode ? ' is-on' : '')}
+          onClick={() => { if (selectMode) exitSelect(); else setSelectMode(true); }}
+        >
+          {selectMode ? '退出多选' : '多选'}
+        </button>
+        {selected.length > 0 && (
+          <>
+            <span className="asset-global-sel">已选 {selected.length} 个</span>
+            <button className="btn-mini is-danger" onClick={() => void removeMany(selected)}>
+              <Icon name="trash" size={12} /> 删除选中
+            </button>
+            <button className="btn-mini" onClick={exitSelect}>取消选择</button>
+          </>
+        )}
+      </div>
       <div className="asset-global-wrap">
         <AssetGrid
           items={items}
@@ -98,6 +179,9 @@ export function GlobalAssetsSection() {
           resetKey="settings"
           onPreview={setPreview}
           onDelete={remove}
+          onDeleteSelected={(list) => void removeMany(list.map((a) => a.name))}
+          selected={selectMode ? selected : undefined}
+          onToggleSelect={selectMode ? toggleSelect : undefined}
           leaving={leaving}
           emptyText="素材库还是空的。"
           emptyHint="点上面的「导入素材…」把本机图片、视频、音频收进来。"
@@ -105,7 +189,7 @@ export function GlobalAssetsSection() {
       </div>
       <div className="fluent-hint">
         左键预览，右键删除（这里直接删，不再弹确认；只删素材库里的副本，不动电脑上的原文件）。
-        如果画布正在用它，引用会被清空，这一步可以撤销。
+        如果画布正在用它，引用会被清空，这一步可以撤销。开启多选后可以一次删多个。
       </div>
 
       <AssetLightbox asset={preview} onClose={() => setPreview(null)} />

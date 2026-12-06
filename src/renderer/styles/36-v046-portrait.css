@@ -1161,8 +1161,7 @@ html[data-vtslide] .app[data-shell='stack'] .bc-preview-view {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(12, 18, 28, 0.42);
-  backdrop-filter: blur(2px);
+  /* 背景交给全局遮罩单例（lib/overlay.ts）—— 这里只负责居中与布局 */
 }
 .bc-confirm {
   width: min(360px, 100%);

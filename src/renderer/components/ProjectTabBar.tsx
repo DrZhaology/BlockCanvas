@@ -31,6 +31,11 @@ export function ProjectTabBar() {
    * View Transition 在无 GPU / 软件渲染环境里会让 GPU 进程崩，所以这里仍然不做过渡。
    */
   const closeTabAnimated = (id: string) => requestTabClose(id);
+  /** 关闭动画：先让标签往下飞 150ms 再真的关（用户要求"删除标签页也要向下的退出动画"） */
+  const closeWithAnim = (id: string) => {
+    setClosingId(id);
+    window.setTimeout(() => { setClosingId(null); closeTabAnimated(id); }, 150);
+  };
   const newTab = useTabStore((s) => s.newTab);
 
   /**
@@ -41,6 +46,10 @@ export function ProjectTabBar() {
    */
   const livePages = useScene((s) => pageCount(s.scene));
   const [pageModal, setPageModal] = useState<{ tabId: string; mode: MultiPageModalMode; name: string } | null>(null);
+  /** 正在播"向下退出"动画的标签（关闭前先让它飞走） */
+  const [closingId, setClosingId] = useState<string | null>(null);
+  /** 进入/退出页面卡片时的"分裂/收拢"动画窗口（此时两侧标签要飞出/飞回） */
+  const [split, setSplit] = useState<'in' | 'out' | null>(null);
   const [converting, setConverting] = useState(false);
 
   /**
@@ -86,6 +95,24 @@ export function ProjectTabBar() {
   };
 
   /** 单页 → 多页：加一页并切过去（这一步本身就在撤销栈里，能 Ctrl+Z 回来） */
+  /**
+   * 进入/退出多页卡片时的动画窗口（用户要求：两侧标签非线性飞出，然后卡片展开）。
+   * 只在"同一标签从单条切到卡片/切回"时播；首次进入多页标签也播。
+   */
+  useEffect(() => {
+    if (cardsMode) {
+      setSplit('in');
+      const t = window.setTimeout(() => setSplit(null), 340);
+      return () => window.clearTimeout(t);
+    }
+    setSplit('out');
+    const t = window.setTimeout(() => setSplit(null), 300);
+    return () => window.clearTimeout(t);
+  }, [cardsMode]);
+
+  /** 返回首页：会话都保留，只是把视图切到会话页 */
+  const goHome = () => window.dispatchEvent(new CustomEvent('bc:go-home'));
+
   const doConvert = () => {
     setConverting(true);
     try {
@@ -144,7 +171,7 @@ export function ProjectTabBar() {
     // —— v0.4.3：完全空的项目直接关 ——
     // 只读快照标签：本来就没有"保存"这回事，直接关（v0.4.5）
     if (tab.kind === 'snapshot') {
-      closeTabAnimated(tab.id);
+      closeWithAnim(tab.id);
       return;
     }
 
@@ -159,7 +186,7 @@ export function ProjectTabBar() {
     //（保持原来的静默关闭行为，不因此弹窗）。
     const hasUndoHistory = isActiveTab && useScene.getState().history.past.length > 0;
     if (isEmptyProject(liveScene) && !hasUndoHistory) {
-      closeTabAnimated(tab.id);
+      closeWithAnim(tab.id);
       return;
     }
 
@@ -176,7 +203,7 @@ export function ProjectTabBar() {
         const hist = useScene.getState().history;
         window.bc.saveProject({ name: tab.name, scene: curScene, history: { past: hist.past, future: hist.future } }, false, tab.filePath).then(() => {
           useTabStore.getState().setTabSaved(tab.id, tab.filePath!, tab.name);
-          closeTabAnimated(tab.id);
+          closeWithAnim(tab.id);
         });
         return;
       }
@@ -191,35 +218,64 @@ export function ProjectTabBar() {
         danger: true
       });
       if (!abandon) return;
-      closeTabAnimated(tab.id);
+      closeWithAnim(tab.id);
       return;
     }
 
-    closeTabAnimated(tab.id);
+    closeWithAnim(tab.id);
   };
 
   return (
     <div
-      className={"project-tab-bar" + (overflow && !cardsMode ? " tabs-overflow" : "") + (cardsMode ? " is-page-cards" : "")}
+      className={"project-tab-bar" + (overflow && !cardsMode ? " tabs-overflow" : "") + (cardsMode ? " is-page-cards" : "") + (split ? " is-splitting split-" + split : "")}
       data-bc-avoid="tabbar"
       data-bar={cardsMode ? 'pages' : 'tabs'}
     >
       {cardsMode && activeTabObj ? (
-        <PageCardsStrip
-          projectName={activeTabObj.name}
-          onBack={() => setTabsBarFor(activeTabId)}
-          onOpenInfo={() => openPagesModal(activeTabObj)}
-        />
+        <>
+          <PageCardsStrip
+            projectName={activeTabObj.name}
+            onBack={() => setTabsBarFor(activeTabId)}
+            onOpenInfo={() => openPagesModal(activeTabObj)}
+          />
+          {/*
+            分裂动画窗口（用户要求：两侧标签飞出 → 卡片展开）。
+            cardsMode 一变真，下面那条真实标签条同一次渲染就被卸载了 —— 没有元素可飞，
+            "飞出"只剩类名。所以这里在 340ms 内渲染一层**只读的标签影子**，
+            真正负责飞出；窗口结束自动消失（不拦点击）。
+          */}
+          {split === 'in' && (
+            <div className="tab-strip-ghost" aria-hidden="true">
+              {tabs.map((tab, idx) => {
+                const activeIdx = Math.max(0, tabs.findIndex((t) => t.id === activeTabId));
+                const dir = idx < activeIdx ? -1 : 1;
+                return (
+                  <div
+                    key={tab.id}
+                    className={'tab-item is-ghost is-flying' + (tab.id === activeTabId ? ' active' : '')}
+                    style={{ ['--fly']: `${dir * 130}%` } as React.CSSProperties}
+                  >
+                    <span className="tab-title">{tab.name}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       ) : (
         <div className={"tab-strip bc-hscroll" + (overflow ? " has-overflow" : "")} ref={stripRef}>
-          {tabs.map((tab) => {
+          {tabs.map((tab, idx) => {
             const isActive = tab.id === activeTabId;
             const isEditing = editingId === tab.id;
+            const activeIdx = Math.max(0, tabs.findIndex((t) => t.id === activeTabId));
+            // 分裂动画时：在当前标签左边的往左飞、右边的往右飞
+            const flyDir = idx < activeIdx ? -1 : 1;
 
             return (
               <div
                 key={tab.id}
-                className={"tab-item" + (isActive ? " active" : "") + (tab.isDirty ? " is-dirty" : "") + (tab.kind === 'snapshot' ? " is-snapshot" : "")}
+                className={"tab-item" + (isActive ? " active" : "") + (tab.isDirty ? " is-dirty" : "") + (tab.kind === 'snapshot' ? " is-snapshot" : "") + (closingId === tab.id ? " is-closing" : "") + (split ? " is-flying" : "")}
+                style={split ? ({ ["--fly"]: String(flyDir * 130) + "%" } as React.CSSProperties) : undefined}
                 onClick={() => goTab(tab)}
                 onDoubleClick={(e) => { if (tab.kind !== 'snapshot') startRename(e, tab); }}
                 title={tab.kind === 'snapshot'
@@ -278,19 +334,26 @@ export function ProjectTabBar() {
               </div>
             );
           })}
-        </div>
-      )}
 
-      {/* 新建按钮：不随标签滚动，常驻可见。
-          卡片模式下它是多余的（卡片栏末尾自带「＋ 新页」），不渲染。 */}
-      {!cardsMode && (
-        <button
-          className="tab-add-btn"
-          onClick={() => newTab()}
-          title="新建空白项目工程 (Ctrl+N)"
-        >
-          <Icon name="plus" size={15} />
-        </button>
+          {/* v0.4.7 第 10 批（用户要求）：新建 + 返回首页都搬进标签条里、紧跟最后一张卡片；
+              卡片往右长的时候它们跟着走（不再钉死在最右边）。顺序按用户选的：新建 · 返回首页。 */}
+          <div className="tab-strip-actions">
+            <button
+              className="tab-add-inline"
+              onClick={() => newTab()}
+              title="新建空白项目工程 (Ctrl+N)"
+            >
+              <Icon name="plus" size={15} />
+            </button>
+            <button
+              className="tab-home-inline"
+              onClick={goHome}
+              title="返回首页（所有会话都保留）"
+            >
+              <Icon name="home" size={15} />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* 帮助入口统一收进菜单「帮助 → 使用手册」(F1)，标签栏不再重复放一个「?」 */}
