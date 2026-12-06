@@ -12,6 +12,7 @@ import { TIPS, TIPS_KEY, setTipsEnabled } from './CanvasOverlays';
 import { readSelHighlight, writeSelHighlight } from '@lib/selHighlight';
 import { useDrawerSide, DRAWER_SIDE_LABELS } from '@lib/drawerSide';
 import { usePortraitPrefs, setPortraitPrefs } from '@lib/portraitPrefs';
+import { useNoTextSelect, setNoTextSelect } from '@lib/uiPrefs';
 import { useShellLayout } from '@lib/shellMode';
 import { withNavTransition } from '@lib/navTransition';
 import { appAlert, appConfirm } from '@lib/appConfirm';
@@ -96,6 +97,8 @@ export function Settings(props: Props) {
   };
   // 竖屏那三条开关（显示第二条栏 / 长按判定 / 图层面板高度）—— 真实生效，不是摆设
   const ptPrefs = usePortraitPrefs();
+  /** v0.4.7 第 13 批：页面文字不可选中的开关 */
+  const noTextSelect = useNoTextSelect();
   const [paths, setPaths] = useState<DataPathsInfo | null>(null);
   const [storageStats, setStorageStats] = useState<StorageStatsInfo | null>(null);
   const [breakdown, setBreakdown] = useState<StorageBreakdownInfo | null>(null);
@@ -655,6 +658,29 @@ export function Settings(props: Props) {
                       type="checkbox"
                       checked={canvasTips}
                       onChange={(e) => toggleCanvasTips(e.target.checked)}
+                    />
+                    <span className="fluent-slider" />
+                  </label>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 13 批：用户明确要的开关 —— 开了以后页面上的文字怎么拖都选不中 */}
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="hand" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">页面文字不可被选中</div>
+                  <div className="fluent-card-desc">
+                    开启后，画布与预览里的文字用鼠标拖选、双击选词都选不中（像原生应用里的界面文字）。
+                    改名框、数值输入框这些要打字的地方不受影响；导入导出与编辑功能都不变。
+                    这个开关只影响你这台机器的操作习惯，不写进工程文件。
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <label className="fluent-switch">
+                    <input
+                      type="checkbox"
+                      checked={noTextSelect}
+                      onChange={(e) => setNoTextSelect(e.target.checked)}
                     />
                     <span className="fluent-slider" />
                   </label>

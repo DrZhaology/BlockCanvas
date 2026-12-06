@@ -117,9 +117,15 @@ export function localDateStamp(d: Date = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** 默认文件名：BlockCanvas-备份-2026-12-05.bcbak */
+/** 本地时刻 `HH-MM`（同一天要存多份备份，文件名必须带时间，否则只能靠 "(1)" 区分） */
+export function localClockStamp(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}-${p(d.getMinutes())}`;
+}
+
+/** 默认文件名：BlockCanvas-备份-2026-12-05-1432.bcbak（第 13 批起带时刻） */
 export function backupFileName(d: Date = new Date()): string {
-  return `BlockCanvas-备份-${localDateStamp(d)}${BACKUP_EXT}`;
+  return `BlockCanvas-备份-${localDateStamp(d)}-${localClockStamp(d)}${BACKUP_EXT}`;
 }
 
 /** 快照时间戳 → 文件名安全形式（冒号在 Windows 上是非法字符） */

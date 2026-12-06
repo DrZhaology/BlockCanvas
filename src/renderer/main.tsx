@@ -6,6 +6,7 @@ import { startAnimGovernor } from '@lib/animGovernor';
 import { warmHomeBackground } from '@lib/preloadHomeBg';
 import { installHost } from '../adapter/index';
 import { installOverlayScrollbars } from '@lib/overlayScroll';
+import { bootNoTextSelect } from '@lib/uiPrefs';
 import './styles/01-foundation.css';
 import './styles/02-tabbar.css';
 import './styles/03-toolbar.css';
@@ -91,6 +92,10 @@ warmHomeBackground();
 // v0.4.6：自绘滚动条（脱离文档流，不占布局宽度）。
 // 必须在首帧之前装：原生滚动条一旦先画出来再藏掉，会先"抽"一次。
 installOverlayScrollbars();
+
+// v0.4.7 第 13 批：用户的「页面文字不可被选中」开关。
+// 必须在渲染之前装好：晚一帧就会出现"首屏能选中、之后才不能"的怪状态。
+bootNoTextSelect();
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

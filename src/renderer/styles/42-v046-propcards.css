@@ -273,3 +273,75 @@ html[data-bc-dark] .ghost-prop-card {
     animation-duration: 0.01ms;
   }
 }
+
+/* ============================================================================
+   v0.4.7 第 13 批：右侧面板「页签焦点条」+「内容左右换页」
+   ----------------------------------------------------------------------------
+   用户原话：「顶部蓝色焦点做滑动切换动画；内容改为非线性左右飞出/进入
+   （右切时旧内容左飞出、新内容右进，左切反之），去掉刷新式动画。」
+
+   ① 焦点条：四颗页签等宽，所以指示条按 25% 步长用 transform 平移（不量 DOM，
+      窗口缩放也不会错位）。页签自己的 border-bottom 同步变透明，避免"两条线"。
+   ② 内容：旧内容不重新渲染，而是切换前克隆一份 DOM 当"会动的截图"滑出去
+      （见 Inspector.tsx 的 setInspectorTab），新内容按方向滑进来。
+   ========================================================================== */
+.inspector-tabs { position: relative; }
+.insp-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  transition: transform 260ms cubic-bezier(.2, .9, .25, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+.inspector-tab.active { border-bottom-color: transparent; }
+
+.insp-tab-body { position: relative; }
+.insp-tab-anim { animation: none; }
+.insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 240ms cubic-bezier(.2, .9, .25, 1) both; }
+.insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 240ms cubic-bezier(.2, .9, .25, 1) both; }
+@keyframes bcInspInFromRight {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcInspInFromLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: none; }
+}
+
+.insp-tab-ghost-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.insp-tab-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+.insp-tab-ghost.is-out-left { animation: bcInspOutLeft 240ms cubic-bezier(.45, 0, .75, .4) forwards; }
+.insp-tab-ghost.is-out-right { animation: bcInspOutRight 240ms cubic-bezier(.45, 0, .75, .4) forwards; }
+@keyframes bcInspOutLeft {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(-28px); }
+}
+@keyframes bcInspOutRight {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(28px); }
+}
+
+html[data-bc-anim='off'] .insp-tab-ind { transition: none; }
+html[data-bc-anim='off'] .insp-tab-anim { animation: none; }
+html[data-bc-anim='off'] .insp-tab-ghost { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .insp-tab-ind { transition: none; }
+  .insp-tab-anim { animation: none; }
+  .insp-tab-ghost { display: none; }
+}
