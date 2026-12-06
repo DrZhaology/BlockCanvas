@@ -139,3 +139,25 @@ html[data-bc-anim='off'] .project-tab-bar.is-page-cards .page-cards-strip { anim
   animation: bcTabFlyOut 320ms cubic-bezier(.5, -0.2, .7, 1) forwards;
 }
 html[data-bc-anim='off'] .tab-strip-ghost { display: none; }
+
+/* 首页左上角的「继续当前会话」：有未关闭标签时才有 */
+.home-resume {
+  position: fixed;
+  left: 18px;
+  top: 46px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--accent, #1e88e5) 35%, var(--border, #e2e8f0));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 10%, var(--bg-panel, #fff));
+  color: var(--accent, #1e88e5);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  animation: bcTabFloatIn 220ms var(--ease-out, ease-out) both;
+}
+.home-resume:hover { background: color-mix(in srgb, var(--accent, #1e88e5) 16%, var(--bg-panel, #fff)); }

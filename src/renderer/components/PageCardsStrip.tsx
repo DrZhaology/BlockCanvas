@@ -1,24 +1,18 @@
 // ============================================================================
-// BlockCanvas · 页面卡片栏（v0.4.7 第 9 批）
+// BlockCanvas · 页面卡片栏（v0.4.7 第 9 批，第 11 批改成"和项目标签一模一样"）
 // ----------------------------------------------------------------------------
-// 用户原话：「进入多页面的标签的时候，整个上方的标签栏瞬间变化，变成这个多页面项目的
-//   各个页面。各个页面的卡片样式和各个项目的标签页样式差不多。最左侧放一个返回按钮，
-//   返回多标签页。但是返回后还要保持返回前的多页面项目的这个页面，然后用户可以选择去
-//   别的会话；再次点击这个多项目标签页的标签页就再次进入。」
+// 用户第 11 批的原话：
+//   「各个页面的标签页要求和外面单页面项目的标签页一模一样，现在又重新写了一个。」
+//   「最左侧放一个返回按钮，这个按钮也要有进入动画。」
+//   「新增标签页加入从下往上进入、删除向下退出、会话焦点丝滑变化。」
 //
-// 所以这一条**顶替**了项目标签条的位置（同一个 38px 行，不新增高度）：
-//     ‹ 返回 [多页 2]   [ 首页 / index.html ] [ 关于 / about.html ] [ ＋ 新页 ]
+// 所以这里不再自己发明一套卡片样式，而是**直接复用主标签的 DOM 结构与类名**：
+//   .tab-item  >  .tab-rename-btn-front + .tab-title + .tab-indicator-slot(> .tab-close-btn)
+// 视觉（圆角/白底/激活态/hover/焦点）全部来自主标签那套 CSS，页面卡片只多一个
+// `.page-card` 作为"这是页面"的标记（探针也用它数页数）。
 //
-// 几处刻意的取舍：
-//   1. **卡片和项目标签长得像**（圆角、白底、激活态强调色、hover 抬色），
-//      因为用户的语义就是"页 = 这个站的一个标签页"。
-//   2. **切页/改名/删页全部复用 store**（setScene 静默载入 + 页表操作入撤销栈），
-//      一处页表语义，两种呈现（这条卡片栏 / 画布上方的细页栏），不复制处理逻辑。
-//   3. 返回按钮还兼着**当前项目标签**的角色：卡片模式下别的项目标签不显示
-//      （用户明确要求"切换项目必须先返回"），所以「当前项目是谁」只剩下它 ——
-//      因此它保留 `tab-item active` 这两个类，标签上的「单/多页标识」继续挂在里面。
-//   4. 删页的确认框仍然走 `appConfirm`（和细页栏完全一样的话术与撤销承诺）。
-// ============================================================================
+// 位置关系：`‹ 返回 [页面标签…] [＋]`，返回按钮在最左，且它本身也是 .tab-item（当前项目的代表，
+// 带着单/多页标识）；返回时停留在原来那一页（切页走静默载入，不会点亮未保存圆点）。
 import { useEffect, useRef, useState } from 'react';
 import { useScene } from '@store/sceneStore';
 import { useTabStore } from '@store/tabStore';
@@ -29,11 +23,8 @@ import { TabPagesBadge } from './TabPagesBadge';
 import type { SceneGraph } from '@lib/types';
 
 export function PageCardsStrip(props: {
-  /** 当前项目名（返回按钮旁边只放"返回"，名字进 tooltip，省宽度） */
   projectName: string;
-  /** 返回项目标签条（已进入的页保持不变 —— 这里什么都不改，只是换显示） */
   onBack: () => void;
-  /** 点「单/多页标识」→ 打开多页说明弹层（逻辑在 ProjectTabBar 里，一处状态） */
   onOpenInfo: () => void;
 }) {
   const { projectName, onBack, onOpenInfo } = props;
@@ -45,6 +36,8 @@ export function PageCardsStrip(props: {
 
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  /** 正在播"向下退出"的页面（删除前先让它飞走，和项目标签一致） */
+  const [closing, setClosing] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -59,16 +52,12 @@ export function PageCardsStrip(props: {
     }
   }, [editing]);
 
-  /**
-   * 进来时把当前页的卡片滚进视野（页多的时候不至于"打开就是第一页"）。
-   * 用 `inline: 'nearest'`：已经在视野里就一动不动，避免每次重渲染都抖一下。
-   */
+  // 进来时把当前页滚进视野（页多的时候不至于"打开就是第一页"）
   useEffect(() => {
     const el = listRef.current?.querySelector('.page-card.is-active') as HTMLElement | null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeId]);
 
-  /** 切页：算好新场景 → 静默载入（不算修改、清撤销栈）—— 与细页栏同一套 */
   const switchTo = (pageId: string) => {
     if (pageId === activeId) return;
     const next = sceneAtPage(pageId);
@@ -97,6 +86,11 @@ export function PageCardsStrip(props: {
     if (created) beginRename(id, created.name);
   };
 
+  const doDelete = (pageId: string) => {
+    setClosing(pageId);
+    window.setTimeout(() => { setClosing(null); removePage(pageId); }, 150);
+  };
+
   const deletePage = async (pageId: string) => {
     if (!canDelete) return;
     const target = pages.find((p) => p.id === pageId);
@@ -113,12 +107,13 @@ export function PageCardsStrip(props: {
       });
       if (!ok) return;
     }
-    removePage(pageId);
+    doDelete(pageId);
   };
 
   return (
     <div className="page-cards" data-page-count={pages.length} data-cards-for={projectName}>
-      {/* 返回：回到项目标签条（已停留的页面不变） */}
+      {/* 返回：回到项目标签条（已停留的页面不变）。它本身就是"当前项目"的代表，
+          所以沿用 .tab-item.active 的视觉，并保留单/多页标识。 */}
       <div
         className="page-cards-back tab-item active"
         role="button"
@@ -135,9 +130,6 @@ export function PageCardsStrip(props: {
         <TabPagesBadge pages={pages.length} onClick={onOpenInfo} />
       </div>
 
-      {/* 类名与 55-v047-tabanim.css 的 `bcCardsExpand`（"卡片条展开"）对齐：
-          那条规则写的是 .page-cards-strip，最早我这里叫 page-cards-list，
-          结果展开动画从来没播过（选择器对不上），改回同一个名字。 */}
       <div className="page-cards-strip bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>
         {pages.map((p) => {
           const isActive = p.id === activeId;
@@ -150,18 +142,32 @@ export function PageCardsStrip(props: {
               aria-selected={isActive}
               data-page-id={p.id}
               data-active={isActive ? '1' : undefined}
-              className={'page-card' + (isActive ? ' is-active' : '') + (isEditing ? ' is-editing' : '')}
-              title={`${p.name} → 导出为 ${p.path}（双击改名）`}
+              className={
+                'page-card tab-item'
+                + (isActive ? ' is-active active' : '')
+                + (isEditing ? ' is-editing' : '')
+                + (closing === p.id ? ' is-closing' : '')
+              }
+              title={`${p.name || DEFAULT_PAGE_NAME} → 导出为 ${p.path}（双击改名）`}
               onClick={() => { if (!isEditing) switchTo(p.id); }}
               onDoubleClick={() => beginRename(p.id, p.name)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !isEditing) { e.preventDefault(); beginRename(p.id, p.name); }
               }}
             >
+              {/* 和项目标签一模一样：左侧铅笔（就地改名） */}
+              <button
+                className="tab-rename-btn-front"
+                onClick={(e) => { e.stopPropagation(); beginRename(p.id, p.name); }}
+                title="重命名此页面"
+              >
+                <Icon name="pencil" size={12} />
+              </button>
+
               {isEditing ? (
                 <input
                   ref={inputRef}
-                  className="page-card-input"
+                  className="tab-rename-input page-card-input"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onBlur={commitRename}
@@ -173,29 +179,33 @@ export function PageCardsStrip(props: {
                   }}
                 />
               ) : (
-                <>
-                  <span className="page-card-name">{p.name || DEFAULT_PAGE_NAME}</span>
-                  <span className="page-card-path">{p.path}</span>
-                </>
+                <span className="tab-title page-card-name">{p.name || DEFAULT_PAGE_NAME}</span>
               )}
+              {/* 导出文件名只在 tooltip 里看得到（用户要求"和项目标签一模一样"，所以不再单占一行），
+                  但保留这个节点给探针与无障碍读屏用 */}
+              <span className="page-card-path" aria-hidden="true" hidden>{p.path}</span>
+
+              {/* 右侧指示槽：未激活时 hover 才出现 ×（与项目标签同一套交互） */}
               {canDelete && !isEditing && (
-                <button
-                  type="button"
-                  className="page-card-x"
-                  title={`删除页面「${p.name}」`}
-                  aria-label={`删除页面 ${p.name}`}
-                  onClick={(e) => { e.stopPropagation(); void deletePage(p.id); }}
-                >
-                  <Icon name="close" size={10} />
-                </button>
+                <div className="tab-indicator-slot">
+                  <button
+                    type="button"
+                    className="tab-close-btn"
+                    title={`删除页面「${p.name}」`}
+                    aria-label={`删除页面 ${p.name}`}
+                    onClick={(e) => { e.stopPropagation(); void deletePage(p.id); }}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
               )}
             </div>
           );
         })}
 
-        <button type="button" className="page-card-add" title="新建页面" onClick={addNewPage}>
-          <Icon name="plus" size={12} />
-          <span>新页</span>
+        {/* 新建页：视觉与标签条里的「新建项目」那一颗完全一致 */}
+        <button type="button" className="tab-add-inline page-card-add" title="新建页面" onClick={addNewPage}>
+          <Icon name="plus" size={15} />
         </button>
       </div>
     </div>

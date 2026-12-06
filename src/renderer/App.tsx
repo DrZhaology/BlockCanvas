@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Toolbar } from '@comp/Toolbar';
+import { Icon } from '@comp/Icon';
 import { ElementPanel } from '@comp/ElementPanel';
 import { Canvas } from '@comp/Canvas';
 import { CanvasOverlays } from '@comp/CanvasOverlays';
@@ -73,7 +74,7 @@ const RIGHT_WIDTH_MIN = 340;
 /** 只读快照预览的右侧面板固定宽度（不写进持久化，退出后编辑器宽度原样恢复） */
 const SNAPSHOT_PANE_WIDTH = 372;
 
-export type AppView = 'editor' | 'projects' | 'settings' | 'update' | 'table' | 'help' | 'sessions' | 'preview';
+export type AppView = 'home' | 'editor' | 'projects' | 'settings' | 'update' | 'table' | 'help' | 'sessions' | 'preview';
 
 /**
  * 竖屏下整页切换走「右进右出」（View Transitions）的视图。
@@ -814,7 +815,7 @@ export default function App() {
     window.addEventListener('bc:open-projects', openProjects);
     window.addEventListener('bc:open-settings', () => openSettings());
     // v0.4.7 第 10 批：标签栏「返回首页」（会话全部保留，只是切到会话页）
-    const onGoHome = () => switchView('sessions');
+    const onGoHome = () => switchView('home');
     window.addEventListener('bc:go-home', onGoHome);
     window.addEventListener('menu:layout-left', toLeft);
     window.addEventListener('menu:layout-bottom', toBottom);
@@ -963,6 +964,23 @@ export default function App() {
           canvasWidth={canvasWidth}
           onCanvasWidthChange={setCanvasWidth}
         />
+      ) : view === 'home' ? (
+        /* v0.4.7 第 11 批：真正的「首页」——像浏览器新标签页，标签都留在后台，不关闭任何会话。
+           之前那个小房子接到的是会话管理页，用户明确指出"那不是首页"。 */
+        <>
+          {/* 有未关闭的标签时，首页必须给一条"回去"的路，否则用户会被困在这里 */}
+          {tabCount > 0 && (
+            <button className="home-resume" onClick={() => switchView('editor')} title="回到刚才的编辑器（标签都还在）">
+              <Icon name="arrowLeft" size={13} />
+              <span>继续当前会话（{tabCount} 个标签）</span>
+            </button>
+          )}
+          <EmptyHome
+            onOpen={() => { window.dispatchEvent(new CustomEvent('menu:open-project')); switchView('editor'); }}
+            onNew={() => { useTabStore.getState().newTab(); switchView('editor'); }}
+            onProjects={() => switchView('projects')}
+          />
+        </>
       ) : (
         <>
           {tabCount === 0 ? (

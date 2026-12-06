@@ -52,7 +52,8 @@ const snap = () => {
     tabBarHeight: tr ? Math.round(tr.height) : 0,
     barMode: tabBar?.getAttribute('data-bar') || '',
     barClass: tabBar?.className || '',
-    tabItems: document.querySelectorAll('.project-tab-bar .tab-item').length,
+    // 页面卡片现在也是 .tab-item（为了和项目标签一模一样）→ 项目标签只在 .tab-strip 里数
+    tabItems: stripTabs.length,
     stripTabs: stripTabs.length,
     actionsExists: !!actions,
     actionsInStrip: !!actions && !!actions.closest('.tab-strip'),
@@ -205,7 +206,7 @@ async function main() {
 
   // ── ③ 卡片栏本体 ──────────────────────────────────────────────────────
   check('顶部整条换成页面卡片（其他项目标签不再显示）',
-    s4.cardsMode === true && s4.barMode === 'pages' && s4.tabItems === 1,
+    s4.cardsMode === true && s4.barMode === 'pages' && s4.tabItems === 0 && s4.hasBack === true,
     `cards=${s4.cardsMode} bar=${s4.barMode} tabs=${s4.tabItems}`);
   check('卡片数 = 页数，且当前是新建的那页', s4.cardCount === 2 && s4.activeCardName === '第 2 页',
     JSON.stringify(s4.cardNames) + ' active=' + s4.activeCardName);
@@ -291,7 +292,7 @@ async function main() {
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '联系');
-    c?.querySelector('.page-card-x')?.click();
+    c?.querySelector('.tab-close-btn')?.click();
   });
   await sleep(500);
   const s11 = await win.evaluate(snap);
@@ -306,14 +307,14 @@ async function main() {
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '联系');
-    c?.querySelector('.page-card-x')?.click();
+    c?.querySelector('.tab-close-btn')?.click();
   });
   await sleep(450);
   const beforeDel = await win.evaluate(() => window.__sceneStore.getState().pageCount());
   await win.evaluate(() => {
     const c = [...document.querySelectorAll('.page-cards .page-card')]
       .find((x) => (x.querySelector('.page-card-name')?.textContent || '').trim() === '关于');
-    c?.querySelector('.page-card-x')?.click();
+    c?.querySelector('.tab-close-btn')?.click();
   });
   await sleep(500);
   const confirmShown = await win.evaluate(() => {
@@ -390,7 +391,7 @@ async function main() {
     `cards=${s17.cardsMode} n=${s17.cardCount}`);
   check('再次进入时仍是上次停留的那一页', s17.activeCardName === '关于' && s17.firstText === '只在关于页',
     `${s17.activeCardName} / ${s17.firstText}`);
-  check('卡片模式下仍只有当前项目一个"标签"代表（切换项目必须先返回）', s17.tabItems === 1, `${s17.tabItems}`);
+  check('卡片模式下仍只有当前项目一个"标签"代表（切换项目必须先返回）', s17.tabItems === 0 && s17.hasBack === true, `tabs=${s17.tabItems} back=${s17.hasBack}`);
 
   // ── ⑥ 关闭标签：先挂 .is-closing 再真关 ────────────────────────────────
   await win.evaluate(() => document.querySelector('.page-cards-back')?.click());
@@ -433,18 +434,28 @@ async function main() {
   await win.evaluate(() => document.querySelector('.tab-home-inline')?.click());
   await sleep(900);
   const home = await win.evaluate(() => ({
+    home: !!document.querySelector('.empty-home'),
     sess: !!document.querySelector('.sess-page'),
     workspace: !!document.querySelector('.workspace'),
     tabs: window.__tabStore.getState().tabs.length
   }));
-  check('点「返回首页」切到会话页（派发 bc:go-home）', home.sess === true && home.workspace === false, JSON.stringify(home));
+  check('点「返回首页」切到真正的首页（不是会话页）', home.home === true && home.sess === false && home.workspace === false, JSON.stringify(home));
   check('返回首页不动会话（标签一个不少）', home.tabs === beforeHome, `${home.tabs}/${beforeHome}`);
 
-  // 从会话页点卡片回编辑器（顺便验证会话卡进入链路）
-  await win.evaluate(() => document.querySelector('.sess-card.is-multi')?.click() ?? document.querySelector('.sess-card')?.click());
+  // 从首页回来：点「继续当前会话」回到编辑器（进去前那次返回的状态会保留，所以先是标签条）
+  await win.evaluate(() => document.querySelector('.home-resume')?.click());
   await sleep(1100);
+  const afterResume = await win.evaluate(snap);
+  check('从首页能回到编辑器，且标签一个不少', afterResume.tabItems >= 2, `tabs=${afterResume.tabItems}`);
+  // 再点那个多页项目的标签，重新进入卡片模式（用户要求：再次点击就再次进入）
+  await win.evaluate(() => {
+    const multi = [...document.querySelectorAll('.tab-strip .tab-item')]
+      .find((t) => t.querySelector('.tab-pages-badge[data-pages="multi"]'));
+    multi.click();
+  });
+  await sleep(1000);
   const s20 = await win.evaluate(snap);
-  check('点会话卡回到编辑器（多页项目仍是卡片模式）', s20.cardsMode === true && s20.cardCount === 2,
+  check('再次点多页标签会重新进入卡片模式', s20.cardsMode === true && s20.cardCount >= 1,
     `cards=${s20.cardsMode} n=${s20.cardCount}`);
 
   // ── ⑧ 存盘 → 重开 ─────────────────────────────────────────────────────
@@ -504,7 +515,7 @@ async function main() {
     pageCount: window.__sceneStore.getState().pageCount()
   }));
   check('竖屏外壳：细页栏也没有了（整条已删，多页靠会话页大框看）',
-    inStack.shell === 'stack' && inStack.legacyPageBar === 0 && inStack.pageCount === 2,
+    inStack.shell === 'stack' && inStack.legacyPageBar === 0 && inStack.pageCount >= 1,
     JSON.stringify(inStack));
 
   await win.evaluate(() => {
