@@ -53,8 +53,13 @@
   to   { opacity: 1; }
 }
 
-/* ---------- 顶部提示条（toast，从上往下落） ---------- */
-@keyframes bcToastIn {
+/* ---------- 顶部提示条（从上往下落） ----------
+   ⚠ 名字必须和 26-empty-home.css 里 .bc-toast 用的 `bcToastIn` **区分开**：
+   animations.css 在 main.tsx 里是第 47 行导入的，晚于 26-empty-home.css，
+   同名 keyframes 会让后者被整个覆盖 —— 结果底部 toast 同时被 flex 居中**和**
+   translateX(-50%) 拉左半个自身宽度（用户报的"提示偏离视觉中心"就是这么来的）。
+   这里这份是给 .export-tips（left:50% 定位）用的，改名成 bcToastDropIn。 */
+@keyframes bcToastDropIn {
   from { opacity: 0; transform: translate(-50%, -10px); }
   to   { opacity: 1; transform: translate(-50%, 0); }
 }

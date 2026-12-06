@@ -258,20 +258,20 @@ async function main() {
   ok('音频卡片有音频角标、类型写「音频」',
     mediaCards.audioBadge && mediaCards.audioKind === '音频', JSON.stringify(mediaCards));
 
-  // ── ⑤d 多选 + 批量删除 ──────────────────────────────────────────
-  await win.locator('.asset-gallery-actions .btn-mini', { hasText: '多选' }).first().click();
+  // ── ⑤d 多选 + 批量删除（第 13 批起走统一多选条：.bc-sel-toggle / .bc-selbar）──
+  await win.locator('.asset-gallery-actions .bc-sel-toggle').first().click();
   await sleep(300);
   await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(0).click();
   await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(1).click();
   await sleep(300);
   const selbar = await win.evaluate(() => {
-    const b = document.querySelector('.asset-selbar');
+    const b = document.querySelector('.asset-selbar, .bc-selbar');
     return b ? (b.textContent || '').replace(/\s+/g, '') : '';
   });
-  ok('多选后出现「已选 N 个」的操作条', /已选2个/.test(selbar), selbar);
+  ok('多选后出现「已选中 N 个」的操作条', /已选中2个/.test(selbar), selbar);
 
   const beforeBatch = (await win.evaluate(() => document.querySelectorAll('.asset-section')[1].querySelectorAll('.asset-item').length));
-  await win.locator('.asset-selbar .btn-mini.is-danger').first().click();
+  await win.locator('.asset-selbar .bc-sel-btn.is-danger, .bc-selbar .bc-sel-btn.is-danger').first().click();
   await sleep(500);
   await win.evaluate(() => {
     const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('删除'));
@@ -292,11 +292,14 @@ async function main() {
   const embedded = await win.evaluate(() => {
     const st = window.__sceneStore.getState();
     const list = st.scene.embeddedAssets || [];
-    const blue = document.querySelector('.asset-item.is-embedded');
-    return { count: list.length, name: list[0]?.name || '', blue: Boolean(blue) };
+    const el = document.querySelector('.asset-item.is-embedded');
+    // 第 13 批起"已嵌入"不再整卡变蓝，改成左侧一条 3px 竖条（缩略图不被染色）
+    const bar = el ? parseFloat(getComputedStyle(el, '::before').width) || 0 : 0;
+    const bg = el ? getComputedStyle(el).backgroundColor : '';
+    return { count: list.length, name: list[0]?.name || '', hasCard: Boolean(el), bar, bg };
   });
-  ok('嵌入后场景里记了名单，且卡片变成蓝色（is-embedded）',
-    embedded.count === 1 && embedded.blue === true, JSON.stringify(embedded));
+  ok('嵌入后场景里记了名单，且卡片带左侧 3px 竖条（is-embedded）',
+    embedded.count === 1 && embedded.hasCard === true && Math.abs(embedded.bar - 3) < 0.6, JSON.stringify(embedded));
 
   await win.locator('.asset-item.is-embedded').first().click({ button: 'right' });
   await sleep(350);
@@ -307,7 +310,7 @@ async function main() {
   await sleep(600);
   const unembedded = await win.evaluate(() => (window.__sceneStore.getState().scene.embeddedAssets || []).length);
   ok('取消嵌入后名单清空', unembedded === 0, String(unembedded));
-  await win.locator('.asset-gallery-actions .btn-mini', { hasText: '退出多选' }).first().click().catch(() => {});
+  await win.locator('.bc-selbar .bc-sel-btn', { hasText: '取消选中' }).first().click().catch(() => {});
   await sleep(200);
 
   // ── ⑥ 设置里的「素材库」──

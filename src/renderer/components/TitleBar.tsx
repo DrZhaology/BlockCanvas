@@ -206,16 +206,33 @@ export function TitleBar() {
           role="menu"
           onMouseDown={(e) => e.stopPropagation()}
         >
+          {/*
+            v0.4.7 第 13 批（用户原话：「网页版顶栏菜单需与桌面端一致，含快捷键提示
+            （现有「编辑」菜单缺快捷键）」）：每条右侧补上快捷键提示。
+            要解决的是"网页版看起来比桌面端少东西"—— 原生菜单里 accelerator 占一列，
+            网页版以前只有标签，条目一多就显得空。
+            · 没有 keys 的条目不渲染占位（flex 布局下自然贴左，不会出现半截空列）；
+            · 置灰项用 aria-disabled + 点击拦截，**不用 <button disabled>** ——
+              原生 disabled 在 Chromium 里经常连 title 提示都不给，用户就看不到原因了。
+          */}
           {webGroup.items.map((it, k) => (
             it.sep ? <div key={'sep' + k} className="web-menu-sep" /> : (
               <button
                 key={it.label}
                 type="button"
                 role="menuitem"
-                className="web-menu-item"
-                onClick={() => { setWebMenu(null); setOpenMenu(null); fireWebMenu(it); }}
+                className={'web-menu-item' + (it.disabled ? ' is-disabled' : '')}
+                aria-disabled={it.disabled ? 'true' : undefined}
+                title={it.hint || undefined}
+                onClick={() => {
+                  if (it.disabled) return;
+                  setWebMenu(null);
+                  setOpenMenu(null);
+                  fireWebMenu(it);
+                }}
               >
-                {it.label}
+                <span className="web-menu-label">{it.label}</span>
+                {it.keys && <span className="web-menu-keys">{it.keys}</span>}
               </button>
             )
           ))}

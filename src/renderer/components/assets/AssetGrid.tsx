@@ -77,6 +77,13 @@ export function AssetGrid(props: {
   } = props;
   const [shown, setShown] = useState(PAGE);
   const [menu, setMenu] = useState<{ x: number; y: number; asset: GridAsset } | null>(null);
+  /**
+   * 菜单的"修正位置"：右键先按光标放，挂载后量真实尺寸再夹进视口。
+   * 以前用写死的 250px 高度去夹 —— 卡片在底栏时 250px 远远超过真实高度，
+   * 菜单会被顶到一条固定的纵向坐标上（用户报的"不跟随鼠标"就是这个）。
+   */
+  const [menuFix, setMenuFix] = useState<{ x: number; y: number } | null>(null);
+  const menuElRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const prevRects = useRef<Map<string, DOMRect>>(new Map());
@@ -85,6 +92,19 @@ export function AssetGrid(props: {
   const menuLastRef = useRef<{ x: number; y: number; asset: GridAsset } | null>(null);
   if (menu) menuLastRef.current = menu;
   const menuView = menu ?? menuLastRef.current;
+
+  /** 菜单挂载后量真实尺寸，把溢出视口的部分拉回来（只修一次，不跟着鼠标抖） */
+  useLayoutEffect(() => {
+    if (!menuPresence.mounted) { setMenuFix(null); return; }
+    const el = menuElRef.current;
+    const src = menuLastRef.current;
+    if (!el || !src) return;
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    const x = Math.max(pad, Math.min(src.x, window.innerWidth - r.width - pad));
+    const y = Math.max(pad, Math.min(src.y, window.innerHeight - r.height - pad));
+    setMenuFix((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  }, [menuPresence.mounted]);
 
   // 素材列表变了（导入/删除/切工程）→ 回到第一批
   useEffect(() => { setShown(PAGE); }, [props.resetKey, items.length === 0]);
@@ -215,13 +235,9 @@ export function AssetGrid(props: {
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                const w = 200;
-                const h = 250;
-                setMenu({
-                  x: Math.min(e.clientX, window.innerWidth - w - 8),
-                  y: Math.min(e.clientY, window.innerHeight - h - 8),
-                  asset: a
-                });
+                // 先按光标定位，尺寸等挂载后再量（不再写死 200×250）
+                setMenuFix(null);
+                setMenu({ x: e.clientX, y: e.clientY, asset: a });
               }}
               title={`${a.name}${a.bytes ? '\n' + fmtSize(a.bytes) : ''}${a.refs ? `\n当前工程引用 ${a.refs} 处` : ''}${a.embedded ? '\n已嵌入工程文件' : ''}\n左键插入 · 右键更多`}
             >
@@ -249,9 +265,10 @@ export function AssetGrid(props: {
 
       {menuPresence.mounted && menuView && createPortal(
         <div
+          ref={menuElRef}
           className="asset-menu bc-mx-pop"
           data-state={menuPresence.state}
-          style={{ left: menuView.x, top: menuView.y }}
+          style={{ left: (menuFix ?? menuView).x, top: (menuFix ?? menuView).y }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/*

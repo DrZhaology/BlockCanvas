@@ -13,6 +13,7 @@ import { Icon } from '../Icon';
 import { showToast } from '@lib/toast';
 import { AssetGrid, type GridAsset } from './AssetGrid';
 import { AssetLightbox } from './AssetLightbox';
+import { SelectionBar, SelectToggle } from './SelectionBar';
 import { useAssetLibrary } from './useAssetLibrary';
 import { clearAssetReferences, deleteAssetFromLibrary } from '@lib/assetOps';
 import { DEFAULT_COMPRESS_MB, readCompressThresholdMB, writeCompressThresholdMB } from '@lib/assetPrefs';
@@ -36,8 +37,11 @@ export function GlobalAssetsSection() {
   const [threshold, setThreshold] = useState(() => String(readCompressThresholdMB()));
 
   const toggleSelect = useCallback((name: string) => {
-    setSelected((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
-  }, []);
+    // 用户第 13 批的规范：手动清到 0 个 → 自动退出多选
+    const next = selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name];
+    setSelected(next);
+    if (next.length === 0) setSelectMode(false);
+  }, [selected]);
   const exitSelect = useCallback(() => { setSelected([]); setSelectMode(false); }, []);
 
   const totalBytes = items.reduce((n, a) => n + (a.bytes || 0), 0);
@@ -127,24 +131,26 @@ export function GlobalAssetsSection() {
             最长边超过 4000 像素会等比缩小）。低于阈值的图片直接原样嵌入。可以填小数，例如 0.5。
           </div>
         </div>
-        <div className="fluent-card-ctrl">
-          <input
-            className="asset-threshold-input"
-            type="number"
-            min="0.1"
-            max="200"
-            step="0.1"
-            value={threshold}
-            onChange={(e) => setThreshold(e.target.value)}
-            onBlur={() => {
-              const n = Number(threshold);
-              writeCompressThresholdMB(n);
-              setThreshold(String(readCompressThresholdMB()));
-              showToast(`阈值已保存：${readCompressThresholdMB()} MB`);
-            }}
-            title="单位 MB；默认 0.5"
-          />
-          <span className="asset-threshold-unit">MB</span>
+        <div className="fluent-card-ctrl asset-threshold-ctrl">
+          <label className="asset-threshold-field" title="单位 MB；默认 0.5，可填小数">
+            <input
+              className="asset-threshold-input"
+              type="number"
+              min="0.1"
+              max="200"
+              step="0.1"
+              aria-label="大图嵌入前的压缩提示阈值（MB）"
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+              onBlur={() => {
+                const n = Number(threshold);
+                writeCompressThresholdMB(n);
+                setThreshold(String(readCompressThresholdMB()));
+                showToast(`阈值已保存：${readCompressThresholdMB()} MB`);
+              }}
+            />
+            <span className="asset-threshold-unit">MB</span>
+          </label>
           <button
             type="button"
             className="fluent-action-btn"
@@ -155,23 +161,20 @@ export function GlobalAssetsSection() {
       </div>
 
       <div className="fluent-group-title">全部素材</div>
-      <div className="asset-global-actions">
-        <button
-          className={'btn-mini' + (selectMode ? ' is-on' : '')}
-          onClick={() => { if (selectMode) exitSelect(); else setSelectMode(true); }}
-        >
-          {selectMode ? '退出多选' : '多选'}
-        </button>
-        {selected.length > 0 && (
-          <>
-            <span className="asset-global-sel">已选 {selected.length} 个</span>
-            <button className="btn-mini is-danger" onClick={() => void removeMany(selected)}>
-              <Icon name="trash" size={12} /> 删除选中
-            </button>
-            <button className="btn-mini" onClick={exitSelect}>取消选择</button>
-          </>
-        )}
-      </div>
+      {/* 统一多选条（第 13 批）：开多选后「多选」按钮消失，改成这条；0 个也要显示 */}
+      {selectMode ? (
+        <SelectionBar
+          className="asset-global-selbar"
+          count={selected.length}
+          onSelectAll={() => setSelected(items.map((a) => a.name))}
+          onCancel={exitSelect}
+          onDelete={() => void removeMany(selected)}
+        />
+      ) : (
+        <div className="asset-global-actions">
+          <SelectToggle onClick={() => setSelectMode(true)} />
+        </div>
+      )}
       <div className="asset-global-wrap">
         <AssetGrid
           items={items}

@@ -96,3 +96,146 @@ html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
 
 /* 素材卡片要能挂角标（已存在 position:relative 的话这里补一层保险） */
 .asset-item { position: relative; }
+
+/* ============================================================================
+   v0.4.7 第 13 批
+   ① 卡片状态按"位置"分层（用户确认过口径）：左竖条 = 已嵌入、左上数字 = 多选序号、
+      右下数字 = 工程引用次数、中间 = 媒体角标；
+   ② 全站统一的多选条 + 「多选」按钮（不许过小）；
+   ③ 设置里"大图嵌入压缩阈值"的输入框组。
+   ============================================================================ */
+
+/* —— ① 已嵌入：整卡变蓝会把缩略图染色，改成左侧一条 3px 竖条 —— */
+.asset-item.is-embedded {
+  background: var(--bg-panel);
+  border-color: color-mix(in srgb, #2563eb 34%, var(--border, #e2e8f0));
+}
+.asset-item.is-embedded::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 2px;
+  background: #2563eb;
+  pointer-events: none;
+}
+/* 多选序号：从右上挪到左上（右下留给引用数） */
+.asset-sel-tick { left: 4px; right: auto; top: 4px; }
+
+/* —— ② 统一多选条 —— */
+.bc-selbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent, #1e88e5) 32%, var(--border, #e2e8f0));
+  border-radius: var(--r-2, 10px);
+  background: color-mix(in srgb, var(--accent, #1e88e5) 7%, var(--bg-panel, #fff));
+  font-size: 12.5px;
+  animation: bcSelBarIn 180ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+@keyframes bcSelBarIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.bc-selbar-count { color: var(--text-2, #475569); white-space: nowrap; }
+.bc-selbar-count b { color: var(--accent, #1e88e5); font-weight: 700; }
+.bc-selbar-extra,
+.bc-selbar-actions { display: flex; align-items: center; gap: 6px; }
+.bc-selbar-actions { margin-left: auto; }
+
+.bc-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-1, 8px);
+  background: var(--bg-panel, #fff);
+  color: var(--text-2, #475569);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.bc-sel-btn:hover:not(:disabled) {
+  border-color: var(--accent, #1e88e5);
+  background: var(--hover-accent, #eff6ff);
+  color: var(--accent, #1e88e5);
+}
+.bc-sel-btn:disabled { opacity: .45; cursor: default; }
+.bc-sel-btn.is-primary { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.bc-sel-btn.is-danger { border-color: color-mix(in srgb, #b91c1c 36%, var(--border, #e2e8f0)); color: #b91c1c; }
+.bc-sel-btn.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, #b91c1c 8%, var(--bg-panel, #fff));
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+/* 「多选」入口：用户要求"按钮不得过小"，所以不复用 11px 的 btn-mini */
+.bc-sel-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-1, 8px);
+  background: var(--bg-panel, #fff);
+  color: var(--text-2, #475569);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.bc-sel-toggle:hover {
+  border-color: var(--accent, #1e88e5);
+  background: var(--hover-accent, #eff6ff);
+  color: var(--accent, #1e88e5);
+}
+.asset-global-selbar { margin-bottom: 8px; }
+
+/* —— ③ 压缩阈值：输入框 + 单位合成一个"字段"，不再各自裸奔 —— */
+.asset-threshold-ctrl { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.asset-threshold-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-1, 8px);
+  background: var(--bg-panel, #fff);
+  transition: border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              box-shadow var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.asset-threshold-field:focus-within {
+  border-color: var(--accent, #1e88e5);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #1e88e5) 16%, transparent);
+}
+.asset-threshold-input {
+  width: 58px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+}
+.asset-threshold-input:focus { outline: none; }
+.asset-threshold-unit { color: var(--text-3, #94a3b8); font-size: 11.5px; letter-spacing: .02em; }
+
+html[data-bc-anim='off'] .bc-selbar { animation: none; }

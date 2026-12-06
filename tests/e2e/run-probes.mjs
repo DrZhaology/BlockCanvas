@@ -121,7 +121,9 @@ const PROBES = [
   // v0.4.7 第 8 批：素材库改版（两段 / 无限滚动 / 右键预览与删除 / 设置里的管理器）+ 标签单多页标识
   'probe-v047-assets',
   // v0.4.7 第 12 批：标签长按拖动排序 / 动作按钮让位 / 页标签分裂入场 / 返回不闪
-  'probe-v047-tabdrag'
+  'probe-v047-tabdrag',
+  // v0.4.7 第 13 批：UI 规范（toast 居中 / 统一多选 / 预览返回 / 阈值字段 / 右键菜单跟鼠标）
+  'probe-v047-ui13'
 ];
 
 const args = process.argv.slice(2);

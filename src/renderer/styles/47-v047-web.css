@@ -15,20 +15,30 @@
 .web-menu-pop {
   position: fixed;
   z-index: 9995;
-  min-width: 232px;
+  /* 宽度按"最长的标签 + 最长的快捷键"留够：原生菜单会自适应，DOM 菜单只能给个下限，
+     给窄了「底部布局（元素面板在下方）」+「Ctrl+Shift+S」这种组合会换行。 */
+  min-width: 268px;
   padding: 6px;
-  border-radius: 12px;
+  border-radius: var(--r-3, 14px);
   border: 1px solid var(--border, #e5e7eb);
   background: var(--bg-panel, #ffffff);
   box-shadow: 0 16px 40px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08);
 }
+/*
+  条目 = 左标签 + 右快捷键（v0.4.7 第 13 批）。
+  为什么用 flex 而不是绝对定位：没有 keys 的条目（分隔后的少数几条）必须
+  **不占位**——绝对定位会留下一条看得见的空列，和桌面端原生菜单对不上。
+*/
 .web-menu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
   width: 100%;
   min-height: 31px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-2, 10px);
   background: transparent;
   color: var(--text, #0f172a);
   font: inherit;
@@ -36,11 +46,40 @@
   text-align: left;
   cursor: pointer;
 }
+.web-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-menu-keys {
+  flex: 0 0 auto;
+  /* 右侧对齐靠 margin-left:auto，条目之间不需要占位元素 */
+  margin-left: auto;
+  padding-left: 4px;
+  color: var(--text-muted, #64748b);
+  /* 等宽感：快捷键是一串按键，等宽字体让 Ctrl+Shift+S 与 Ctrl+S 的宽度差看起来是"字"的差，
+     而不是比例字体那种随机的松紧（和桌面端原生菜单观感一致） */
+  font-family: 'Cascadia Mono', 'Consolas', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
 .web-menu-item:hover { background: var(--hover-accent, rgba(30, 136, 229, .10)); }
+/* 置灰项：网页版做不到的条目（鼠标悬停看 title 里的原因），点了也不动 */
+.web-menu-item.is-disabled {
+  color: var(--text-muted, #94a3b8);
+  cursor: default;
+}
+.web-menu-item.is-disabled:hover { background: transparent; }
+.web-menu-item.is-disabled .web-menu-keys { opacity: .75; }
 .web-menu-sep { height: 1px; margin: 5px 8px; background: var(--border, #e5e7eb); }
 
 html[data-bc-dark] .web-menu-pop { background: #1b2231; border-color: #2a3444; }
 html[data-bc-dark] .web-menu-item { color: #e8edf6; }
+html[data-bc-dark] .web-menu-keys { color: #9b9da3; }
+html[data-bc-dark] .web-menu-item.is-disabled { color: #6f7787; }
 html[data-bc-dark] .web-menu-sep { background: #2a3444; }
 
 /* ── 网页版数据面板（设置页里那一节） ─────────────────────────────────────── */

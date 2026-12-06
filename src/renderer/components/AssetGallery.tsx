@@ -15,6 +15,7 @@ import { appConfirm } from '@lib/appConfirm';
 import { Icon } from './Icon';
 import { AssetGrid, type GridAsset } from './assets/AssetGrid';
 import { AssetLightbox } from './assets/AssetLightbox';
+import { SelectionBar, SelectToggle, copyTextToClipboard } from './assets/SelectionBar';
 import { useAssetLibrary } from './assets/useAssetLibrary';
 import { clearAssetReferences, deleteAssetFromLibrary, insertAssetToCanvas } from '@lib/assetOps';
 import { useScene } from '@store/sceneStore';
@@ -40,8 +41,11 @@ export function AssetGallery() {
   useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
   const toggleSelect = useCallback((name: string) => {
-    setSelected((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
-  }, []);
+    // 用户第 13 批的规范：手动清到 0 个 → 自动退出多选，「多选」按钮自己回来
+    const next = selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name];
+    setSelected(next);
+    if (next.length === 0) setSelectMode(false);
+  }, [selected]);
 
   /** 退出多选（用户要求：「取消多选就直接退出多选」） */
   const exitSelect = useCallback(() => {
@@ -72,6 +76,13 @@ export function AssetGallery() {
     showToast(n > 0 ? `已插入 ${n} 个素材` : '没有可插入的素材', n > 0 ? 'ok' : 'err');
     if (n > 0) exitSelect();
   }, [exitSelect]);
+
+  /** 复制选中的素材名（用户第 13 批要求画布素材库多选条多这一颗） */
+  const copySelected = useCallback(async (list: GridAsset[]) => {
+    if (list.length === 0) return;
+    const ok = await copyTextToClipboard(list.map((a) => a.name).join('\n'));
+    showToast(ok ? `已复制 ${list.length} 个素材名到剪贴板` : '复制失败：剪贴板不可用', ok ? 'ok' : 'err');
+  }, []);
 
   const importFiles = async () => {
     if (busy) return;
@@ -261,30 +272,39 @@ export function AssetGallery() {
           <span className="asset-gallery-count">{items.length}</span>
         </span>
         <div className="asset-gallery-actions">
-          <button
-            className={'btn-mini' + (selectMode ? ' is-on' : '')}
-            onClick={() => { if (selectMode) exitSelect(); else setSelectMode(true); }}
-            title="多选：开启后点卡片按顺序勾选，再点「全部插入」或「删除选中」"
-          >
-            {selectMode ? '退出多选' : '多选'}
-          </button>
+          {!selectMode && (
+            <SelectToggle
+              onClick={() => setSelectMode(true)}
+              title="多选：开启后点卡片按顺序勾选，可批量插入、嵌入或删除"
+            />
+          )}
           <button className="btn-mini" onClick={() => void importFiles()} disabled={busy}>
             {busy ? '导入中…' : '导入素材…'}
           </button>
         </div>
       </div>
 
-      {selItems.length > 0 && (
-        <div className="asset-selbar bc-mx-pop" data-state="open">
-          <span>已选 <b>{selItems.length}</b> 个</span>
-          <button className="btn-mini" onClick={() => insertSelected(selItems)}>
-            <Icon name="plus" size={12} /> 全部插入
-          </button>
-          <button className="btn-mini is-danger" onClick={() => void removeSelected(selItems)}>
-            <Icon name="trash" size={12} /> 删除选中
-          </button>
-          <button className="btn-mini" onClick={exitSelect}>取消选择</button>
-        </div>
+      {/* 统一多选条（第 13 批）：开多选后就顶替「多选」按钮，0 个也要显示 */}
+      {selectMode && (
+        <SelectionBar
+          className="asset-selbar"
+          count={selItems.length}
+          onSelectAll={() => setSelected(items.map((a) => a.name))}
+          onCancel={exitSelect}
+          onDelete={() => void removeSelected(selItems)}
+          extra={(
+            <>
+              <button className="bc-sel-btn is-primary" onClick={() => insertSelected(selItems)} disabled={selItems.length === 0}>
+                <Icon name="plus" size={12} /> 插入选中
+              </button>
+              <button
+                className="bc-sel-btn"
+                disabled={selItems.length === 0}
+                onClick={() => void copySelected(selItems)}
+              >复制选中</button>
+            </>
+          )}
+        />
       )}
 
       <div className="asset-section">

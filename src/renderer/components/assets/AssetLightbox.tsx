@@ -205,15 +205,23 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
         )}
       </div>
 
-      {isVisual && (
-        <div className="asset-preview-bar">
-          <button onClick={() => zoomAt(zoom / 1.2)} title="缩小（-）"><Icon name="zoomOut" size={14} /></button>
-          <span className="asset-preview-pct">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => zoomAt(zoom * 1.2)} title="放大（+）"><Icon name="zoomIn" size={14} /></button>
-          <button className={fit ? 'is-on' : ''} onClick={resetFit} title="适应窗口（双击图片 / 按 0）">适应窗口</button>
-          <span className="asset-preview-tip">滚轮上下 · Shift+滚轮左右 · Ctrl+滚轮缩放 · Esc 退出</span>
-        </div>
-      )}
+      {/* 底部操作栏：用户要求"预览里要有一颗返回，不能只能按 Esc"，
+          所以返回按钮放在最左、所有类型都有（音频/文件没有缩放控件也照样有返回）。 */}
+      <div className="asset-preview-bar">
+        <button className="asset-preview-back" onClick={close} title="返回素材库（Esc）">
+          <Icon name="chevronLeft" size={14} /> 返回
+        </button>
+        {isVisual && (
+          <>
+            <span className="asset-preview-vsep" aria-hidden="true" />
+            <button onClick={() => zoomAt(zoom / 1.2)} title="缩小（-）"><Icon name="zoomOut" size={14} /></button>
+            <span className="asset-preview-pct">{Math.round(zoom * 100)}%</span>
+            <button onClick={() => zoomAt(zoom * 1.2)} title="放大（+）"><Icon name="zoomIn" size={14} /></button>
+            <button className={fit ? 'is-on' : ''} onClick={resetFit} title="适应窗口（双击图片 / 按 0）">适应窗口</button>
+            <span className="asset-preview-tip">滚轮上下 · Shift+滚轮左右 · Ctrl+滚轮缩放 · Esc 退出</span>
+          </>
+        )}
+      </div>
     </div>,
     document.body
   );

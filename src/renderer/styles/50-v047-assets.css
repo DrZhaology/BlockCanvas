@@ -130,6 +130,14 @@ html[data-bc-anim='off'] .asset-skel { animation: none; }
 .asset-preview-bar button.is-on { border-color: #60a5fa; color: #93c5fd; }
 .asset-preview-pct { min-width: 44px; text-align: center; color: #cbd5e1; }
 .asset-preview-tip { margin-left: 6px; color: #94a3b8; font-size: 11.5px; }
+/* 第 13 批：预览底栏最左加「返回」（用户："不能只靠 Esc 退出"） */
+.asset-preview-bar .asset-preview-back {
+  display: inline-flex; align-items: center; gap: 2px;
+  border-color: rgba(255, 255, 255, .28);
+  padding: 0 10px 0 6px;
+}
+.asset-preview-bar .asset-preview-back:hover { background: rgba(255, 255, 255, .18); }
+.asset-preview-vsep { width: 1px; height: 16px; background: rgba(255, 255, 255, .18); }
 
 /* 设置页里的全局素材 */
 .asset-global-wrap { margin-bottom: 10px; }
