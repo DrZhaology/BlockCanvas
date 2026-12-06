@@ -16,6 +16,7 @@ import { Icon } from './Icon';
 import { AssetGrid, type GridAsset } from './assets/AssetGrid';
 import { AssetLightbox } from './assets/AssetLightbox';
 import { SelectionBar, SelectToggle, copyTextToClipboard } from './assets/SelectionBar';
+import { RailPortal } from '@lib/panelRail';
 import { useAssetLibrary } from './assets/useAssetLibrary';
 import { clearAssetReferences, deleteAssetFromLibrary, insertAssetToCanvas } from '@lib/assetOps';
 import { useScene } from '@store/sceneStore';
@@ -272,15 +273,18 @@ export function AssetGallery() {
           <span className="asset-gallery-count">{items.length}</span>
         </span>
         <div className="asset-gallery-actions">
-          {!selectMode && (
-            <SelectToggle
-              onClick={() => setSelectMode(true)}
-              title="多选：开启后点卡片按顺序勾选，可批量插入、嵌入或删除"
-            />
-          )}
-          <button className="btn-mini" onClick={() => void importFiles()} disabled={busy}>
-            {busy ? '导入中…' : '导入素材…'}
-          </button>
+          {/* 底部布局：这一排操作会被 portal 进左列；左侧布局时原地渲染 */}
+          <RailPortal>
+            {!selectMode && (
+              <SelectToggle
+                onClick={() => setSelectMode(true)}
+                title="多选：开启后点卡片按顺序勾选，可批量插入、嵌入或删除"
+              />
+            )}
+            <button className="btn-mini asset-import-btn" onClick={() => void importFiles()} disabled={busy}>
+              {busy ? '导入中…' : '导入素材…'}
+            </button>
+          </RailPortal>
         </div>
       </div>
 

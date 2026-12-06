@@ -49,6 +49,7 @@ import { BackupModal } from '@comp/BackupModal';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
+import { usePanelLayout } from '@lib/panelLayout';
 import { resetCanvasView } from '@lib/canvasView';
 import { DrawerHandle } from '@comp/DrawerHandle';
 // v0.4.6：抽屉把手已抽成 <DrawerHandle>（它自带长按调位置的三个状态），App 不再直接用 Icon
@@ -62,7 +63,7 @@ import { DrawerHandle } from '@comp/DrawerHandle';
 type RightTab = 'layers' | 'inspector';
 const RIGHT_TAB_KEY = 'bc-right-tab';
 const CANVAS_WIDTH_KEY = 'bc-canvas-width';
-const LAYOUT_KEY = 'bc-layout';
+// 布局 key 现在归 lib/panelLayout.ts 管（面板自己要读，必须全局单例，否则两份 state 不同步）
 const BOTTOM_HEIGHT_KEY = 'bc-bottom-height';
 const RIGHT_WIDTH_KEY = 'bc-right-width';
 const LEFT_WIDTH_KEY = 'bc-left-width';
@@ -179,7 +180,7 @@ export default function App() {
   // 改为内容重挂载 + 轻量入场动画（见 .tab-body 的 bcSwapIn）。
   const setRightTab = (t: RightTab) => setRightTabRaw(t);
   const [canvasWidth, setCanvasWidth] = usePersistentState<string>(CANVAS_WIDTH_KEY, 'auto');
-  const [layout, setLayout] = usePersistentState<'left' | 'bottom'>(LAYOUT_KEY, 'bottom');
+  const [layout, setLayout] = usePanelLayout();
   const [bottomHeight, setBottomHeight] = usePersistentState<number>(BOTTOM_HEIGHT_KEY, BOTTOM_HEIGHT_DEFAULT);
   const [rightWidth, setRightWidth] = usePersistentState<number>(RIGHT_WIDTH_KEY, RIGHT_WIDTH_DEFAULT);
   const [leftWidth, setLeftWidth] = usePersistentState<number>(LEFT_WIDTH_KEY, LEFT_WIDTH_DEFAULT);

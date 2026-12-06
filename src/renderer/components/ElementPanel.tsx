@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePanelLayout } from '@lib/panelLayout';
+import { PanelRailSlot, RailPortal } from '@lib/panelRail';
 import { useScene, findNode } from '@store/sceneStore';
 import type { ElementType } from '@lib/types';
 import { exportHTML } from '@lib/exporter';
@@ -137,6 +139,15 @@ export function ElementPanel() {
   const [tab, setTab] = useState<'element' | 'templates' | 'assets'>(() => {
     try { return (localStorage.getItem('bc-elem-tab') as any) || 'element'; } catch { return 'element'; }
   });
+  /**
+   * v0.4.7 第 13 批（用户确认口径）：底部布局改成「左侧统一按钮列 + 右侧纯内容」。
+   * 左列 = 三个页签 + **当前板块的操作按钮**（元素：展示模式 / 同级继承；
+   * 模板：搜索 / 收藏；素材：多选 / 导入）。子面板把这些按钮 portal 进 `.elem-rail-actions`，
+   * 所以按钮只有一个实例，状态与事件都不变（见 lib/panelRail.ts）。
+   */
+  const [panelLayout] = usePanelLayout();
+  const isBottom = panelLayout === 'bottom';
+  const [railActionsEl, setRailActionsEl] = useState<HTMLElement | null>(null);
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [busy, setBusy] = useState(false);
   // hover 元素讲解卡：1s 延迟缓入
@@ -246,25 +257,37 @@ export function ElementPanel() {
     : '画布根（最外层）';
 
   return (
-    <div className={"panel element-panel" + (tab === 'templates' ? ' tpl-mode' : '')}>
-      <div className="inspector-tabs">
-        <button
-          className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
-          onClick={() => changeTab('element')}
-          title="可插入的 HTML 元素"
-        >元素</button>
-        <button
-          className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
-          onClick={() => changeTab('templates')}
-          title="预设组件模板库"
-        >模板</button>
-        {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
-        <button
-          className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
-          onClick={() => changeTab('assets')}
-          title="素材库：工程里用过的图片、视频、音频"
-        >素材</button>
+    <div className={"panel element-panel" + (tab === 'templates' ? ' tpl-mode' : '') + (isBottom ? ' has-rail' : '')}>
+      {/* 左列（底部布局才真的分两栏；左侧布局下这段只是原来的横排页签） */}
+      <div className="elem-rail">
+        <div className="inspector-tabs">
+          <button
+            className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
+            onClick={() => changeTab('element')}
+            title="可插入的 HTML 元素"
+          >元素</button>
+          <button
+            className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
+            onClick={() => changeTab('templates')}
+            title="预设组件模板库"
+          >模板</button>
+          {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
+          <button
+            className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
+            onClick={() => changeTab('assets')}
+            title="素材库：工程里用过的图片、视频、音频"
+          >素材</button>
+        </div>
+        {isBottom && (
+          <>
+            <div className="elem-rail-label">本区操作</div>
+            <div className="elem-rail-actions" ref={setRailActionsEl} />
+          </>
+        )}
       </div>
+
+      {/* 底部布局：子面板把"本区操作按钮"portal 进左列（单实例，状态不变） */}
+      <PanelRailSlot.Provider value={isBottom ? railActionsEl : null}>
 
       {/*
         v0.4.5 第十六批（用户反馈「下方元素插入栏没有切换板块的动画」）：
@@ -280,28 +303,31 @@ export function ElementPanel() {
               <span><Icon name="pin" size={13} /> 目标:</span>
               <b>{targetLabel}</b>
             </div>
-            <div className="elem-inherit-wrap">
-              <button
-                className="elem-mode-btn"
-                onClick={cycleLabelMode}
-                title="切换元素按钮展示模式（中文+标签 / 仅中文 / 仅HTML标签）"
-              >
-                <Icon name="tag" size={13} /> {labelMode === 'both' ? '中文+标签' : labelMode === 'zh' ? '仅中文' : '仅代码标签'}
-              </button>
-              <button
-                className={"elem-inherit-btn" + (autoInherit ? ' active' : '')}
-                onClick={() => setAutoInherit(!autoInherit)}
-                title="点击切换插入继承模式"
-              >
-                {autoInherit
-                  ? <span><Icon name="bolt" size={12} /> 同级继承: 开</span>
-                  : <span><Icon name="block" size={12} /> 独立新建: 关</span>}
-              </button>
-              <HelpButton
-                title="插入时同级样式继承"
-                content={'开启（推荐）：在已有子元素的容器内插入同类型子元素时，新元素自动套用同级已有的选择器与样式。\n\n关闭：新插入的元素保持默认纯净样式。\n\n画布最外层不受影响，永远独立新建。'}
-              />
-            </div>
+            {/* 底部布局：这一排"本区操作"会被 portal 进左列（RailPortal 在没有插槽时原地渲染） */}
+            <RailPortal>
+              <div className="elem-inherit-wrap">
+                <button
+                  className="elem-mode-btn"
+                  onClick={cycleLabelMode}
+                  title="切换元素按钮展示模式（中文+标签 / 仅中文 / 仅HTML标签）"
+                >
+                  <Icon name="tag" size={13} /> {labelMode === 'both' ? '中文+标签' : labelMode === 'zh' ? '仅中文' : '仅代码标签'}
+                </button>
+                <button
+                  className={"elem-inherit-btn" + (autoInherit ? ' active' : '')}
+                  onClick={() => setAutoInherit(!autoInherit)}
+                  title="点击切换插入继承模式"
+                >
+                  {autoInherit
+                    ? <span><Icon name="bolt" size={12} /> 同级继承: 开</span>
+                    : <span><Icon name="block" size={12} /> 独立新建: 关</span>}
+                </button>
+                <HelpButton
+                  title="插入时同级样式继承"
+                  content={'开启（推荐）：在已有子元素的容器内插入同类型子元素时，新元素自动套用同级已有的选择器与样式。\n\n关闭：新插入的元素保持默认纯净样式。\n\n画布最外层不受影响，永远独立新建。'}
+                />
+              </div>
+            </RailPortal>
           </div>
           <div className="element-body">
             {GROUPS.map((g) => (
@@ -397,6 +423,7 @@ export function ElementPanel() {
       {/* v0.4.5：素材库 */}
       {tab === 'assets' && <AssetGallery />}
       </div>
+      </PanelRailSlot.Provider>
     </div>
   );
 }
@@ -479,30 +506,36 @@ function TemplateLibrary(props: {
           模板库
           <span className="group-sub">{scan ? `共 ${total} 个` : '扫描中…'}</span>
         </div>
-        <button
-          className={"tpl-pocket-btn" + (pocketExpanded ? " active" : "")}
-          onClick={togglePocket}
-          title={pocketExpanded ? "收拢面板（恢复默认尺寸）" : "撑开口袋：展开面板，一次浏览全部模板"}
-        >
-          {pocketExpanded
-            ? <><Icon name="package" size={13} /> 收拢口袋</>
-            : <><Icon name="package" size={13} /> 撑开口袋</>}
-        </button>
-      </div>
-      <div className="tpl-search-row">
-        <input
-          className="tpl-search-input"
-          placeholder="搜索模板名称/描述/资源包/分类…"
-          value={search}
-          spellCheck={false}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {search !== '' && (
-          <button className="tpl-search-clear" title="清空搜索" onClick={() => setSearch('')}>
-            <Icon name="close" size={12} />
+        {/* 底部布局：搜索与"撑开口袋"都归左列的本区操作 */}
+        <RailPortal>
+          <button
+            className={"tpl-pocket-btn" + (pocketExpanded ? " active" : "")}
+            onClick={togglePocket}
+            title={pocketExpanded ? "收拢面板（恢复默认尺寸）" : "撑开口袋：展开面板，一次浏览全部模板"}
+          >
+            {pocketExpanded
+              ? <><Icon name="package" size={13} /> 收拢口袋</>
+              : <><Icon name="package" size={13} /> 撑开口袋</>}
           </button>
-        )}
+        </RailPortal>
       </div>
+      <RailPortal>
+        <div className="tpl-search-row">
+          <input
+            className="tpl-search-input"
+            placeholder="搜索模板…"
+            title="按模板名称 / 描述 / 资源包 / 分类搜索"
+            value={search}
+            spellCheck={false}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search !== '' && (
+            <button className="tpl-search-clear" title="清空搜索" onClick={() => setSearch('')}>
+              <Icon name="close" size={12} />
+            </button>
+          )}
+        </div>
+      </RailPortal>
       {!scan && <div className="hint">正在扫描扩展目录…</div>}
       {scan && scan.resources.length === 0 && (
         <div className="hint">

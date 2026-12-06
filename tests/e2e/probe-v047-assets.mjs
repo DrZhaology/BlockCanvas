@@ -259,7 +259,7 @@ async function main() {
     mediaCards.audioBadge && mediaCards.audioKind === '音频', JSON.stringify(mediaCards));
 
   // ── ⑤d 多选 + 批量删除（第 13 批起走统一多选条：.bc-sel-toggle / .bc-selbar）──
-  await win.locator('.asset-gallery-actions .bc-sel-toggle').first().click();
+  await win.locator('.elem-rail-actions .bc-sel-toggle, .bc-sel-toggle').first().click();
   await sleep(300);
   await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(0).click();
   await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(1).click();

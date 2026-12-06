@@ -96,7 +96,72 @@ async function main() {
   ok('提示上没有多余的横向 transform',
     Boolean(toast) && !/matrix\([^)]*-\d/.test(toast.transform || ''), toast && toast.transform);
 
-  // ── ② 设置里的素材库：统一多选 ───────────────────────────────────────
+  // ── ② 底部面板：左侧统一按钮列（页签 + 本区操作）+ 右侧纯内容 ──────────
+  const rail0 = await win.evaluate(() => {
+    const rail = document.querySelector('.element-panel .elem-rail');
+    const tabs = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')];
+    const acts = document.querySelector('.element-panel .elem-rail-actions');
+    const content = document.querySelector('.element-panel .elem-tab-anim');
+    const rr = rail ? rail.getBoundingClientRect() : null;
+    const t0 = tabs[0]?.getBoundingClientRect();
+    const t1 = tabs[1]?.getBoundingClientRect();
+    return {
+      hasRail: Boolean(rail),
+      railW: rr ? Math.round(rr.width) : 0,
+      tabsStacked: Boolean(t0 && t1 && t1.top > t0.bottom - 1),
+      railHasMode: Boolean(acts?.querySelector('.elem-mode-btn')),
+      contentHasMode: Boolean(content?.querySelector('.elem-mode-btn')),
+      railRightOfContent: rr ? Math.round(rr.left) < Math.round(content?.getBoundingClientRect().left ?? 0) : false
+    };
+  });
+  ok('底部面板有左列，三个页签竖排',
+    rail0.hasRail && rail0.tabsStacked && rail0.railW >= 100, JSON.stringify(rail0));
+  ok('左列在本区操作区里放着「展示模式 / 同级继承」按钮',
+    rail0.railHasMode === true, JSON.stringify(rail0));
+  ok('右侧内容区不再重复出现这些按钮（单一实例）',
+    rail0.contentHasMode === false, JSON.stringify(rail0));
+  ok('左列确实在内容区左边', rail0.railRightOfContent === true);
+
+  // 切到「模板」：搜索框与"撑开口袋"应该进左列
+  await win.evaluate(() => {
+    const tab = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')]
+      .find((t) => (t.textContent || '').trim() === '模板');
+    tab?.click();
+  });
+  await sleep(500);
+  const railTpl = await win.evaluate(() => {
+    const acts = document.querySelector('.element-panel .elem-rail-actions');
+    const content = document.querySelector('.element-panel .elem-tab-anim');
+    return {
+      railSearch: Boolean(acts?.querySelector('.tpl-search-input')),
+      railPocket: Boolean(acts?.querySelector('.tpl-pocket-btn')),
+      contentSearch: Boolean(content?.querySelector('.tpl-search-input'))
+    };
+  });
+  ok('模板区：搜索框和「撑开口袋」在左列',
+    railTpl.railSearch && railTpl.railPocket, JSON.stringify(railTpl));
+  ok('模板区：右侧内容里不再有搜索框', railTpl.contentSearch === false);
+
+  // 切到「素材」：多选 / 导入在左列
+  await win.evaluate(() => {
+    const tab = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')]
+      .find((t) => (t.textContent || '').trim() === '素材');
+    tab?.click();
+  });
+  await sleep(700);
+  const railAsset = await win.evaluate(() => {
+    const acts = document.querySelector('.element-panel .elem-rail-actions');
+    return {
+      toggle: Boolean(acts?.querySelector('.bc-sel-toggle')),
+      importBtn: Boolean(acts?.querySelector('.asset-import-btn')),
+      contentToggle: Boolean(document.querySelector('.element-panel .elem-tab-anim .bc-sel-toggle'))
+    };
+  });
+  ok('素材区：多选与导入在左列',
+    railAsset.toggle && railAsset.importBtn, JSON.stringify(railAsset));
+  ok('素材区：内容区里不再有这些按钮', railAsset.contentToggle === false);
+
+  // ── ③ 设置里的素材库：统一多选 ───────────────────────────────────────
   await openSettingsAssets(win);
   const total = await win.evaluate(() => document.querySelectorAll('.asset-global-wrap .asset-item').length);
   ok('设置里的素材库读到了预置素材', total === 12, String(total));
