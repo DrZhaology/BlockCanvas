@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTabStore, isEmptyProject, type ProjectTab } from '@store/tabStore';
 import { useScene } from '@store/sceneStore';
+import { pageCount } from '@shared/scenePages';
+import { showToast } from '@lib/toast';
 import { TipsTicker } from './TipsTicker';
 import { Icon } from './Icon';
+import { TabPagesBadge } from './TabPagesBadge';
+import { MultiPageModal, type MultiPageModalMode } from './MultiPageModal';
 import { appConfirm } from '@lib/appConfirm';
 import { requestTabClose } from './TabCloseGuard';
 
@@ -27,6 +31,35 @@ export function ProjectTabBar() {
    */
   const closeTabAnimated = (id: string) => requestTabClose(id);
   const newTab = useTabStore((s) => s.newTab);
+
+  /**
+   * v0.4.7 第 8 批：标签上的「单页 / 多页」标识。
+   *
+   * 页数只从**当前激活标签的实时场景**取（选一个数字，不会因为场景对象变化而重渲染）；
+   * 非激活标签用它自己存档里的 scene（tabStore 的标签自带 scene 副本）。
+   */
+  const livePages = useScene((s) => pageCount(s.scene));
+  const [pageModal, setPageModal] = useState<{ tabId: string; mode: MultiPageModalMode; name: string } | null>(null);
+  const [converting, setConverting] = useState(false);
+
+  const openPagesModal = (tab: ProjectTab) => {
+    // 非激活标签先切过去：转换要改"当前文档"，在别的标签上偷偷改会让人莫名其妙
+    if (tab.id !== useTabStore.getState().activeTabId) useTabStore.getState().switchTab(tab.id);
+    const n = tab.kind === 'snapshot' ? 0 : pageCount(tab.scene);
+    setPageModal({ tabId: tab.id, mode: n > 1 ? 'already' : 'convert', name: tab.name });
+  };
+
+  /** 单页 → 多页：加一页并切过去（这一步本身就在撤销栈里，能 Ctrl+Z 回来） */
+  const doConvert = () => {
+    setConverting(true);
+    try {
+      useScene.getState().addPage('第 2 页');
+      setPageModal(null);
+      showToast('已转为多页项目：用页面栏切换、加页、改名');
+    } finally {
+      setConverting(false);
+    }
+  };
 
   // 双击/点击铅笔重命名状态
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -177,6 +210,13 @@ export function ProjectTabBar() {
                 <span className="tab-title">{tab.name}</span>
               )}
 
+              {/* 单页 / 多页 标识：点它才知道这个工程是"一页"还是"一个小网站" */}
+              <TabPagesBadge
+                pages={tab.id === activeTabId ? livePages : pageCount(tab.scene)}
+                hidden={tab.kind === 'snapshot'}
+                onClick={() => openPagesModal(tab)}
+              />
+
               {/* VS Code 标准指示槽：未保存显示圆点(hover变叉)；已保存直接显示叉 */}
               <div className="tab-indicator-slot">
                 <span className="tab-dirty-dot" title="有未保存的修改 (Ctrl+S 保存)" />
@@ -205,6 +245,16 @@ export function ProjectTabBar() {
       {/* 帮助入口统一收进菜单「帮助 → 使用手册」(F1)，标签栏不再重复放一个「?」 */}
       {/* 小技巧轮播条：标签再多也常驻右端（自身允许收窄省略，绝不把标签挤没） */}
       <TipsTicker variant="tabbar" />
+
+      <MultiPageModal
+        open={Boolean(pageModal)}
+        mode={pageModal?.mode ?? 'convert'}
+        pages={livePages}
+        projectName={pageModal?.name}
+        busy={converting}
+        onClose={() => setPageModal(null)}
+        onConfirm={doConvert}
+      />
     </div>
   );
 }

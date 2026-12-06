@@ -1,0 +1,137 @@
+/* ============================================================================
+   BlockCanvas · 素材库改版（v0.4.7 第 8 批）
+   ----------------------------------------------------------------------------
+   覆盖三块：底部面板的「项目素材 / 全局素材」两段折叠栏、无限滚动（骨架 + 哨兵）、
+   右键菜单 + 全屏预览（看图工具那套：滚轮平移 / Ctrl 缩放 / Shift 横向）。
+   网格与卡片本体（.asset-gallery-grid / .asset-item / .asset-thumb）沿用
+   27-v045-ui.css 的既有样式，这里不重复定义。
+   ============================================================================ */
+
+.asset-section { display: flex; flex-direction: column; gap: 6px; }
+.asset-section + .asset-section { margin-top: 6px; }
+
+.asset-section-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 6px; border: 0; border-radius: var(--r-2, 10px);
+  background: transparent; color: var(--text-muted, #64748b);
+  font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.asset-section-head:hover { background: var(--hover, rgba(15, 23, 42, .05)); color: var(--text, #1f2937); }
+.asset-section-title { font-weight: 600; color: var(--text, #1f2937); }
+.asset-section-count {
+  min-width: 16px; height: 15px; padding: 0 4px; border-radius: 999px;
+  background: var(--panel-soft, #f1f5f9); color: var(--text-muted, #64748b);
+  font-size: 10.5px; line-height: 15px; text-align: center;
+}
+.asset-section-hint {
+  margin-left: auto; color: var(--text-muted, #64748b); font-size: 11px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 无限滚动 */
+.asset-grid-wrap { display: block; min-height: 0; }
+.asset-sentinel { height: 1px; }
+.asset-loadmore {
+  width: 100%; margin-top: 8px; padding: 7px 10px;
+  border: 1px solid var(--border, #e2e8f0); border-radius: var(--r-2, 10px);
+  background: var(--bg-panel, #fff); color: var(--accent, #1e88e5);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.asset-loadmore:hover { border-color: var(--accent, #1e88e5); }
+
+/* 骨架：形状与卡片一致，避免"先塌一下再撑开" */
+.asset-skel {
+  height: 96px; border-radius: var(--r-3, 14px);
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--text-muted, #64748b) 8%, transparent) 30%,
+    color-mix(in srgb, var(--text-muted, #64748b) 16%, transparent) 50%,
+    color-mix(in srgb, var(--text-muted, #64748b) 8%, transparent) 70%);
+  background-size: 240% 100%; animation: bcAssetSkel 1.15s ease-in-out infinite;
+}
+@keyframes bcAssetSkel { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+html[data-bc-anim='off'] .asset-skel { animation: none; }
+
+/* 角标 */
+.asset-thumb { position: relative; }
+.asset-refs, .asset-missing {
+  position: absolute; right: 4px; bottom: 4px; padding: 0 5px;
+  border-radius: 999px; font-size: 10px; line-height: 15px; color: #fff;
+}
+.asset-refs { background: var(--accent, #1e88e5); }
+.asset-missing { background: #b91c1c; }
+.asset-item.is-missing .asset-thumb {
+  background: color-mix(in srgb, #b91c1c 8%, transparent); border-style: dashed;
+}
+
+/* 右键菜单（Portal 到 body，见 AssetGrid 注释） */
+.asset-menu {
+  position: fixed; z-index: 6200; min-width: 152px; padding: 5px;
+  border: 1px solid var(--border, #e2e8f0); border-radius: var(--r-3, 14px);
+  background: var(--bg-panel, #fff); box-shadow: 0 12px 30px rgba(15, 23, 42, .16);
+}
+.asset-menu-item {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 7px 9px;
+  border: 0; border-radius: var(--r-2, 10px); background: transparent;
+  color: var(--text, #1f2937); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.asset-menu-item:hover { background: var(--hover, rgba(15, 23, 42, .06)); }
+.asset-menu-item.is-danger { color: #b91c1c; }
+.asset-menu-item.is-danger:hover { background: color-mix(in srgb, #b91c1c 10%, transparent); }
+
+/* 全屏预览 */
+.asset-preview {
+  position: fixed; inset: 0; z-index: 6600; display: flex;
+  align-items: center; justify-content: center;
+  background: rgba(8, 12, 20, .82); animation: bcAssetFadeIn 130ms var(--ease-out, ease-out);
+}
+@keyframes bcAssetFadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.asset-preview-top {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  color: #e5eaf3; font-size: 12.5px;
+}
+.asset-preview-name { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-preview-size { color: #94a3b8; }
+.asset-preview-close {
+  margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px;
+  border: 1px solid rgba(255, 255, 255, .18); border-radius: 50%;
+  background: rgba(255, 255, 255, .06); color: #e5eaf3; cursor: pointer;
+}
+.asset-preview-close:hover { background: rgba(255, 255, 255, .16); }
+
+.asset-preview-stage {
+  position: absolute; inset: 52px 0 56px; display: flex;
+  align-items: center; justify-content: center;
+  overflow: hidden; cursor: grab; touch-action: none;
+}
+.asset-preview-stage:active { cursor: grabbing; }
+.asset-preview-img {
+  max-width: 100%; max-height: 100%; transform-origin: center center;
+  user-select: none; -webkit-user-drag: none; will-change: transform;
+}
+.asset-preview-img.is-fit { max-width: 92%; max-height: 100%; }
+.asset-preview-video { max-width: 92%; max-height: 100%; border-radius: var(--r-3, 14px); }
+.asset-preview-audio {
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  color: #cbd5e1; font-size: 12.5px;
+}
+
+.asset-preview-bar {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  border-radius: 999px; background: rgba(20, 26, 38, .82); color: #e5eaf3; font-size: 12px;
+}
+.asset-preview-bar button {
+  display: grid; place-items: center; min-width: 28px; height: 26px; padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px;
+  background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer;
+}
+.asset-preview-bar button:hover { background: rgba(255, 255, 255, .12); }
+.asset-preview-bar button.is-on { border-color: #60a5fa; color: #93c5fd; }
+.asset-preview-pct { min-width: 44px; text-align: center; color: #cbd5e1; }
+.asset-preview-tip { margin-left: 6px; color: #94a3b8; font-size: 11.5px; }
+
+/* 设置页里的全局素材 */
+.asset-global-wrap { margin-bottom: 10px; }
+.asset-stat-grid { margin-bottom: 14px; }

@@ -172,19 +172,35 @@ v0.4.6 发版时留了三条"基线也失败、不阻塞发版"的遗留。v0.4.
 用户明确要求：程序界面里的说明文案不要出现 `**加粗**` 之类 —— 程序不渲染，会原样显示星号。
 要强调就用 `<b>` 或中文引号「」。帮助气泡（`HelpButton`）里的 `content` 同样算界面文案。
 
+### 4.4c 浮层一律 Portal 到 body（第 8 批踩了两次）
+
+从**被裁切 / 带独立层叠上下文的容器**里点出来的全屏浮层（素材预览、单→多弹层），
+如果直接渲染在原地：
+
+- `position: fixed` 会因为祖先的 `transform`/`filter` 退化成"相对祖先"，
+  表现是"弹窗只有左半边露在画布上、右半边被属性面板盖住"；
+- 从滚动容器（`.asset-gallery`）里插入 fixed 元素还会触发**滚动锚定**，
+  容器立刻抛一次 `scroll` —— 如果菜单有"滚动就关"的逻辑，它会被自己关掉。
+
+规矩：全屏浮层 / 右键菜单都用 `createPortal(..., document.body)`；
+右键菜单的"点别处关闭"必须用 **capture** 且**判断目标在不在菜单里**
+（capture 比 React 的 onClick 早，无条件关会让菜单项在 click 前消失）。
+
 ### 4.5 测试
 
 ```bash
 pnpm typecheck      # 必须零错误
 pnpm test:unit      # 表格 36 + 场景逻辑 + 多页 42 + 整站备份 55 + 更新脚本 18
-node tests/e2e/run-probes.mjs          # 全量 74，约 16~20 分钟
+node tests/e2e/run-probes.mjs          # 全量 75，约 17~20 分钟
 node tests/e2e/run-probes.mjs <filter> # 只跑名字含 filter 的
 ```
 
 - 探针清单在 `tests/e2e/run-probes.mjs` 的 `PROBES` 数组，**加新探针要登记进去**。
-- 整站备份相关：`probe-v047-backup`（桌面端 58 条）与 `probe-web`（含网页端 41 条）。
-  主进程留了 `BC_AUTO_BACKUP_PATH` / `BC_AUTO_BACKUP_OPEN` 两个自动化出口，
-  探针没法点原生保存/打开框时用它（与 `BC_AUTO_EXPORT_PATH` 同一套约定）。
+- 整站备份：`probe-v047-backup`（桌面端 58 条）、`probe-web`（含网页端 49 条）。
+  主进程留了 `BC_AUTO_BACKUP_PATH` / `BC_AUTO_BACKUP_OPEN` 两个自动化出口（与 `BC_AUTO_EXPORT_PATH` 同一套约定）。
+- 素材库 + 多页标识：`probe-v047-assets`（27 条）。素材靠"启动前往 `data/cache/assets` 塞几十张小 PNG"来预置。
+- **跑探针别用 `| Select-Object -First N` 截断输出**：node 会被提前杀掉、Electron 变孤儿进程占住 IndexedDB，
+  下一次运行整个 App 会卡在 `.app.bc-booting`（看起来像"新建工程进不去编辑器"）。要落日志就读文件。
 - 跑之前先清残留 Electron（单实例锁会让新实例直接退出）：
   `Get-Process electron | Where-Object { $_.Path -like '*BlockCanvas\node_modules*' } | ForEach-Object { $_.Kill() }`
   ——**只杀这个路径下的**，别动用户自己的程序。

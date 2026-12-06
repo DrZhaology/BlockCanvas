@@ -171,34 +171,46 @@ export function BackupPanel() {
 
   return (
     <>
-      <div className="fluent-card backup-card">
+      {/*
+        导出卡单独一张、视觉上抬一档（用户反馈：「导出整站备份的那个按钮，我开始还不知道
+        是干什么的……直接放不直观」）。所以这里：
+          · 标题直接写「导出整站备份」，右侧带 .bcbak 小标签，按钮文案与标题一致；
+          · 卡片用强调色底 + 强调色描边，与上下那些"清理缓存"的普通卡区分开；
+          · 「包含历史快照」不再是一颗裸开关，而是带文案说明的一行（开关旁边就写着它在干什么）。
+      */}
+      <div className="fluent-card backup-card backup-hero">
         <div className="fluent-card-icon"><Icon name="download" /></div>
         <div className="fluent-card-info">
-          <div className="fluent-card-title">导出整站备份（.bcbak）</div>
-          <div className="fluent-card-desc">
-            把全部工程、应用配置与界面偏好打成一个 .bcbak 文件。桌面版与网页版用的是同一种格式，
-            互相都能导入。缓存、日志与临时文件不会被打包。
+          <div className="fluent-card-title">
+            导出整站备份
+            <span className="backup-chip">.bcbak</span>
           </div>
           <div className="fluent-card-desc">
-            默认不带历史快照；打开右侧开关后，每个工程的全部快照都会写进去（体积通常大几倍）。
+            一个文件装下全部工程、素材、应用配置与界面偏好。桌面版与网页版用的是同一种格式，互相都能导入。
+          </div>
+          <div className="backup-switch-row">
+            <label
+              className="fluent-switch"
+              title="开启后每个工程的全部历史快照都会写进备份（体积通常大几倍）"
+            >
+              <input
+                type="checkbox"
+                className="backup-snapshot-toggle"
+                checked={includeSnapshots}
+                disabled={busy}
+                onChange={(e) => toggleSnapshots(e.target.checked)}
+              />
+              <span className="fluent-slider" />
+            </label>
+            <span className="backup-switch-text">
+              包含历史快照
+              <span className="backup-switch-hint">默认不勾；勾上会把每个工程的全部历史快照一起写进去，文件会大几倍</span>
+            </span>
           </div>
         </div>
         <div className="fluent-card-ctrl backup-ctrl">
-          <label
-            className="fluent-switch"
-            title="开启后每个工程的全部历史快照都会写进备份（体积通常大几倍）"
-          >
-            <input
-              type="checkbox"
-              className="backup-snapshot-toggle"
-              checked={includeSnapshots}
-              disabled={busy}
-              onChange={(e) => toggleSnapshots(e.target.checked)}
-            />
-            <span className="fluent-slider" />
-          </label>
-          <button type="button" className="fluent-action-btn backup-export-btn" disabled={busy} onClick={() => void exportAll()}>
-            {busy ? '处理中…' : '导出备份'}
+          <button type="button" className="btn-primary btn-mini backup-export-btn" disabled={busy} onClick={() => void exportAll()}>
+            {busy ? '处理中…' : '导出整站备份'}
           </button>
         </div>
       </div>

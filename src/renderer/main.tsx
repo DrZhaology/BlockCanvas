@@ -60,6 +60,8 @@ import './styles/45-v047-settings.css'; // v0.4.7 第 5 批：设置页（导航
 import './styles/46-v047-select.css'; // v0.4.7 第 5 批：自绘下拉选择框（替换原生 select）
 import './styles/47-v047-web.css'; // v0.4.7 第 5 批：网页版外壳（顶部菜单条 + 数据面板）
 import './styles/48-v047-backup.css'; // v0.4.7 第 7 批：整站备份面板（.bcbak，两端共用）
+import './styles/50-v047-assets.css'; // v0.4.7 第 8 批：素材库改版（两段折叠 / 无限滚动 / 右键菜单 / 预览）
+import './styles/51-v047-multipage.css'; // v0.4.7 第 8 批：多页项目 UI（标签标识 + 单→多弹层）
 
 // v0.4.5：动画性能总督（不可见即暂停 / 掉帧自动精简 / 尊重系统"减少动态效果"）。
 // 必须在渲染之前启动：它要往 <html> 上写 data-bc-anim，避免首帧先按完整动效画一遍。

@@ -1,0 +1,272 @@
+// 素材库改版 + 多页标识 探针（v0.4.7 第 8 批）
+//
+// 覆盖用户这一轮点名的东西：
+//   ① 素材面板分两段：项目素材在上（多页共用）、全局素材在下；
+//   ② 无限滚动（滚到底自动追加，不再点「显示更多」）；
+//   ③ 右键菜单：预览 / 插入 / 删除；预览支持 Ctrl+滚轮缩放、Shift+滚轮横向、Esc 退出；
+//   ④ 设置里新增「素材库」一节（全局素材管理）；
+//   ⑤ 标签上的单/多页 SVG 标识：点单页 → 全屏「转为多页项目」→ 真的变成两页；
+//      多页再点 → 明确告诉你"转不回单页"。
+//
+// 素材库里预先塞 40 张小图：无限滚动与缩略图都靠它，免得探针依赖"用户点文件框"。
+import { createRequire } from 'module';
+import { resolve, join } from 'path';
+import { tmpdir } from 'os';
+import { mkdirSync, rmSync, writeFileSync, existsSync, readdirSync } from 'fs';
+import { ensureEditor } from './ensure-editor.mjs';
+
+const require = createRequire(import.meta.url);
+const electronPath = require('electron');
+const { _electron: electron } = require('playwright');
+const ROOT = process.cwd();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let pass = 0; let fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass += 1; console.log('  PASS ' + name + (extra ? '  [' + extra + ']' : '')); }
+  else { fail += 1; console.log('  FAIL ' + name + '  [' + (extra ?? '') + ']'); }
+};
+
+const DATA_DIR = resolve(tmpdir(), 'bc-assets-probe');
+const ASSETS = join(DATA_DIR, 'cache', 'assets');
+
+/** 1×1 PNG（红色）—— 内容无所谓，只要主进程能 stat 到、界面能解码 */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+);
+
+function seed(n) {
+  mkdirSync(ASSETS, { recursive: true });
+  for (let i = 0; i < n; i += 1) {
+    // 内容哈希命名的形状（桌面端就是这样），名字不同才能当不同素材
+    writeFileSync(join(ASSETS, `seed${i.toString(16).padStart(4, '0')}.png`), PNG);
+  }
+}
+
+async function main() {
+  rmSync(DATA_DIR, { recursive: true, force: true });
+  mkdirSync(DATA_DIR, { recursive: true });
+  seed(40);
+
+  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({
+    args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],
+    cwd: ROOT, executablePath: electronPath, env
+  });
+  const win = await app.firstWindow();
+  const errs = [];
+  win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  await ensureEditor(win);
+  await win.waitForSelector('.toolbar', { timeout: 20000 });
+  await sleep(1200);
+
+  // ── ① 两段 + 缩略图 ────────────────────────────────────────────────
+  await win.locator('.inspector-tab', { hasText: '素材' }).first().click();
+  await sleep(900);
+  const panel = await win.evaluate(() => {
+    const secs = [...document.querySelectorAll('.asset-section')].map((s) => ({
+      title: (s.querySelector('.asset-section-title')?.textContent || '').trim(),
+      count: (s.querySelector('.asset-section-count')?.textContent || '').trim()
+    }));
+    return {
+      secs,
+      items: document.querySelectorAll('.asset-gallery .asset-item').length,
+      hasMoreBtn: !!document.querySelector('.asset-gallery-more, .asset-loadmore'),
+      firstThumb: !!document.querySelector('.asset-gallery .asset-thumb img')
+    };
+  });
+  ok('素材面板分成「项目素材 / 全局素材」两段',
+    panel.secs.length === 2 && panel.secs[0].title === '项目素材' && panel.secs[1].title === '全局素材',
+    JSON.stringify(panel.secs));
+  ok('全局素材读到了预置的 40 个文件', panel.secs[1] && panel.secs[1].count === '40', JSON.stringify(panel.secs[1]));
+  ok('缩略图真的渲染出来了', panel.firstThumb === true, String(panel.firstThumb));
+
+  // ── ② 无限滚动：首屏只挂 36 个，滚一下就追加 ───────────────────────
+  const firstBatch = panel.items;
+  ok('首屏按批次加载（没有一次性把 40 个全挂上）', firstBatch >= 36 && firstBatch < 40, String(firstBatch));
+  await win.evaluate(() => {
+    const wrap = [...document.querySelectorAll('.asset-section')][1]?.querySelector('.asset-grid-wrap');
+    if (wrap) wrap.scrollIntoView({ block: 'center' });
+    const sentinel = document.querySelector('.asset-section:nth-of-type(2) .asset-sentinel')
+      || document.querySelectorAll('.asset-sentinel')[1];
+    if (sentinel) sentinel.scrollIntoView({ block: 'center' });
+    const gallery = document.querySelector('.asset-gallery');
+    if (gallery) gallery.scrollTop = gallery.scrollHeight;
+  });
+  await sleep(700);
+  const afterScroll = await win.evaluate(() => document.querySelectorAll('.asset-gallery .asset-item').length);
+  ok('滚到底自动加载下一批（不再需要点「显示更多」）', afterScroll > firstBatch, `${firstBatch} → ${afterScroll}`);
+
+  // ── ③ 项目素材：插一张到画布 → 变成 1（带引用角标）───────────────────
+  const firstName = await win.evaluate(() => {
+    const btn = [...document.querySelectorAll('.asset-section')][1]?.querySelector('.asset-item');
+    const img = btn?.querySelector('img');
+    return { name: (btn?.getAttribute('title') || '').split('\n')[0], src: img?.getAttribute('src') || '' };
+  });
+  await win.locator('.asset-section').nth(1).locator('.asset-item').first().click();
+  await sleep(800);
+  const projAfter = await win.evaluate(() => {
+    const secs = [...document.querySelectorAll('.asset-section')];
+    const proj = secs[0];
+    return {
+      count: (proj?.querySelector('.asset-section-count')?.textContent || '').trim(),
+      refs: (proj?.querySelector('.asset-refs')?.textContent || '').trim(),
+      sceneHasRef: JSON.stringify(window.__sceneStore.getState().scene).includes('bc-img://asset/')
+    };
+  });
+  ok('左键插入后素材进入「项目素材」段', projAfter.count === '1', JSON.stringify(projAfter));
+  ok('项目素材上有引用次数角标', projAfter.refs === '1', projAfter.refs);
+  ok('插入的是容器内引用 bc-img://asset/…（不是绝对路径）', projAfter.sceneHasRef === true);
+
+  // ── ④ 右键菜单 + 预览 ─────────────────────────────────────────────
+  const tile = win.locator('.asset-section').nth(1).locator('.asset-item').first();
+  await tile.click({ button: 'right' });
+  await sleep(350);
+  const menu = await win.evaluate(() => {
+    const m = document.querySelector('.asset-menu');
+    return m ? [...m.querySelectorAll('.asset-menu-item')].map((b) => (b.textContent || '').trim()) : null;
+  });
+  ok('右键弹出菜单（预览 / 插入到画布 / 删除素材）',
+    Array.isArray(menu) && menu.some((t) => t.includes('预览')) && menu.some((t) => t.includes('插入')) && menu.some((t) => t.includes('删除')),
+    JSON.stringify(menu));
+
+  await win.locator('.asset-menu-item', { hasText: '预览' }).first().click();
+  await sleep(600);
+  const preview = await win.evaluate(() => {
+    const el = document.querySelector('.asset-preview');
+    if (!el) return null;
+    const bar = [...el.querySelectorAll('.asset-preview-bar button')].map((b) => (b.textContent || '').trim());
+    return { open: true, hasImg: !!el.querySelector('.asset-preview-img'), bar };
+  });
+  ok('预览是全屏看图（有图片 + 缩放工具条）', Boolean(preview) && preview.hasImg === true, JSON.stringify(preview));
+  ok('预览工具条有 放大 / 缩小 / 适应窗口', Boolean(preview) && preview.bar.includes('适应窗口') === true, JSON.stringify(preview && preview.bar));
+
+  // Ctrl + 滚轮缩放
+  const zoomBefore = await win.evaluate(() => (document.querySelector('.asset-preview-pct')?.textContent || '').trim());
+  await win.mouse.move(720, 450);
+  await win.keyboard.down('Control');
+  await win.mouse.wheel(0, -240);
+  await win.keyboard.up('Control');
+  await sleep(350);
+  const zoomAfter = await win.evaluate(() => (document.querySelector('.asset-preview-pct')?.textContent || '').trim());
+  ok('Ctrl+滚轮放大（百分比变化）', zoomBefore !== zoomAfter, `${zoomBefore} → ${zoomAfter}`);
+
+  await win.keyboard.press('Escape');
+  await sleep(400);
+  ok('Esc 退出预览', await win.evaluate(() => !document.querySelector('.asset-preview')));
+
+  // ── ⑤ 删除：清引用 + 文件真的没了 ─────────────────────────────────
+  const delTarget = await win.evaluate(() => {
+    const secs = [...document.querySelectorAll('.asset-section')];
+    const proj = secs[0]?.querySelector('.asset-item');
+    return proj ? (proj.getAttribute('title') || '').split('\n')[0] : '';
+  });
+  await win.locator('.asset-section').nth(0).locator('.asset-item').first().click({ button: 'right' });
+  await sleep(300);
+  await win.locator('.asset-menu-item', { hasText: '删除素材' }).first().click();
+  await sleep(500);
+  const confirmText = await win.evaluate(() => (document.querySelector('.bc-confirm')?.textContent || '').replace(/\s+/g, ''));
+  ok('删除前弹确认框，并说清有几处在引用', confirmText.includes('删除') && /引用/.test(confirmText), confirmText.slice(0, 60));
+  await win.evaluate(() => {
+    const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('删除'));
+    btn?.click();
+  });
+  await sleep(900);
+  const afterDel = await win.evaluate(() => ({
+    proj: (document.querySelector('.asset-section .asset-section-count')?.textContent || '').trim(),
+    sceneRefs: (JSON.stringify(window.__sceneStore.getState().scene).match(/bc-img:\/\/asset\//g) || []).length
+  }));
+  ok('删除后项目素材清空', afterDel.proj === '0', JSON.stringify(afterDel));
+  ok('引用被清空（不留死链）', afterDel.sceneRefs === 0, String(afterDel.sceneRefs));
+  ok('素材文件真的从库里删掉了',
+    delTarget ? !existsSync(join(ASSETS, delTarget)) : false,
+    delTarget ? `${delTarget} 存在=${existsSync(join(ASSETS, delTarget))}` : '拿不到名字');
+
+  // ── ⑥ 设置里的「素材库」──
+  await win.evaluate(() => window.dispatchEvent(new CustomEvent('bc:open-settings')));
+  await sleep(900);
+  await win.evaluate(() => {
+    const nav = [...document.querySelectorAll('.fluent-nav-item')].find((n) => (n.textContent || '').includes('素材库'));
+    nav?.click();
+  });
+  await sleep(900);
+  const settings = await win.evaluate(() => ({
+    inSettings: !!document.querySelector('.fluent-settings-page'),
+    stats: [...document.querySelectorAll('.asset-stat-grid .webdata-stat')].map((s) => (s.textContent || '').trim()),
+    grid: document.querySelectorAll('.asset-global-wrap .asset-item').length,
+    importBtn: [...document.querySelectorAll('.fluent-action-btn')].some((b) => (b.textContent || '').includes('导入素材'))
+  }));
+  ok('设置里有「素材库」一节（全局素材管理）',
+    settings.inSettings && settings.stats.length === 4 && settings.grid > 0,
+    JSON.stringify({ stats: settings.stats.length, grid: settings.grid }));
+  ok('设置里能导入素材（同一个入口）', settings.importBtn === true);
+  await win.evaluate(() => document.querySelector('.fluent-back-btn')?.click());
+  await sleep(800);
+
+  // ── ⑦ 标签上的单/多页标识 + 单→多转换 ────────────────────────────
+  const badgeBefore = await win.evaluate(() => {
+    const b = document.querySelector('.tab-item.active .tab-pages-badge');
+    return b ? { pages: b.getAttribute('data-pages'), html: b.innerHTML.includes('<svg') } : null;
+  });
+  ok('标签上有 SVG 的单/多页标识（当前是单页）',
+    Boolean(badgeBefore) && badgeBefore.pages === 'single' && badgeBefore.html === true,
+    JSON.stringify(badgeBefore));
+
+  await win.locator('.tab-item.active .tab-pages-badge').first().click();
+  await sleep(500);
+  const modal = await win.evaluate(() => {
+    const m = document.querySelector('.bc-multipage');
+    if (!m) return null;
+    return {
+      title: (m.querySelector('.bc-multipage-title')?.textContent || '').trim(),
+      text: (m.textContent || '').replace(/\s+/g, ''),
+      actions: [...m.querySelectorAll('.bc-multipage-actions button')].map((b) => (b.textContent || '').trim())
+    };
+  });
+  ok('点标识弹出全屏「转为多页项目」说明',
+    Boolean(modal) && modal.title.includes('转为多页项目') && modal.actions.some((a) => a.includes('转为多页项目')),
+    JSON.stringify(modal && modal.title));
+  ok('说明里写清了"不能变回单页"', Boolean(modal) && modal.text.includes('不能变回单页'), '');
+
+  await win.locator('.bc-multipage-actions button', { hasText: '转为多页项目' }).first().click();
+  await sleep(1000);
+  const afterConvert = await win.evaluate(() => {
+    const b = document.querySelector('.tab-item.active .tab-pages-badge');
+    const st = window.__sceneStore.getState();
+    return {
+      pages: b?.getAttribute('data-pages'),
+      num: (b?.querySelector('.tab-pages-num')?.textContent || '').trim(),
+      pageCount: (st.scene.pages || []).length || 1,
+      pageBarCount: document.querySelectorAll('.page-bar .page-chip').length,
+      modalGone: !document.querySelector('.bc-multipage')
+    };
+  });
+  ok('转换后标识变成多页并显示页数',
+    afterConvert.pages === 'multi' && afterConvert.pageCount >= 2,
+    JSON.stringify(afterConvert));
+  ok('转换后页面栏里真的有两页', afterConvert.pageBarCount >= 2, String(afterConvert.pageBarCount));
+  ok('转换弹层已关闭', afterConvert.modalGone === true);
+
+  // 多页再点：明确"转不回单页"
+  await win.locator('.tab-item.active .tab-pages-badge').first().click();
+  await sleep(450);
+  const modal2 = await win.evaluate(() => {
+    const m = document.querySelector('.bc-multipage');
+    return m ? { title: (m.querySelector('.bc-multipage-title')?.textContent || '').trim(), text: (m.textContent || '').replace(/\s+/g, '') } : null;
+  });
+  ok('多页再点标识：明确拒绝转回单页',
+    Boolean(modal2) && modal2.title.includes('已经是多页') && modal2.text.includes('不能转回单页'),
+    JSON.stringify(modal2 && modal2.title));
+  await win.locator('.bc-multipage-actions button', { hasText: '知道了' }).first().click();
+  await sleep(300);
+
+  ok('全程零页面错误', errs.length === 0, errs.slice(0, 2).join(' || '));
+
+  await app.close();
+  console.log(`\n===== 素材库 + 多页标识：${pass}/${pass + fail} 通过 =====`);
+  if (fail) process.exitCode = 1;
+}
+
+main().catch((e) => { console.error('FAILED:', e); process.exit(1); });

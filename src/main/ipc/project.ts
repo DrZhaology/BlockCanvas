@@ -20,7 +20,7 @@ import {
 import { readSession, writeSession } from '../session';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
-import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache } from '../assets';
+import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset } from '../assets';
 import { probeCodec, codecAdvice } from '../codecProbe';
 import { isAbsolutePathAny } from '../paths';
 import { showOpenDialog, showSaveDialog } from './context';
@@ -63,6 +63,12 @@ export function registerProjectIpc(): void {
 
   // v0.4.5：素材库（图库面板）—— 列出缓存里的素材 / 导入新素材
   ipcMain.handle('assets:list', () => listAssetCache());
+
+  /**
+   * v0.4.7 第 8 批：素材面板右键删除。
+   * 引用它的元素由渲染层先清空（可撤销），这里只负责把文件与缩略图从库里删掉。
+   */
+  ipcMain.handle('assets:delete', (_evt, name: string) => deleteCachedAsset(String(name ?? '')));
 
   /**
    * v0.4.6（R6-18）：媒体编码探测 —— 挂载 `<video>` **之前**先问一句"这个编码现在能解吗"。

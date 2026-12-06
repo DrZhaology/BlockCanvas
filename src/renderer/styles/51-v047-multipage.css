@@ -1,0 +1,62 @@
+/* ============================================================================
+   BlockCanvas · 多页项目 UI（v0.4.7 第 8 批）
+   ----------------------------------------------------------------------------
+   只放两样：标签上的「单页 / 多页」标识、单页→多页 的全屏说明弹层。
+   页面栏（PageBar）自身的样式仍在 44-v047-pages.css，别混。
+   ============================================================================ */
+
+.tab-pages-badge {
+  display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+  height: 18px; padding: 0 3px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-muted, #94a3b8); cursor: pointer;
+  transition: color var(--dur-fast, 140ms) var(--ease-out, ease),
+              background var(--dur-fast, 140ms) var(--ease-out, ease);
+}
+.tab-pages-badge:hover { background: var(--hover, rgba(15, 23, 42, .06)); color: var(--accent, #1e88e5); }
+.tab-pages-badge.is-multi,
+.tab-item.active .tab-pages-badge { color: var(--accent, #1e88e5); }
+.tab-pages-num { font-size: 10px; line-height: 1; font-weight: 600; transform: translateY(-1px); }
+
+.bc-multipage-scrim {
+  position: fixed; inset: 0; z-index: 6500; display: grid; place-items: center;
+  padding: 24px; background: rgba(8, 12, 20, .46);
+  backdrop-filter: blur(3px); animation: bcMultipageFade 140ms var(--ease-out, ease-out);
+}
+@keyframes bcMultipageFade { from { opacity: 0; } to { opacity: 1; } }
+
+.bc-multipage {
+  width: min(460px, 92vw); padding: 22px 24px 18px;
+  border: 1px solid var(--border, #e2e8f0); border-radius: var(--r-5, 24px);
+  background: var(--bg-panel, #fff); box-shadow: 0 24px 60px rgba(8, 12, 20, .28);
+  animation: bcMultipageCard 160ms var(--ease-out, ease-out);
+}
+@keyframes bcMultipageCard {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.bc-multipage-art { display: flex; justify-content: center; margin-bottom: 10px; color: var(--accent, #1e88e5); }
+.bc-multipage-title {
+  display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px;
+  color: var(--text, #1f2937); font-size: 16px; font-weight: 600;
+}
+.bc-multipage-project {
+  max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-muted, #64748b); font-size: 12px; font-weight: 400;
+}
+.bc-multipage-desc { margin-bottom: 10px; color: var(--text, #1f2937); font-size: 13px; line-height: 1.6; }
+.bc-multipage-list {
+  margin: 0 0 16px; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.bc-multipage-list li {
+  display: flex; align-items: flex-start; gap: 8px;
+  color: var(--text-muted, #64748b); font-size: 12.5px; line-height: 1.55;
+}
+.bc-multipage-list li svg { flex-shrink: 0; margin-top: 3px; color: var(--accent, #1e88e5); }
+.bc-multipage-list li:last-child svg { color: #d97706; }
+.bc-multipage-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+html[data-bc-dark] .bc-multipage { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .bc-multipage-title,
+html[data-bc-dark] .bc-multipage-desc { color: #e5e7eb; }

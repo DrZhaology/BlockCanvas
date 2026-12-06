@@ -20,6 +20,7 @@ import { Select } from '@comp/ui/Select';
 import { readCanvasDefaults, writeCanvasDefaults } from '@lib/canvasDefaults';
 import { WebDataSection } from './WebDataSection';
 import { BackupPanel } from './BackupPanel';
+import { GlobalAssetsSection } from './assets/GlobalAssetsSection';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -34,6 +35,7 @@ function formatBytes(bytes: number): string {
 export type SettingsSection =
   | 'personalization'
   | 'canvas'
+  | 'assets'
   | 'editor'
   | 'storage'
   | 'toolbar'
@@ -355,12 +357,23 @@ export function Settings(props: Props) {
       items: [
         { id: 'personalization', label: '个性化与外观', svg: 'palette', desc: '深浅主题、同类高亮、技巧提示' },
         { id: 'canvas', label: '画布默认', svg: 'pageReset', desc: '新画布的默认行为：白边清零、标题段距重置' },
-        { id: 'storage', label: '存储与自动备份', svg: 'database', desc: '备份周期、快照数量、便携 data/ 目录' },
-        // v0.4.7 第 5 批：只在网页版出现（数据在浏览器里，管理方式完全不同）
+        // v0.4.7 第 8 批：全局素材管理（底部面板里是"边做边用"，这里是"我的素材仓库"）
+        { id: 'assets', label: '素材库', svg: 'image', desc: '导入、预览、删除全局素材' },
+        /**
+         * 「存储与自动备份」是**桌面端专属**的（v0.4.7 第 8 批修）。
+         *
+         * 用户原话：「网页版的占用部分为空的时候，显示的是电脑桌面端的页面但是什么都没有」。
+         * 真因：网页版把这一项也列进了导航，点进去是桌面端那套「运行缓存 / 占用明细 /
+         * 自动备份策略 / 便携 data 目录」，而浏览器宿主里这些接口全返回空（没有 data 目录、
+         * 没有 Chromium 缓存可清），于是就成了一张什么都没有的桌面页面。
+         * 网页版的数据管理在「网页版数据」那一节，这里直接不列（不是禁用，是不出现）。
+         */
         ...(isWeb
           ? [{ id: 'webdata' as SettingsSection, label: '网页版数据', svg: 'database' as IconName, desc: '存在哪、会不会丢、备份与清空' }]
-          : []),
-        { id: 'extensions', label: '扩展与插件中心', svg: 'puzzle', desc: '管理、启停、导入插件与模板资源包' },
+          : [
+            { id: 'storage' as SettingsSection, label: '存储与自动备份', svg: 'database' as IconName, desc: '备份周期、快照数量、便携 data/ 目录' },
+            { id: 'extensions' as SettingsSection, label: '扩展与插件中心', svg: 'puzzle' as IconName, desc: '管理、启停、导入插件与模板资源包' }
+          ]),
         { id: 'about', label: '关于与系统', svg: 'info', desc: '版本号、开源协议与技术栈' }
       ]
     },
@@ -744,6 +757,9 @@ export function Settings(props: Props) {
               </div>
             </>
           )}
+
+          {/* ——— 1c. 素材库（v0.4.7 第 8 批：全局素材管理） ——— */}
+          {active === 'assets' && <GlobalAssetsSection />}
 
           {/* ——— 2. 编辑器与画布 ——— */}
           {active === 'editor' && (

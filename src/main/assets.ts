@@ -338,3 +338,32 @@ export function importAssetToCache(srcPath: string): CachedAsset | null {
     return null;
   }
 }
+
+/**
+ * 从素材库里删掉一个素材（v0.4.7 第 8 批，素材面板右键删除用）。
+ *
+ * 只删**缓存文件 + 它的缩略图**：工程容器（.bcproj）里那份不受影响 ——
+ * 下次保存工程时如果还有元素引用它，会被重新收集回来（引用已由界面先清空）。
+ * 名字走白名单校验（只允许 cache/assets 下的纯文件名），避免路径穿越。
+ */
+export function deleteCachedAsset(name: string): { ok: boolean; error?: string } {
+  try {
+    const clean = String(name ?? '').replace(/^\/+/, '').trim();
+    if (!clean) return { ok: false, error: '素材名为空' };
+    if (clean.includes('..') || clean.includes('/') || clean.includes('\\')) {
+      return { ok: false, error: '素材名不合法' };
+    }
+    const dir = assetCacheDir();
+    const file = join(dir, clean);
+    if (!existsSync(file)) return { ok: false, error: '这个素材已经不在库里了' };
+    unlinkSync(file);
+    // 缩略图是可再生的附属文件：跟着一起删，免得留下孤儿
+    try {
+      const thumb = join(thumbCacheDir(), thumbNameOf(clean));
+      if (existsSync(thumb)) unlinkSync(thumb);
+    } catch { /* 缩略图删不掉不影响主流程 */ }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}

@@ -5,112 +5,88 @@
    BackupPanel 组件，所以样式只需要这一份。
 
    刻意写得很短：卡片本体、标题、描述、按钮全部复用已有的 .fluent-card /
-   .fluent-card-info / .fluent-action-btn，这里只补"这套控件原来没有的东西"：
-     · 卡片里的「包含历史快照」开关（一行内联的复选框 + 文案）
-     · 选好文件后的导入计划（清单摘要 + 三选一策略 + 操作按钮）
-     · 导入结果块（成功/跳过/失败分行）
-   颜色一律走 token 或 color-mix(accent)，深色主题自动跟着变，不写第二套。
+   .fluent-card-info，这里只补这套控件原来没有的东西（导出卡的强调样式、
+   快照开关那一行、导入计划、导入结果）。颜色一律走 token 或 color-mix(accent)，
+   深色主题自动跟着变，不写第二套。
    ============================================================================ */
 
-.backup-ctrl {
-  gap: 10px;
+.backup-ctrl { gap: 10px; }
+
+/* 导出卡：抬一档视觉（用户反馈"不知道这个按钮是干什么的"） */
+.backup-hero {
+  border-color: color-mix(in srgb, var(--accent, #1e88e5) 38%, var(--border, #e2e8f0));
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--accent, #1e88e5) 7%, transparent),
+      color-mix(in srgb, var(--accent, #1e88e5) 2%, transparent)),
+    var(--bg-panel, #fff);
 }
+.backup-hero:hover { border-color: color-mix(in srgb, var(--accent, #1e88e5) 55%, var(--border, #e2e8f0)); }
+
+.backup-chip {
+  display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 14%, transparent);
+  color: var(--accent, #1e88e5); font-family: var(--font-mono, Consolas, monospace);
+  font-size: 11px; font-weight: 600; vertical-align: 1px;
+}
+
+.backup-switch-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.backup-switch-text {
+  display: flex; flex-direction: column; gap: 2px;
+  color: var(--text, #1f2937); font-size: 12.5px; line-height: 1.45;
+}
+.backup-switch-hint { color: var(--text-muted, #64748b); font-size: 11.5px; }
 
 .backup-plan {
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--r-3, 14px);
+  margin: 0 0 14px; padding: 12px 14px;
+  border: 1px solid var(--border, #e2e8f0); border-radius: var(--r-3, 14px);
   background: var(--bg-panel, #fff);
 }
-
 .backup-plan-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-  color: var(--text, #1f2937);
-  font-size: 13px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+  margin-bottom: 8px; color: var(--text, #1f2937); font-size: 13px;
 }
-
 .backup-plan-meta { color: var(--text-muted, #64748b); font-size: 12px; }
-
 .backup-plan-warn {
-  margin-bottom: 8px;
-  padding: 6px 10px;
-  border-radius: var(--r-2, 10px);
+  margin-bottom: 8px; padding: 6px 10px; border-radius: var(--r-2, 10px);
   background: color-mix(in srgb, #d97706 12%, transparent);
-  color: #b45309;
-  font-size: 12px;
-  line-height: 1.5;
+  color: #b45309; font-size: 12px; line-height: 1.5;
 }
-
-.backup-plan-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 6px;
-}
+.backup-plan-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 
 .backup-mode-btn {
-  min-height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: var(--r-2, 10px);
-  background: var(--bg-panel, #fff);
-  color: var(--text, #1f2937);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
+  min-height: 30px; padding: 0 12px;
+  border: 1px solid var(--border, #e2e8f0); border-radius: var(--r-2, 10px);
+  background: var(--bg-panel, #fff); color: var(--text, #1f2937);
+  font: inherit; font-size: 12.5px; cursor: pointer;
   transition: background var(--dur-fast, 140ms) var(--ease-out, ease),
               border-color var(--dur-fast, 140ms) var(--ease-out, ease),
               color var(--dur-fast, 140ms) var(--ease-out, ease);
 }
-
 .backup-mode-btn:hover { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
-
 .backup-mode-btn.is-active {
   border-color: var(--accent, #1e88e5);
   background: color-mix(in srgb, var(--accent, #1e88e5) 12%, transparent);
   color: var(--accent, #1e88e5);
 }
 
-.backup-plan-hint {
-  margin-bottom: 10px;
-  color: var(--text-muted, #64748b);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
+.backup-plan-hint { margin-bottom: 10px; color: var(--text-muted, #64748b); font-size: 12px; line-height: 1.5; }
 .backup-plan-actions { display: flex; gap: 8px; align-items: center; }
 
 .backup-result {
-  margin: 0 0 14px;
-  padding: 10px 14px;
+  margin: 0 0 14px; padding: 10px 14px;
   border-left: 3px solid var(--accent, #1e88e5);
   border-radius: 0 var(--r-2, 10px) var(--r-2, 10px) 0;
   background: color-mix(in srgb, var(--accent, #1e88e5) 6%, transparent);
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: 12.5px; line-height: 1.6;
 }
-
-.backup-result-title {
-  margin-bottom: 4px;
-  color: var(--text, #1f2937);
-  font-weight: 600;
-}
-
+.backup-result-title { margin-bottom: 4px; color: var(--text, #1f2937); font-weight: 600; }
 .backup-result-row { color: var(--text-muted, #64748b); word-break: break-all; }
-
 .backup-result-bad { color: #b91c1c; }
 
 .backup-msg {
-  margin: 0 0 14px;
-  color: var(--accent, #1e88e5);
-  font-size: 12.5px;
-  line-height: 1.6;
-  word-break: break-all;
+  margin: 0 0 14px; color: var(--accent, #1e88e5);
+  font-size: 12.5px; line-height: 1.6; word-break: break-all;
 }
 
 html[data-bc-dark] .backup-result-bad { color: #f87171; }
