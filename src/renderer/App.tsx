@@ -45,6 +45,7 @@ import { PortraitLayers } from '@comp/portrait/PortraitLayers';
 import { TabCloseGuard } from '@comp/TabCloseGuard';
 import { ConfirmHost } from '@comp/ConfirmHost';
 import { OverlayScrim } from '@comp/OverlayScrim';
+import { BackupModal } from '@comp/BackupModal';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
@@ -1211,6 +1212,8 @@ export default function App() {
       {/* v0.4.7 第 10 批：全局遮罩单例（永远挂着，只用 opacity 过渡）→ 连续弹窗之间不再闪黑 */}
       <OverlayScrim />
       <ConfirmHost />
+      {/* v0.4.7 第 13 批：导入 .bcbak 改成全局弹窗（设置页 / 菜单 / 双击文件都走它） */}
+      <BackupModal />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}
       <LoadingScreen />

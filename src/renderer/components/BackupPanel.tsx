@@ -40,7 +40,13 @@ const MODE_LABEL: Record<ImportMode, { label: string; hint: string }> = {
   keep: { label: '两个都留', hint: '同名工程自动改名为「原名 (1)」，两份都保留' }
 };
 
-export function BackupPanel() {
+export function BackupPanel(props: { variant?: 'all' | 'export' | 'import' }) {
+  /**
+   * v0.4.7 第 13 批（用户："导入 .bcbak 改成全局高优先级弹窗，设置页下方不再出现导入按钮"）：
+   * 同一个组件按 variant 拆成两半 —— 设置页只用 export，导入那一半搬进 BackupModal。
+   * 这样两处共用同一套读清单 / 冲突策略 / 结果展示逻辑，不会各写一份再走偏。
+   */
+  const variant = props.variant ?? 'all';
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [includeSnapshots, setIncludeSnapshots] = useState<boolean>(() => {
@@ -178,6 +184,7 @@ export function BackupPanel() {
           · 卡片用强调色底 + 强调色描边，与上下那些"清理缓存"的普通卡区分开；
           · 「包含历史快照」不再是一颗裸开关，而是带文案说明的一行（开关旁边就写着它在干什么）。
       */}
+      {variant !== 'import' && (
       <div className="fluent-card backup-card backup-hero">
         <div className="fluent-card-icon"><Icon name="download" /></div>
         <div className="fluent-card-info">
@@ -214,8 +221,11 @@ export function BackupPanel() {
           </button>
         </div>
       </div>
+      )}
 
-      <div className="fluent-card backup-card">
+      {variant !== 'export' && (
+      <>
+      <div className="fluent-card backup-card backup-import-card">
         <div className="fluent-card-icon"><Icon name="importFolder" /></div>
         <div className="fluent-card-info">
           <div className="fluent-card-title">导入整站备份（.bcbak）</div>
@@ -299,6 +309,8 @@ export function BackupPanel() {
             <div className="backup-result-row">未识别目录（已跳过）：{result.unknownSections.join('、')}</div>
           )}
         </div>
+      )}
+      </>
       )}
 
       {msg && <div className="backup-msg">{msg}</div>}

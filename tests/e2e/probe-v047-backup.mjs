@@ -133,12 +133,40 @@ async function main() {
     const ui = await win.evaluate(() => ({
       inSettings: !!document.querySelector('.fluent-settings-page'),
       hasExport: !!document.querySelector('.backup-export-btn'),
-      hasInspect: !!document.querySelector('.backup-inspect-btn'),
+      // 第 13 批：导入 UI 搬进全局弹窗，设置页只留一个入口按钮
+      hasImportEntry: !!document.querySelector('.backup-import-entry'),
       hasToggle: !!document.querySelector('.backup-snapshot-toggle'),
       toggle: document.querySelector('.backup-snapshot-toggle')?.checked ?? null,
       text: (document.querySelector('.fluent-content')?.textContent || '').replace(/\s+/g, '')
     }));
-    ok('设置里有整站备份入口（桌面端）', ui.inSettings && ui.hasExport && ui.hasInspect, JSON.stringify(ui).slice(0, 120));
+    ok('设置里有整站备份入口（导出 + 导入弹窗入口）',
+      ui.inSettings && ui.hasExport && ui.hasImportEntry, JSON.stringify(ui).slice(0, 120));
+    ok('导入不再内联在设置页（设置页里没有「选择备份文件」按钮）',
+      await win.evaluate(() => !document.querySelector('.fluent-settings-page .backup-inspect-btn')));
+
+    // 点入口 → 全局弹窗打开，里面才有「选择备份文件」
+    await win.evaluate(() => {
+      const btn = [...document.querySelectorAll('.backup-import-entry button')][0];
+      btn?.click();
+    });
+    await sleep(600);
+    const modal = await win.evaluate(() => {
+      const dlg = document.querySelector('.bcbak-dialog');
+      return {
+        open: Boolean(dlg),
+        hasInspect: Boolean(dlg?.querySelector('.backup-inspect-btn')),
+        title: (dlg?.querySelector('.bcbak-dialog-title')?.textContent || '').trim(),
+        z: dlg ? getComputedStyle(dlg.parentElement).zIndex : ''
+      };
+    });
+    ok('点入口打开全局导入弹窗（里面才是导入流程）',
+      modal.open && modal.hasInspect, JSON.stringify(modal));
+    ok('弹窗层级高于全局遮罩（6100）且低于确认框（9998）',
+      Number(modal.z) > 6100 && Number(modal.z) < 9998, modal.z);
+    await win.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await sleep(500);
+    ok('Esc 能关掉导入弹窗',
+      await win.evaluate(() => !document.querySelector('.bcbak-dialog') || document.querySelector('.bcbak-dialog')?.getAttribute('data-state') === 'closing'));
     ok('设置里的备份开关默认关闭', ui.hasToggle && ui.toggle === false, String(ui.toggle));
     ok('设置里写明是 .bcbak 且与网页版通用',
       ui.text.includes('.bcbak') && ui.text.includes('互相都能导入'), ui.text.slice(0, 80));

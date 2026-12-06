@@ -1273,7 +1273,25 @@ export function Settings(props: Props) {
                   }
                 />
               </div>
-              <BackupPanel />
+              <BackupPanel variant="export" />
+
+              {/* v0.4.7 第 13 批：导入从"设置页内联"改成全局弹窗，这里只留一个入口 */}
+              <div className="fluent-card backup-card backup-import-entry">
+                <div className="fluent-card-icon"><Icon name="importFolder" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">导入整站备份（.bcbak）</div>
+                  <div className="fluent-card-desc">
+                    在弹窗里先看清单、再选冲突处理方式，最后才真正写入。双击 .bcbak 文件也会直接打开这个弹窗。
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <button
+                    type="button"
+                    className="fluent-action-btn"
+                    onClick={() => window.dispatchEvent(new CustomEvent('bc:open-backup-import'))}
+                  >打开导入弹窗…</button>
+                </div>
+              </div>
             </>
           )}
 

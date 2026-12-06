@@ -163,8 +163,25 @@ export function WebDataSection() {
       )}
 
       <div className="fluent-group-title">备份与清理</div>
-      {/* v0.4.7 第 7 批：备份换成 .bcbak（与桌面版同一套格式、同一个面板） */}
-      <BackupPanel />
+      {/* v0.4.7 第 7 批：备份换成 .bcbak（与桌面版同一套格式、同一个面板）
+          第 13 批：导入改成全局弹窗，这里只留导出 + 一个入口（与桌面端一致） */}
+      <BackupPanel variant="export" />
+      <div className="fluent-card backup-card backup-import-entry">
+        <div className="fluent-card-icon"><Icon name="importFolder" /></div>
+        <div className="fluent-card-info">
+          <div className="fluent-card-title">导入整站备份（.bcbak）</div>
+          <div className="fluent-card-desc">
+            在弹窗里先看清单、再选冲突处理方式，最后才真正写入。
+          </div>
+        </div>
+        <div className="fluent-card-ctrl">
+          <button
+            type="button"
+            className="fluent-action-btn"
+            onClick={() => window.dispatchEvent(new CustomEvent('bc:open-backup-import'))}
+          >打开导入弹窗…</button>
+        </div>
+      </div>
 
       <div className="fluent-card">
         <div className="fluent-card-icon"><Icon name="trash" /></div>
