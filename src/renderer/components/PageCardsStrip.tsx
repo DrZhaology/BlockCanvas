@@ -26,8 +26,10 @@ export function PageCardsStrip(props: {
   projectName: string;
   onBack: () => void;
   onOpenInfo: () => void;
+  /** 退出卡片模式时先保留它演一段收起动画，再卸载（避免闪一下） */
+  leaving?: boolean;
 }) {
-  const { projectName, onBack, onOpenInfo } = props;
+  const { projectName, onBack, onOpenInfo, leaving } = props;
   const scene = useScene((s) => s.scene);
   const addPage = useScene((s) => s.addPage);
   const removePage = useScene((s) => s.removePage);
@@ -111,7 +113,7 @@ export function PageCardsStrip(props: {
   };
 
   return (
-    <div className="page-cards" data-page-count={pages.length} data-cards-for={projectName}>
+    <div className={"page-cards" + (leaving ? " is-leaving" : "")} data-page-count={pages.length} data-cards-for={projectName}>
       {/* 返回：回到项目标签条（已停留的页面不变）。它本身就是"当前项目"的代表，
           所以沿用 .tab-item.active 的视觉，并保留单/多页标识。 */}
       <div
@@ -127,7 +129,6 @@ export function PageCardsStrip(props: {
       >
         <Icon name="chevronLeft" size={13} />
         <span className="page-cards-back-text">返回</span>
-        <TabPagesBadge pages={pages.length} onClick={onOpenInfo} />
       </div>
 
       <div className="page-cards-strip bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>
@@ -142,6 +143,7 @@ export function PageCardsStrip(props: {
               aria-selected={isActive}
               data-page-id={p.id}
               data-active={isActive ? '1' : undefined}
+              style={{ ['--i']: String(pages.findIndex((x) => x.id === p.id)) } as React.CSSProperties}
               className={
                 'page-card tab-item'
                 + (isActive ? ' is-active active' : '')
@@ -207,6 +209,12 @@ export function PageCardsStrip(props: {
         <button type="button" className="tab-add-inline page-card-add" title="新建页面" onClick={addNewPage}>
           <Icon name="plus" size={15} />
         </button>
+      </div>
+
+      {/* 页数 / 多页说明入口：从返回按钮上挪出来，避免"想点返回却点到它"（用户反馈） */}
+      <div className="page-cards-info">
+        <span className="page-cards-info-num">{pages.length} 页</span>
+        <TabPagesBadge pages={pages.length} onClick={onOpenInfo} />
       </div>
     </div>
   );

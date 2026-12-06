@@ -176,6 +176,11 @@ interface TabState {
   newTab: (name?: string, scene?: SceneGraph, filePath?: string | null, history?: { past?: SceneGraph[]; future?: SceneGraph[] }, kind?: TabKind, snapshot?: SnapshotRef) => string;
   closeTab: (tabId: string) => boolean;
   switchTab: (tabId: string) => void;
+  /**
+   * 拖动排序（v0.4.7 第 12 批）：把某个标签移到指定下标。
+   * 只重排数组、不切标签、不动场景 —— 拖动过程中会高频调用，必须是纯重排。
+   */
+  reorderTab: (tabId: string, toIndex: number) => void;
   updateActiveTabScene: (scene: SceneGraph, markDirty?: boolean) => void;
   onSceneChange: (scene: SceneGraph, isContentModified: boolean) => void;
   markActiveTabDirty: (isDirty?: boolean) => void;
@@ -306,6 +311,23 @@ export const useTabStore = create<TabState>((set, get) => ({
     restoreHistory(target.history);
     // 等下一帧让 subscribe 走完后再解除标记
     nextFrame(() => { isSwitchingTab = false; });
+    debouncePersistSession(get);
+  },
+
+  /**
+   * 拖动排序（v0.4.7 第 12 批）：把标签移到指定下标。
+   * 拖动过程中会高频调用 → 只做数组重排 + 持久化会话，不碰场景/激活标签。
+   */
+  reorderTab: (tabId: string, toIndex: number) => {
+    const st = get();
+    const from = st.tabs.findIndex((t) => t.id === tabId);
+    if (from < 0) return;
+    const to = Math.max(0, Math.min(st.tabs.length - 1, toIndex));
+    if (to === from) return;
+    const next = st.tabs.slice();
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    set({ tabs: next });
     debouncePersistSession(get);
   },
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTabStore, isEmptyProject, type ProjectTab } from '@store/tabStore';
 import { useScene } from '@store/sceneStore';
 import { pageCount } from '@shared/scenePages';
@@ -53,6 +53,21 @@ export function ProjectTabBar() {
   const [converting, setConverting] = useState(false);
 
   /**
+   * v0.4.7 第 12 批：长按拖动排序（模仿 Edge）。
+   *   pressTimer：按住 180ms 才进入拖动（避免和"点击切标签"打架）；
+   *   drag：记录起始 X、被拖标签、它开始时的下标、宽度、以及"将要落到的下标"。
+   * 拖动过程中**不改 DOM 顺序**，只用 translateX 让被拖的跟着手走、其余按落点让位；
+   * 松手时才真的 reorderTab —— 这样不会因为高频重排把点击/滚动搞乱。
+   */
+  const [drag, setDrag] = useState<{ id: string; startX: number; from: number; to: number; step: number } | null>(null);
+  const dragRef = useRef<typeof drag>(null);
+  dragRef.current = drag;
+  const pressTimer = useRef(0);
+  const suppressedClick = useRef(false);
+  const actionsRef = useRef<HTMLDivElement | null>(null);
+  const actionsRect = useRef<DOMRect | null>(null);
+
+  /**
    * v0.4.7 第 9 批：**页面卡片模式**（用户："进入多页面的标签的时候，整个上方的标签栏
    * 瞬间变化，变成这个多页面项目的各个页面…最左侧放一个返回按钮"）。
    *
@@ -77,7 +92,96 @@ export function ProjectTabBar() {
     setTabsBarFor(null);
   }, [activeTabId]);
 
+  /**
+   * 动作按钮（新建 / 返回首页）的"让位"动画：
+   * 标签数量一变，按钮的位置会整体平移（它是 flex 里跟在最后一张卡后面的）。
+   * 浏览器不会给布局位移做过渡，所以用 FLIP：先记旧位置，渲染后量新位置，反向位移再归零。
+   */
+  useLayoutEffect(() => {
+    const el = actionsRef.current;
+    if (!el) { actionsRect.current = null; return; }
+    const now = el.getBoundingClientRect();
+    const prev = actionsRect.current;
+    actionsRect.current = now;
+    if (!prev) return;
+    const dx = prev.left - now.left;
+    if (Math.abs(dx) < 1) return;
+    el.style.transition = "none";
+    el.style.transform = `translateX(${dx}px)`;
+    requestAnimationFrame(() => {
+      el.style.transition = "transform 200ms cubic-bezier(.2,0,0,1)";
+      el.style.transform = "";
+    });
+  }, [tabs.length]);
+
+  /** 开始拖动前先确认是"按住不动"（长按）：移动超过 6px 就取消长按，算普通点击/滚动 */
+  const beginPress = (e: React.PointerEvent, tab: ProjectTab, idx: number) => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget as HTMLElement;
+    const rects = Array.from(el.parentElement?.querySelectorAll<HTMLElement>(".tab-item") ?? []);
+    const startX = e.clientX;
+    window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      const own = el.getBoundingClientRect();
+      // 步长 = 自己宽度 + gap（用相邻两张的差值算，宽度不一致时也稳妥）
+      const nextEl = rects[idx + 1] ?? rects[idx - 1];
+      const step = nextEl ? Math.abs(nextEl.getBoundingClientRect().left - own.left) : own.width + 2;
+      suppressedClick.current = true;
+      setDrag({ id: tab.id, startX, from: idx, to: idx, step: Math.max(24, step) });
+    }, 180);
+  };
+
+  const endPress = () => {
+    window.clearTimeout(pressTimer.current);
+  };
+
+  // 拖动期间监听 window：算出落点下标（松手才提交）
+  useEffect(() => {
+    if (!drag) return;
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const delta = e.clientX - d.startX;
+      const shift = Math.round(delta / d.step);
+      const last = useTabStore.getState().tabs.length - 1;
+      const to = Math.max(0, Math.min(last, d.from + shift));
+      if (to !== d.to) setDrag({ ...d, to });
+    };
+    const onUp = () => {
+      const d = dragRef.current;
+      window.clearTimeout(pressTimer.current);
+      if (d && d.to !== d.from) useTabStore.getState().reorderTab(d.id, d.to);
+      setDrag(null);
+      // 松手后短时间内不要触发"点击切标签"
+      window.setTimeout(() => { suppressedClick.current = false; }, 60);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setDrag(null); suppressedClick.current = false; } };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drag]);
+
+  /** 拖动时每张标签的位移：被拖的跟手，其余按落点让位（Edge 的手感） */
+  const dragOffsetOf = (idx: number, id: string): string | undefined => {
+    if (!drag) return undefined;
+    if (id === drag.id) {
+      const delta = drag.to === drag.from ? 0 : (drag.to - drag.from) * drag.step;
+      return `translateX(${delta}px) scale(1.02)`;
+    }
+    if (drag.to > drag.from && idx > drag.from && idx <= drag.to) return `translateX(${-drag.step}px)`;
+    if (drag.to < drag.from && idx >= drag.to && idx < drag.from) return `translateX(${drag.step}px)`;
+    return undefined;
+  };
+
   const goTab = (tab: ProjectTab) => {
+    if (suppressedClick.current) return;
     if (tab.id === useTabStore.getState().activeTabId) {
       // 点自己：多页项目 = 再次进入页面卡片（单页项目点了没别的意思）
       setTabsBarFor((cur) => (cur === tab.id ? null : cur));
@@ -231,12 +335,13 @@ export function ProjectTabBar() {
       data-bc-avoid="tabbar"
       data-bar={cardsMode ? 'pages' : 'tabs'}
     >
-      {cardsMode && activeTabObj ? (
+      {(cardsMode || split === 'out') && activeTabObj && (
         <>
           <PageCardsStrip
             projectName={activeTabObj.name}
             onBack={() => setTabsBarFor(activeTabId)}
             onOpenInfo={() => openPagesModal(activeTabObj)}
+            leaving={!cardsMode}
           />
           {/*
             分裂动画窗口（用户要求：两侧标签飞出 → 卡片展开）。
@@ -262,7 +367,9 @@ export function ProjectTabBar() {
             </div>
           )}
         </>
-      ) : (
+      )}
+      {/* 退出卡片时：卡片留一帧演"收起"，标签同时从两侧飞回来（同帧同屏，所以不会闪） */}
+      {!cardsMode && (
         <div className={"tab-strip bc-hscroll" + (overflow ? " has-overflow" : "")} ref={stripRef}>
           {tabs.map((tab, idx) => {
             const isActive = tab.id === activeTabId;
@@ -274,9 +381,15 @@ export function ProjectTabBar() {
             return (
               <div
                 key={tab.id}
-                className={"tab-item" + (isActive ? " active" : "") + (tab.isDirty ? " is-dirty" : "") + (tab.kind === 'snapshot' ? " is-snapshot" : "") + (closingId === tab.id ? " is-closing" : "") + (split ? " is-flying" : "")}
-                style={split ? ({ ["--fly"]: String(flyDir * 130) + "%" } as React.CSSProperties) : undefined}
+                className={"tab-item" + (isActive ? " active" : "") + (tab.isDirty ? " is-dirty" : "") + (tab.kind === 'snapshot' ? " is-snapshot" : "") + (closingId === tab.id ? " is-closing" : "") + (split ? " is-flying" : "") + (drag?.id === tab.id ? " is-dragging" : "") + (drag && drag.id !== tab.id ? " is-shifting" : "")}
+                style={{
+                  ...(split ? { ['--fly']: String(flyDir * 130) + '%' } as React.CSSProperties : {}),
+                  ...(dragOffsetOf(idx, tab.id) ? { transform: dragOffsetOf(idx, tab.id) } : {})
+                }}
                 onClick={() => goTab(tab)}
+                onPointerDown={(e) => beginPress(e, tab, idx)}
+                onPointerUp={endPress}
+                onPointerLeave={endPress}
                 onDoubleClick={(e) => { if (tab.kind !== 'snapshot') startRename(e, tab); }}
                 title={tab.kind === 'snapshot'
                   ? `${tab.name}\n只读快照预览（不可保存，关闭时不会提示保存）`
@@ -337,7 +450,7 @@ export function ProjectTabBar() {
 
           {/* v0.4.7 第 10 批（用户要求）：新建 + 返回首页都搬进标签条里、紧跟最后一张卡片；
               卡片往右长的时候它们跟着走（不再钉死在最右边）。顺序按用户选的：新建 · 返回首页。 */}
-          <div className="tab-strip-actions">
+          <div className="tab-strip-actions" ref={actionsRef}>
             <button
               className="tab-add-inline"
               onClick={() => newTab()}

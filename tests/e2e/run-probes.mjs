@@ -119,7 +119,9 @@ const PROBES = [
   // v0.4.7 第 7 批：整站备份 .bcbak（默认不带快照 / 可选全量 / 三种冲突策略 / 未知目录不丢）
   'probe-v047-backup',
   // v0.4.7 第 8 批：素材库改版（两段 / 无限滚动 / 右键预览与删除 / 设置里的管理器）+ 标签单多页标识
-  'probe-v047-assets'
+  'probe-v047-assets',
+  // v0.4.7 第 12 批：标签长按拖动排序 / 动作按钮让位 / 页标签分裂入场 / 返回不闪
+  'probe-v047-tabdrag'
 ];
 
 const args = process.argv.slice(2);

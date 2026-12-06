@@ -161,3 +161,69 @@ html[data-bc-anim='off'] .tab-strip-ghost { display: none; }
   animation: bcTabFloatIn 220ms var(--ease-out, ease-out) both;
 }
 .home-resume:hover { background: color-mix(in srgb, var(--accent, #1e88e5) 16%, var(--bg-panel, #fff)); }
+
+/* ===== 第 12 批：拖动排序 / 按钮让位 / 页标签"分裂"入场 / 返回按钮 ===== */
+
+/* —— 长按拖动 —— */
+.tab-item { will-change: transform; }
+.tab-item.is-dragging {
+  z-index: 6;
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 10px 24px rgba(8, 12, 20, .18), 0 2px 6px rgba(8, 12, 20, .10);
+}
+.tab-item.is-shifting { transition: transform 170ms cubic-bezier(.2, 0, 0, 1); }
+.tab-item:active { cursor: grabbing; }
+
+/* 动作按钮（新建 / 返回首页）的让位过渡：transform 由 JS 的 FLIP 写 */
+.tab-strip-actions { will-change: transform; }
+
+/* —— 页面标签：从"返回按钮"那一侧像开花一样依次展开（用户要的"分裂"） —— */
+.project-tab-bar.is-page-cards .page-cards-strip .page-card {
+  animation: bcPageTabBurst 320ms cubic-bezier(.2, .9, .25, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+  transform-origin: left center;
+}
+@keyframes bcPageTabBurst {
+  from { opacity: 0; transform: translateX(-26px) scaleX(.55) scaleY(.86); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 返回按钮：卡片栏最左，进入时也走同一套"浮入 + 轻微放大" */
+.page-cards .page-cards-back {
+  animation: bcBackIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+@keyframes bcBackIn {
+  from { opacity: 0; transform: translateX(-10px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 退出卡片：整条"收回去"（保留一帧，避免和标签飞回抢同一帧而闪） */
+.page-cards.is-leaving {
+  animation: bcCardsLeave 220ms var(--ease-in, ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes bcCardsLeave {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scaleX(.72) translateX(-18px); transform-origin: left center; }
+}
+
+/* 页数 / 多页说明入口（从返回按钮挪出来，靠右放，避免误点） */
+.page-cards-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 6px;
+}
+.page-cards-info-num {
+  color: var(--text-3, #94a3b8);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+html[data-bc-anim='off'] .tab-item.is-shifting,
+html[data-bc-anim='off'] .page-card,
+html[data-bc-anim='off'] .page-cards-back,
+html[data-bc-anim='off'] .page-cards.is-leaving { transition: none; animation: none; }

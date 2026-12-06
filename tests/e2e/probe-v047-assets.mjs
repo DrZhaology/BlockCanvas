@@ -351,7 +351,7 @@ async function main() {
 
   // ── ⑦ 标签上的单/多页标识 + 单→多转换 ────────────────────────────
   const badgeBefore = await win.evaluate(() => {
-    const b = document.querySelector('.tab-item.active .tab-pages-badge');
+    const b = document.querySelector('.page-cards-info .tab-pages-badge') || document.querySelector('.tab-item.active .tab-pages-badge');
     return b ? { pages: b.getAttribute('data-pages'), html: b.innerHTML.includes('<svg') } : null;
   });
   ok('标签上有 SVG 的单/多页标识（当前是单页）',
@@ -377,7 +377,7 @@ async function main() {
   await win.locator('.bc-multipage-actions button', { hasText: '转为多页项目' }).first().click();
   await sleep(1000);
   const afterConvert = await win.evaluate(() => {
-    const b = document.querySelector('.tab-item.active .tab-pages-badge');
+    const b = document.querySelector('.page-cards-info .tab-pages-badge') || document.querySelector('.tab-item.active .tab-pages-badge');
     const st = window.__sceneStore.getState();
     return {
       pages: b?.getAttribute('data-pages'),
@@ -395,7 +395,7 @@ async function main() {
   ok('转换弹层已关闭', afterConvert.modalGone === true);
 
   // 多页再点：明确"转不回单页"
-  await win.locator('.tab-item.active .tab-pages-badge').first().click();
+  await (win.locator('.page-cards-info .tab-pages-badge, .tab-item.active .tab-pages-badge').first()).click();
   await sleep(450);
   const modal2 = await win.evaluate(() => {
     const m = document.querySelector('.bc-multipage');

@@ -78,6 +78,7 @@ const snap = () => {
     hasAddCard: !!document.querySelector('.page-card-add'),
     hasBack: !!document.querySelector('.page-cards-back'),
     backBadge: document.querySelector('.page-cards-back .tab-pages-badge')?.getAttribute('data-pages') || '',
+    infoBadge: document.querySelector('.page-cards-info .tab-pages-badge')?.getAttribute('data-pages') || '',
     editingCard: !!document.querySelector('.page-card-input'),
     // 场景事实
     pageCount: st.pageCount(),
@@ -213,8 +214,8 @@ async function main() {
   check('每张卡片都带导出文件名', s4.cardPaths.length === 2 && s4.cardPaths.every((p) => /\.html?$/i.test(p)),
     JSON.stringify(s4.cardPaths));
   check('卡片栏有「＋ 新页」与「返回」', s4.hasAddCard === true && s4.hasBack === true);
-  check('返回按钮顶着当前项目的单/多页标识（多页；点它弹"已经是多页"）',
-    s4.backBadge === 'multi', `badge=${s4.backBadge}`);
+  check('当前项目的单/多页标识在右侧信息区（不再挤在返回按钮上，避免误点）',
+    s4.infoBadge === 'multi', `badge=${s4.infoBadge} backBadge=${s4.backBadge}`);
   check('卡片栏与项目标签条同高（不改变外壳预算）', Math.abs(s4.tabBarHeight - tabBarH) <= 1, `${s4.tabBarHeight} vs ${tabBarH}`);
   check('多页时也没有细页栏（整条已删，不是收起）', s4.legacyPageBar === 0, `page-bar=${s4.legacyPageBar}`);
   check('标签条里的新建按钮在卡片模式下不渲染（入口是卡片末尾的 ＋ 新页）',
