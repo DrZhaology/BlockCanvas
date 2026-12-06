@@ -1,15 +1,15 @@
 /* ============================================================================
-   BlockCanvas · 标签栏动效与左侧按钮（v0.4.7 第 10 批）
+   BlockCanvas · 标签栏动效与左侧按钮（v0.4.7 第 10 批 → 第 13 批重排）
    ----------------------------------------------------------------------------
-   用户这一轮点名要的：
-     · 新建 / 返回首页两个按钮搬进标签条、紧跟最后一张卡片，卡片变多时它们跟着走；
-     · 新标签「从下往上浮上来」；关标签「向下退出」；会话焦点切换要丝滑；
-     · 单页项目的 SVG 平时不显示，鼠标浮在标签上才出现；多页项目一直显示；
-     · 点多页项目：两侧标签以非线性动画向左右飞出，随后卡片展开分裂成页面卡片；
-     · 多页卡片里的页面标签，外观与项目标签一致（复用同一套 .tab-item 视觉）。
+   第 10 批做的：新建/返回首页按钮搬进标签条、新标签上浮、关标签下退、单页标识 hover 才显示。
+   第 13 批按用户口述把「进入 / 退出多页」的动画顺序整条重排（顺序见下），
+   并把拖动排序改成 Edge 手感（跟手 + 浮在最上层 + 其余自适应让位 + 放下即落位）。
    ============================================================================ */
 
 /* —— 标签条里的两个动作按钮（紧跟最后一张卡片） —— */
+/* 退出多页时卡片栏要绝对定位浮在标签条上，所以外层必须建立包含块 */
+.project-tab-bar { position: relative; }
+
 .tab-strip-actions {
   display: inline-flex;
   align-items: center;
@@ -44,15 +44,22 @@
 .tab-add-inline:active,
 .tab-home-inline:active { transform: scale(.94); }
 
-/* —— 标签本身：进场/关闭/焦点都要过渡（之前是硬切） —— */
+/**
+ * 标签本身：进场/关闭/焦点都要过渡。
+ * ⚠ 进场动画的 fill 必须是 `backwards`（不是 `both`）：动画结束后若还保留
+ *   `to { transform: none }`，它的优先级高于内联 style —— 拖动时写的 translateX 会被
+ *   整个盖掉（这就是上一批"拖动看着能用、其实没跟手"的根因）。
+ */
 .tab-item {
+  position: relative;
   transition: background var(--dur-base, 180ms) var(--ease-out, ease),
               color var(--dur-base, 180ms) var(--ease-out, ease),
               box-shadow var(--dur-base, 180ms) var(--ease-out, ease),
               border-color var(--dur-base, 180ms) var(--ease-out, ease),
               opacity var(--dur-base, 180ms) var(--ease-out, ease),
               transform var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1));
-  animation: bcTabFloatIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+  animation: bcTabFloatIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) backwards;
+  will-change: transform;
 }
 
 @keyframes bcTabFloatIn {
@@ -71,31 +78,139 @@
   to { opacity: 0; transform: translateY(14px) scale(.96); }
 }
 
-/* 分裂动画窗口：两侧标签向左右飞出去（非线性：先慢后快） */
-.project-tab-bar.is-splitting.split-in .tab-item.is-flying {
-  animation: bcTabFlyOut 320ms cubic-bezier(.5, -0.2, .7, 1) forwards;
+/* —— 长按拖动（edge 手感，见 lib/tabDrag.ts） —— */
+.tab-item.is-dragging,
+.page-card.is-dragging {
+  z-index: 20;
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 12px 26px rgba(8, 12, 20, .20), 0 2px 6px rgba(8, 12, 20, .12);
+  animation: none;
+  /* 抬起后不要被标签条的滚动/裁切影响观感 */
+  pointer-events: none;
 }
-@keyframes bcTabFlyOut {
+/* 松手后滑到自己该在的槽位（170ms 与 hook 里的延后一致） */
+.tab-item.is-settling,
+.page-card.is-settling {
+  transition: transform 170ms cubic-bezier(.2, 0, 0, 1);
+}
+.tab-item.is-shifting,
+.page-card.is-shifting {
+  transition: transform 170ms cubic-bezier(.2, 0, 0, 1);
+  animation: none;
+}
+.tab-item:active { cursor: grabbing; }
+.tab-strip-actions { will-change: transform; }
+
+/* ============================================================================
+   进入多页（in-sink → in-burst → in-ready，共 640ms）
+   ============================================================================ */
+
+/* ① 其他标签向下移动、消失在标签页栏；当前那张多页标签保持不动 */
+.project-tab-bar.split-in-sink .tab-item:not(.active),
+.project-tab-bar.split-in-sink .tab-strip-actions {
+  animation: bcTabSink 170ms cubic-bezier(.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+@keyframes bcTabSink {
   from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateX(var(--fly, 130%)) scale(.94); }
+  to { opacity: 0; transform: translateY(30px) scale(.94); }
 }
 
-/* 退出卡片（返回标签条）：标签从两侧飞回来 */
-.project-tab-bar.is-splitting.split-out .tab-item {
-  animation: bcTabFlyIn 300ms cubic-bezier(.2, .9, .25, 1) both;
+/* ② 多页标签分裂：整条卡片栏以"原来那张标签的位置"为原点横向展开 */
+.page-cards.is-bursting {
+  animation: bcPagesSplit 300ms cubic-bezier(.2, .9, .25, 1) both;
+  transform-origin: var(--agg-x, 0px) center;
 }
-@keyframes bcTabFlyIn {
-  from { opacity: 0; transform: translateX(var(--fly, 130%)) scale(.94); }
+@keyframes bcPagesSplit {
+  from { opacity: 0; transform: scaleX(.16); }
   to { opacity: 1; transform: none; }
 }
 
-/* 页面卡片栏展开：从中间"分裂"出来 */
-.project-tab-bar.is-page-cards .page-cards-strip,
-.project-tab-bar.is-page-cards .page-cards-strip > * {
-  animation: bcCardsExpand 300ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+/* 分裂出来的每一页依次就位 */
+.page-cards.is-bursting .page-card {
+  animation: bcPageCardIn 240ms cubic-bezier(.2, .9, .25, 1) both;
+  animation-delay: calc(var(--i, 0) * 40ms + 80ms);
 }
-@keyframes bcCardsExpand {
-  from { opacity: 0; transform: scaleX(.6) translateY(-2px); transform-origin: left center; }
+@keyframes bcPageCardIn {
+  from { opacity: 0; transform: translateX(-14px) scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ③ 左侧返回 / ＋ / 页数标识淡入（分裂期间先藏着） */
+.page-cards.is-bursting .page-cards-back,
+.page-cards.is-bursting .page-card-add,
+.page-cards.is-bursting .page-cards-info { opacity: 0; }
+.page-cards.is-ready .page-cards-back { animation: bcBackIn 240ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; }
+.page-cards.is-ready .page-card-add,
+.page-cards.is-ready .page-cards-info { animation: bcFadeIn 200ms var(--ease-out, ease-out) both; }
+
+@keyframes bcBackIn {
+  from { opacity: 0; transform: translateX(-10px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes bcFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ============================================================================
+   退出多页（out-fade → out-merge → out-rise，共 720ms）
+   ============================================================================ */
+
+/* ① 返回 / ＋ 先淡出（用户：左侧的返回和 + 号淡出） */
+.page-cards.is-fading .page-cards-back,
+.page-cards.is-fading .page-card-add,
+.page-cards.is-fading .page-cards-info {
+  animation: bcFadeOut 120ms var(--ease-in, ease-in) forwards;
+  pointer-events: none;
+}
+
+/* ② 所有页面聚合，合成一个多页标签，落点 = 进入前那张标签所在的位置 */
+.page-cards.is-merging {
+  animation: bcPagesMerge 240ms cubic-bezier(.45, 0, .9, 1) both;
+  transform-origin: var(--agg-x, 0px) center;
+  pointer-events: none;
+}
+.page-cards.is-merging .page-cards-back,
+.page-cards.is-merging .page-card-add,
+.page-cards.is-merging .page-cards-info { opacity: 0; }
+.page-cards.is-merging .page-card { animation: none; }
+@keyframes bcPagesMerge {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scaleX(.12); }
+}
+
+/* 退出期间卡片栏浮在标签条上（标签条要同时在场，二者不能平分宽度） */
+.project-tab-bar.is-exiting .page-cards {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  height: 100%;
+  z-index: 4;
+}
+/* 淡出 / 聚合两档里标签条先不可见；升回档才露出来 */
+.project-tab-bar.split-out-fade .tab-strip { opacity: 0; pointer-events: none; }
+.project-tab-bar.split-out-fade .tab-item { animation: none; }
+.project-tab-bar.split-out-merge .tab-item { animation: none; }
+.project-tab-bar.split-out-merge .tab-item:not(.active) { opacity: 0; }
+
+/* ③ 其他标签往上出现（从下升回原位，离当前标签越远越晚） */
+.project-tab-bar.split-out-rise .tab-item:not(.active) {
+  animation: bcTabRise 300ms cubic-bezier(.2, 0, 0, 1) both;
+  animation-delay: calc(var(--rise-i, 0) * 26ms);
+}
+.project-tab-bar.split-out-rise .tab-strip-actions {
+  animation: bcFadeIn 220ms var(--ease-out, ease-out) both;
+  animation-delay: 60ms;
+}
+@keyframes bcTabRise {
+  from { opacity: 0; transform: translateY(30px) scale(.94); }
   to { opacity: 1; transform: none; }
 }
 
@@ -112,33 +227,16 @@
   transform: none;
 }
 
-/* 关掉动画时全部瞬时 */
-html[data-bc-anim='off'] .tab-item,
-html[data-bc-anim='off'] .tab-pages-badge.is-single { transition: none; animation: none; }
-html[data-bc-anim='off'] .tab-item.is-closing { animation: none; opacity: 0; }
-html[data-bc-anim='off'] .project-tab-bar.is-page-cards .page-cards-strip { animation: none; }
-/* 分裂窗口里的标签影子：绝对定位浮在卡片栏上，只负责「飞出去」 */
-.tab-strip-ghost {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 100%;
-  display: flex;
+/* 页数 / 多页说明入口（从返回按钮挪出来，靠右放，避免误点）
+   ⚠ 不再重复写「N 页」：标识里的多页图形已经带页数（用户第 13 批指出重复）。 */
+.page-cards-info {
+  display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 10px;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 3;
-}
-.tab-strip-ghost .tab-item.is-ghost {
+  gap: 4px;
   flex: 0 0 auto;
-  pointer-events: none;
-  opacity: .9;
-  animation: bcTabFlyOut 320ms cubic-bezier(.5, -0.2, .7, 1) forwards;
+  margin-left: auto;
+  padding-left: 6px;
 }
-html[data-bc-anim='off'] .tab-strip-ghost { display: none; }
 
 /* 首页左上角的「继续当前会话」：有未关闭标签时才有 */
 .home-resume {
@@ -162,68 +260,13 @@ html[data-bc-anim='off'] .tab-strip-ghost { display: none; }
 }
 .home-resume:hover { background: color-mix(in srgb, var(--accent, #1e88e5) 16%, var(--bg-panel, #fff)); }
 
-/* ===== 第 12 批：拖动排序 / 按钮让位 / 页标签"分裂"入场 / 返回按钮 ===== */
-
-/* —— 长按拖动 —— */
-.tab-item { will-change: transform; }
-.tab-item.is-dragging {
-  z-index: 6;
-  cursor: grabbing;
-  transition: none;
-  box-shadow: 0 10px 24px rgba(8, 12, 20, .18), 0 2px 6px rgba(8, 12, 20, .10);
-}
-.tab-item.is-shifting { transition: transform 170ms cubic-bezier(.2, 0, 0, 1); }
-.tab-item:active { cursor: grabbing; }
-
-/* 动作按钮（新建 / 返回首页）的让位过渡：transform 由 JS 的 FLIP 写 */
-.tab-strip-actions { will-change: transform; }
-
-/* —— 页面标签：从"返回按钮"那一侧像开花一样依次展开（用户要的"分裂"） —— */
-.project-tab-bar.is-page-cards .page-cards-strip .page-card {
-  animation: bcPageTabBurst 320ms cubic-bezier(.2, .9, .25, 1) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
-  transform-origin: left center;
-}
-@keyframes bcPageTabBurst {
-  from { opacity: 0; transform: translateX(-26px) scaleX(.55) scaleY(.86); }
-  to { opacity: 1; transform: none; }
-}
-
-/* 返回按钮：卡片栏最左，进入时也走同一套"浮入 + 轻微放大" */
-.page-cards .page-cards-back {
-  animation: bcBackIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
-}
-@keyframes bcBackIn {
-  from { opacity: 0; transform: translateX(-10px) scale(.94); }
-  to { opacity: 1; transform: none; }
-}
-
-/* 退出卡片：整条"收回去"（保留一帧，避免和标签飞回抢同一帧而闪） */
-.page-cards.is-leaving {
-  animation: bcCardsLeave 220ms var(--ease-in, ease-in) forwards;
-  pointer-events: none;
-}
-@keyframes bcCardsLeave {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: scaleX(.72) translateX(-18px); transform-origin: left center; }
-}
-
-/* 页数 / 多页说明入口（从返回按钮挪出来，靠右放，避免误点） */
-.page-cards-info {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding-left: 6px;
-}
-.page-cards-info-num {
-  color: var(--text-3, #94a3b8);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-html[data-bc-anim='off'] .tab-item.is-shifting,
+/* —— 关掉动画时全部瞬时 —— */
+html[data-bc-anim='off'] .tab-item,
+html[data-bc-anim='off'] .tab-pages-badge.is-single { transition: none; animation: none; }
+html[data-bc-anim='off'] .tab-item.is-closing { animation: none; opacity: 0; }
+html[data-bc-anim='off'] .page-cards,
 html[data-bc-anim='off'] .page-card,
 html[data-bc-anim='off'] .page-cards-back,
-html[data-bc-anim='off'] .page-cards.is-leaving { transition: none; animation: none; }
+html[data-bc-anim='off'] .page-card-add,
+html[data-bc-anim='off'] .tab-strip-actions { transition: none; animation: none; }
+html[data-bc-anim='off'] .project-tab-bar.split-in-sink .tab-item:not(.active) { opacity: 0; }

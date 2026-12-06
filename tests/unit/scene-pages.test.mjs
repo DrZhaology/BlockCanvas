@@ -18,7 +18,7 @@ const SP = await import(pathToFileURL(resolve(ROOT, 'src/shared/scenePages.ts'))
 const {
   DEFAULT_PAGE_ID, DEFAULT_PAGE_NAME, DEFAULT_PAGE_PATH,
   isSinglePage, pageCount, activePageIdOf, collectPages, toStoredScene, normalizePages,
-  addPage, removePage, renamePage, activatePage, nextPageId, normalizePagePath, uniquePagePath,
+  addPage, removePage, renamePage, reorderPage, activatePage, nextPageId, normalizePagePath, uniquePagePath,
   defaultPathForPage, pageSummary
 } = SP;
 
@@ -143,7 +143,32 @@ console.log('\n── ⑥ 删页 ──');
   ok('删页不会把 root 弄丢', !!removedInactive.root);
 }
 
-console.log('\n── ⑦ 路径与 id 的小工具 ──');
+console.log('\n── ⑦ 拖动排序（第 13 批） ──');
+{
+  const s1 = legacyScene();
+  const s2 = addPage(s1, { name: 'B', root: node('root', []) }).scene;
+  const s3 = addPage(s2, { name: 'C', root: node('root', []) }).scene;
+  const ids = () => collectPages(s3).map((p) => p.id).join(',');
+  ok('三页初始顺序', ids() === 'p_default,p1,p2', ids());
+
+  const moved = reorderPage(s3, 'p2', 0);
+  ok('把第 3 页拖到最前', collectPages(moved).map((p) => p.id).join(',') === 'p2,p_default,p1',
+    collectPages(moved).map((p) => p.id).join(','));
+  ok('排序不动当前页', activePageIdOf(moved) === 'p2', activePageIdOf(moved));
+  ok('排序后 root 还是当前页那棵树', J(moved.root) === J(s3.root));
+
+  const movedBack = reorderPage(s3, 'p_default', 2);
+  ok('把第 1 页拖到最后', collectPages(movedBack).map((p) => p.id).join(',') === 'p1,p2,p_default',
+    collectPages(movedBack).map((p) => p.id).join(','));
+
+  ok('拖到原位返回同一个对象（不产生撤销记录）', reorderPage(s3, 'p1', 1) === s3);
+  ok('越界下标自动夹取（拖到最右即原位，返回同一对象）', reorderPage(s3, 'p2', 99) === s3);
+  ok('负数下标夹到第一页', collectPages(reorderPage(s3, 'p2', -5)).map((p) => p.id).join(',') === 'p2,p_default,p1',
+    collectPages(reorderPage(s3, 'p2', -5)).map((p) => p.id).join(','));
+  ok('未知 id 原样返回', reorderPage(s3, 'nope', 0) === s3);
+}
+
+console.log('\n── ⑧ 路径与 id 的小工具 ──');
 {
   ok('nextPageId 从现有最大序号 +1', nextPageId([{ id: 'p_default' }, { id: 'p4' }]) === 'p5',
     nextPageId([{ id: 'p_default' }, { id: 'p4' }]));

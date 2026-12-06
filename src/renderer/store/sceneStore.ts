@@ -17,7 +17,7 @@ import { syncClassmates } from './scene/sync';
 import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor, createEmptyRoot } from './scene/factory';
 // v0.4.7：多页工程的页表逻辑（主进程读写工程文件时用的是同一份实现）
 import {
-  addPage as addPagePure, removePage as removePagePure, renamePage as renamePagePure,
+  addPage as addPagePure, removePage as removePagePure, renamePage as renamePagePure, reorderPage as reorderPagePure,
   activatePage as activatePagePure, pageCount as pageCountPure, type PagedSceneLike
 } from '@shared/scenePages';
 
@@ -209,6 +209,8 @@ export interface SceneStore {
   removePage: (pageId: string) => boolean;
   /** 改名 / 改导出文件名（入撤销栈） */
   renamePage: (pageId: string, patch: { name?: string; path?: string }) => void;
+  /** 拖动排序（入撤销栈；页表顺序 = 导出时目录里的先后） */
+  reorderPage: (pageId: string, toIndex: number) => void;
   /**
    * 算"切到某页之后"的场景，**不改 store**。
    * 切页要清撤销栈、且不能算内容修改 —— 这两件事分别属于 `setScene` 与
@@ -1326,6 +1328,14 @@ export const useScene = create<SceneStore>((set, get) => ({
       scene: fromPaged(renamePagePure(asPaged(st.scene), pageId, patch)),
       history: pushPast(st.history, st.scene)
     }));
+  },
+
+  reorderPage: (pageId, toIndex) => {
+    set((st) => {
+      const next = reorderPagePure(asPaged(st.scene), pageId, toIndex);
+      if (next === st.scene) return st;
+      return { scene: fromPaged(next), history: pushPast(st.history, st.scene) };
+    });
   },
 
   sceneAtPage: (pageId) => {

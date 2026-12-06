@@ -8,9 +8,9 @@
 //   ① 标签条新形态：新建 / 返回首页两个按钮**紧跟最后一张卡片**、旧 .tab-add-btn 与
 //      细页栏 .page-bar 都不再存在、标签恒有浮入动画
 //   ② 单页加页入口 = 标签上的 SVG 标识（平时 opacity:0，点击仍有效）→ 全屏说明 → 转多页
-//   ③ 进卡片时整条挂 is-splitting/split-in（MutationObserver 抓类名，不靠死等）
+//   ③ 进卡片的动画按 data-phase 走三档：in-sink（其他标签下沉）→ in-burst（分裂）→ in-ready
 //   ④ 卡片：切页 / 双击改名 / ＋ 新页 / hover × 删页（确认与撤销语义都保留）
-//   ⑤ 卡片条挂 bcCardsExpand；返回时整条 split-out、标签带 is-flying 与 --fly
+//   ⑤ 返回同样是三档：out-fade（按钮淡出）→ out-merge（页面聚合）→ out-rise（标签升回）
 //   ⑥ 返回：标签条回来、**仍停在返回前那页**；再次点该多页项目的标签 → 又进卡片
 //   ⑦ 关标签先挂 .is-closing（150ms 后才真关）
 //   ⑧ 存盘 → 重开：两页都在、名字在、manifest 标成「网站项目」；单页工程**没有** pages 字段
@@ -188,22 +188,41 @@ async function main() {
     s3.stripTabs === 2 && s3.cardsMode === false, `tabs=${s3.stripTabs} cards=${s3.cardsMode}`);
   const tabBarH = s3.tabBarHeight;
 
-  // 转换期间盯 .project-tab-bar 的类名（要抓 is-splitting/split-in）
+  // 进入多页的三档动画：标签下沉 → 卡片分裂 → 返回/＋ 淡入
+  // （第 13 批按用户口述重排；用 data-phase 抓顺序，不靠死等）
   await win.locator('.tab-item.active .tab-pages-badge').first().click({ force: true });
   await sleep(450);
   const modalText = await win.evaluate(() => (document.querySelector('.bc-multipage')?.textContent || '').replace(/\s+/g, ''));
   check('点标识弹出全屏「转为多页项目」说明', modalText.includes('转为多页项目'), modalText.slice(0, 40));
   check('说明里写清了"不能变回单页"', modalText.includes('不能变回单页'), '');
 
-  await win.evaluate(startClassWatch, '.project-tab-bar');
-  await win.locator('.bc-multipage-actions button', { hasText: '转为多页项目' }).first().click();
-  await sleep(700);
-  const splitIn = await win.evaluate(readClassWatch);
+  const enterSeq = await win.evaluate(async () => {
+    const out = { bar: [], cards: [], anims: [] };
+    const b = [...document.querySelectorAll('.bc-multipage-actions button')]
+      .find((x) => (x.textContent || '').includes('转为多页项目'));
+    b?.click();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1000) {
+      const bp = document.querySelector('.project-tab-bar')?.getAttribute('data-phase') || '';
+      if (bp && bp !== 'idle' && !out.bar.includes(bp)) out.bar.push(bp);
+      const cp = document.querySelector('.page-cards')?.getAttribute('data-phase') || '';
+      if (cp && !out.cards.includes(cp)) out.cards.push(cp);
+      const card = document.querySelector('.page-cards .page-card');
+      const an = card ? getComputedStyle(card).animationName : '';
+      if (an && an !== 'none' && !out.anims.includes(an)) out.anims.push(an);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    return out;
+  });
   const s4 = await win.evaluate(snap);
   check('转换后 store 里是 2 页', s4.pageCount === 2, `${s4.pageCount}`);
-  check('③ 进入卡片时整条标签栏挂 is-splitting + split-in（分裂动画窗口）',
-    splitIn.some((c) => c.includes('is-splitting') && c.includes('split-in')),
-    splitIn.join(' | ').slice(0, 120));
+  check('③ 进入多页按「标签下沉 → 分裂 → 按钮淡入」三档推进',
+    enterSeq.bar[0] === 'in-sink' && enterSeq.bar[1] === 'in-burst' && enterSeq.bar[2] === 'in-ready',
+    enterSeq.bar.join(' > '));
+  check('③b 页面标签逐张「分裂」入场（bcPageCardIn，按 --i 错开）',
+    enterSeq.anims.includes('bcPageCardIn'), enterSeq.anims.join(','));
+  check('③c 返回 / ＋ 要等分裂播完才淡入（burst → ready 分两档）',
+    enterSeq.cards.join('>') === 'burst>ready', enterSeq.cards.join('>'));
 
   // ── ③ 卡片栏本体 ──────────────────────────────────────────────────────
   check('顶部整条换成页面卡片（其他项目标签不再显示）',
@@ -220,8 +239,9 @@ async function main() {
   check('多页时也没有细页栏（整条已删，不是收起）', s4.legacyPageBar === 0, `page-bar=${s4.legacyPageBar}`);
   check('标签条里的新建按钮在卡片模式下不渲染（入口是卡片末尾的 ＋ 新页）',
     s4.actionsExists === false, `actions=${s4.actionsExists}`);
-  const cardsAnim = await win.evaluate(animNames);
-  check('卡片条挂"展开"动画（bcCardsExpand）', cardsAnim.stripAnim.includes('bcCardsExpand'), `anim=${cardsAnim.stripAnim}`);
+  check('卡片栏右侧不再重复写「N 页」（页数已在标识里）',
+    await win.evaluate(() => !document.querySelector('.page-cards-info-num')
+      && !!document.querySelector('.page-cards-info .tab-pages-badge')));
 
   // ── ④ 卡片操作：切页 / 改名 / ＋新页 / 删页 + 撤销 ───────────────────────
   await win.evaluate(() => {
@@ -346,16 +366,15 @@ async function main() {
   // ── ⑤ 返回（split-out）+ 再进入 ────────────────────────────────────────
   const beforeBack = await win.evaluate(snap);
   const backAnim = await win.evaluate(async () => {
-    const out = { bar: [], flying: 0, flyVar: '' };
-    const bar = document.querySelector('.project-tab-bar');
+    const out = { bar: [], cards: [] };
     const t0 = performance.now();
     document.querySelector('.page-cards-back')?.click();
-    while (performance.now() - t0 < 600) {
-      const c = bar?.className || '';
-      if (!out.bar.includes(c)) out.bar.push(c);
-      const f = document.querySelector('.tab-item.is-flying');
-      if (f) { out.flying += 1; if (!out.flyVar) out.flyVar = f.style.getPropertyValue('--fly') || ''; }
-      await new Promise((r) => setTimeout(r, 20));
+    while (performance.now() - t0 < 900) {
+      const bp = document.querySelector('.project-tab-bar')?.getAttribute('data-phase') || '';
+      if (bp && bp !== 'idle' && !out.bar.includes(bp)) out.bar.push(bp);
+      const cp = document.querySelector('.page-cards')?.getAttribute('data-phase') || '';
+      if (cp && !out.cards.includes(cp)) out.cards.push(cp);
+      await new Promise((r) => setTimeout(r, 16));
     }
     return out;
   });
@@ -365,9 +384,11 @@ async function main() {
   check('返回后仍停在返回前那一页（页面没被重置）',
     s15.activePageId === beforeBack.activePageId && s15.firstText === '只在关于页',
     `${s15.activePageId} / ${s15.firstText}`);
-  check('退出卡片时整条挂 split-out、标签带 is-flying 与 --fly（两侧飞回）',
-    backAnim.bar.some((c) => c.includes('split-out')) && backAnim.flying > 0 && /%$/.test(backAnim.flyVar),
-    `bar=${backAnim.bar.length} flying=${backAnim.flying} fly=${backAnim.flyVar}`);
+  check('退出多页按「按钮淡出 → 页面聚合 → 标签升回」三档推进（第 13 批新顺序）',
+    backAnim.bar[0] === 'out-fade' && backAnim.bar[1] === 'out-merge' && backAnim.bar[2] === 'out-rise',
+    backAnim.bar.join(' > '));
+  check('聚合前返回 / ＋ 先淡出，页面再向原位置收拢',
+    backAnim.cards.join('>') === 'fade>merge', backAnim.cards.join('>'));
   check('标签条里的新建/返回首页按钮回来了（卡片模式外一直都在）',
     s15.actionsExists === true && s15.actionsAfterLastTab === true);
 

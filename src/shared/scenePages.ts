@@ -220,6 +220,22 @@ export function renamePage<R>(scene: PagedSceneLike<R>, pageId: string, patch: {
 }
 
 /**
+ * 把某一页移到第 `toIndex` 位（拖动排序用，v0.4.7 第 13 批）。
+ * `root` 保持原样 —— collectPages 已经把当前页的最新内容写回页表了。
+ */
+export function reorderPage<R>(scene: PagedSceneLike<R>, pageId: string, toIndex: number): PagedSceneLike<R> {
+  const pages = collectPages(scene);
+  const from = pages.findIndex((p) => p.id === pageId);
+  if (from < 0) return scene;
+  const to = Math.max(0, Math.min(pages.length - 1, Math.round(toIndex)));
+  if (to === from) return scene;
+  const next = pages.slice();
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return { ...scene, pages: next, activePageId: activePageIdOf(scene), root: scene.root };
+}
+
+/**
  * 切到某一页：返回 { scene, changed }。
  * `changed === false` 表示 id 无效 / 已经是当前页（调用方别白清撤销栈）。
  * **撤销栈由调用方清**（`sceneStore.setScene` 会清），这里只管数据。

@@ -8,16 +8,19 @@
 //
 // 所以这里不再自己发明一套卡片样式，而是**直接复用主标签的 DOM 结构与类名**：
 //   .tab-item  >  .tab-rename-btn-front + .tab-title + .tab-indicator-slot(> .tab-close-btn)
-// 视觉（圆角/白底/激活态/hover/焦点）全部来自主标签那套 CSS，页面卡片只多一个
-// `.page-card` 作为"这是页面"的标记（探针也用它数页数）。
+// 视觉全部来自主标签那套 CSS，页面卡片只多一个 `.page-card` 作为"这是页面"的标记。
 //
-// 位置关系：`‹ 返回 [页面标签…] [＋]`，返回按钮在最左，且它本身也是 .tab-item（当前项目的代表，
-// 带着单/多页标识）；返回时停留在原来那一页（切页走静默载入，不会点亮未保存圆点）。
+// 第 13 批新增两件事：
+//   ① 页面标签也能**长按拖动排序**（用户："多页面项目内部，各个标签页不可拖动"）；
+//      用的是和项目标签完全相同的 `useTabDrag`，手感一致；
+//   ② 右侧不再重复写「N 页」—— 多页标识里已经有页数了（用户指出重复）。
+// ============================================================================
 import { useEffect, useRef, useState } from 'react';
 import { useScene } from '@store/sceneStore';
 import { useTabStore } from '@store/tabStore';
 import { collectPages, activePageIdOf, DEFAULT_PAGE_NAME } from '@shared/scenePages';
 import { appConfirm } from '@lib/appConfirm';
+import { useTabDrag } from '@lib/tabDrag';
 import { Icon } from './Icon';
 import { TabPagesBadge } from './TabPagesBadge';
 import type { SceneGraph } from '@lib/types';
@@ -26,10 +29,12 @@ export function PageCardsStrip(props: {
   projectName: string;
   onBack: () => void;
   onOpenInfo: () => void;
-  /** 退出卡片模式时先保留它演一段收起动画，再卸载（避免闪一下） */
-  leaving?: boolean;
+  /** 进入 / 退出动画档位（由 ProjectTabBar 的 Phase 状态机驱动） */
+  phase: 'burst' | 'ready' | 'fade' | 'merge' | null;
+  /** 进入前那张多页标签的左边位置（相对标签条内容区）—— 分裂 / 聚合的原点 */
+  aggX: number;
 }) {
-  const { projectName, onBack, onOpenInfo, leaving } = props;
+  const { projectName, onBack, onOpenInfo, phase, aggX } = props;
   const scene = useScene((s) => s.scene);
   const addPage = useScene((s) => s.addPage);
   const removePage = useScene((s) => s.removePage);
@@ -47,6 +52,12 @@ export function PageCardsStrip(props: {
   const activeId = activePageIdOf(scene);
   const canDelete = pages.length > 1;
 
+  /** 页面拖动排序：和项目标签同一套 hook / 同一套手感 */
+  const { drag, beginPress, endPress, offsetOf, suppressedClick } = useTabDrag({
+    itemSelector: '.page-card',
+    onDrop: (id, to) => useScene.getState().reorderPage(id, to)
+  });
+
   useEffect(() => {
     if (editing && inputRef.current) {
       inputRef.current.focus();
@@ -62,6 +73,7 @@ export function PageCardsStrip(props: {
 
   const switchTo = (pageId: string) => {
     if (pageId === activeId) return;
+    if (suppressedClick.current) return;
     const next = sceneAtPage(pageId);
     if (!next) return;
     useTabStore.getState().loadSceneSilently(next as SceneGraph);
@@ -112,8 +124,20 @@ export function PageCardsStrip(props: {
     doDelete(pageId);
   };
 
+  /** 档位 → CSS 类名（CSS 用的是进行时态 is-bursting / is-fading，别写错） */
+  const phaseClass = phase === 'burst' ? ' is-bursting'
+    : phase === 'ready' ? ' is-ready'
+      : phase === 'fade' ? ' is-fading'
+        : phase === 'merge' ? ' is-merging' : '';
+
   return (
-    <div className={"page-cards" + (leaving ? " is-leaving" : "")} data-page-count={pages.length} data-cards-for={projectName}>
+    <div
+      className={'page-cards' + phaseClass + (drag ? ' is-dragging-any' : '')}
+      style={{ ['--agg-x']: aggX + 'px' } as React.CSSProperties}
+      data-page-count={pages.length}
+      data-cards-for={projectName}
+      data-phase={phase ?? ''}
+    >
       {/* 返回：回到项目标签条（已停留的页面不变）。它本身就是"当前项目"的代表，
           所以沿用 .tab-item.active 的视觉，并保留单/多页标识。 */}
       <div
@@ -132,7 +156,7 @@ export function PageCardsStrip(props: {
       </div>
 
       <div className="page-cards-strip bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>
-        {pages.map((p) => {
+        {pages.map((p, idx) => {
           const isActive = p.id === activeId;
           const isEditing = editing === p.id;
           return (
@@ -143,15 +167,24 @@ export function PageCardsStrip(props: {
               aria-selected={isActive}
               data-page-id={p.id}
               data-active={isActive ? '1' : undefined}
-              style={{ ['--i']: String(pages.findIndex((x) => x.id === p.id)) } as React.CSSProperties}
+              style={{
+                ['--i']: String(idx),
+                ...(offsetOf(idx, p.id) ? { transform: offsetOf(idx, p.id) } : {})
+              } as React.CSSProperties}
               className={
                 'page-card tab-item'
                 + (isActive ? ' is-active active' : '')
                 + (isEditing ? ' is-editing' : '')
                 + (closing === p.id ? ' is-closing' : '')
+                + (drag?.id === p.id ? ' is-dragging' : '')
+                + (drag?.settling && drag.id === p.id ? ' is-settling' : '')
+                + (drag && drag.id !== p.id ? ' is-shifting' : '')
               }
-              title={`${p.name || DEFAULT_PAGE_NAME} → 导出为 ${p.path}（双击改名）`}
+              title={`${p.name || DEFAULT_PAGE_NAME} → 导出为 ${p.path}（双击改名，长按可拖动排序）`}
               onClick={() => { if (!isEditing) switchTo(p.id); }}
+              onPointerDown={(e) => beginPress(e, p.id)}
+              onPointerUp={endPress}
+              onPointerLeave={endPress}
               onDoubleClick={() => beginRename(p.id, p.name)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !isEditing) { e.preventDefault(); beginRename(p.id, p.name); }
@@ -211,9 +244,9 @@ export function PageCardsStrip(props: {
         </button>
       </div>
 
-      {/* 页数 / 多页说明入口：从返回按钮上挪出来，避免"想点返回却点到它"（用户反馈） */}
+      {/* 多页说明入口（从返回按钮上挪出来，避免"想点返回却点到它"）。
+          页数已经在标识里了，这里不再重复写「N 页」。 */}
       <div className="page-cards-info">
-        <span className="page-cards-info-num">{pages.length} 页</span>
         <TabPagesBadge pages={pages.length} onClick={onOpenInfo} />
       </div>
     </div>
