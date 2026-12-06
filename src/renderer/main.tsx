@@ -62,7 +62,9 @@ import './styles/47-v047-web.css'; // v0.4.7 第 5 批：网页版外壳（顶�
 import './styles/48-v047-backup.css'; // v0.4.7 第 7 批：整站备份面板（.bcbak，两端共用）
 import './styles/50-v047-assets.css'; // v0.4.7 第 8 批：素材库改版（两段折叠 / 无限滚动 / 右键菜单 / 预览）
 import './styles/51-v047-multipage.css'; // v0.4.7 第 8 批：多页项目 UI（标签标识 + 单→多弹层）
+import './styles/52-v047-motion.css'; // v0.4.7 第 9 批：统一进出场（遮罩/对话框/菜单/媒体）+ 网格增删动画
 import './styles/53-v047-pagecards.css'; // v0.4.7 第 9 批：页面卡片栏 + 会话页多页分组 + 放大进入
+import './styles/54-v047-assets2.css'; // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 首帧 / 波形）
 
 // v0.4.5：动画性能总督（不可见即暂停 / 掉帧自动精简 / 尊重系统"减少动态效果"）。
 // 必须在渲染之前启动：它要往 <html> 上写 data-bc-anim，避免首帧先按完整动效画一遍。

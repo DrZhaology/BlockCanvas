@@ -8,6 +8,7 @@
 //   （删到只剩一页也只是"只剩一页的多页工程"，不会退回单页结构）。
 //   这种单向操作必须先讲清楚后果 —— 所以是"铺满窗口的解释 + 一个明确的确认按钮"。
 import { createPortal } from 'react-dom';
+import { usePresence } from '@lib/motion';
 import { Icon } from './Icon';
 
 export type MultiPageModalMode = 'convert' | 'already';
@@ -23,7 +24,9 @@ export function MultiPageModal(props: {
   onConfirm?: () => void;
 }) {
   const { open, mode, pages, projectName, busy, onClose, onConfirm } = props;
-  if (!open) return null;
+  /** 出场也要播完（统一走 lib/motion 的 usePresence + .bc-mx-* 通用类） */
+  const presence = usePresence(open);
+  if (!presence.mounted) return null;
 
   const isConvert = mode === 'convert';
 
@@ -33,8 +36,14 @@ export function MultiPageModal(props: {
    * 右边被属性面板盖住"（实测截图里就是这样）。
    */
   return createPortal(
-    <div className="bc-multipage-scrim" role="dialog" aria-modal="true" aria-label="多页项目">
-      <div className="bc-multipage">
+    <div
+      className="bc-multipage-scrim bc-mx-scrim"
+      data-state={presence.state}
+      role="dialog"
+      aria-modal="true"
+      aria-label="多页项目"
+    >
+      <div className="bc-multipage bc-mx-dialog" data-state={presence.state}>
         <div className="bc-multipage-art" aria-hidden="true">
           <svg width="86" height="66" viewBox="0 0 86 66">
             <rect x="22" y="2" width="46" height="56" rx="6" fill="none" stroke="currentColor" strokeWidth="2" opacity=".38" />

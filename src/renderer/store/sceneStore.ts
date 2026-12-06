@@ -189,6 +189,12 @@ export interface SceneStore {
   setPageSec: (patch: { body?: boolean; global?: boolean }) => void;
   /** 变量面板分组开合记忆（按分组名），同样存 scene.uiState */
   setTokenGroupOpen: (group: string, open: boolean) => void;
+  /**
+   * 主动嵌入工程文件的素材名单（v0.4.7 第 9 批）。
+   * 存进 scene.embeddedAssets：保存工程时按这份名单把字节写进容器（不止"被引用的"那些）。
+   * 走撤销栈 —— 嵌入/取消嵌入也算一次可撤销的编辑。
+   */
+  setEmbeddedAssets: (list: NonNullable<SceneGraph['embeddedAssets']>) => void;
   /** 页面「全局样式」：任意 CSS 属性（key=属性名），undefined/空串 = 删除该属性；走撤销栈 */
   setBodyExtra: (patch: Record<string, string | undefined>) => void;
   /** 基准视口高度（v0.4.6 / R6-16）：fixed 的空气墙 + 画布最小高度；走撤销栈 */
@@ -1395,6 +1401,15 @@ export const useScene = create<SceneStore>((set, get) => ({
         inspectorSec: { ...(st.scene.uiState?.inspectorSec || {}), [key]: val }
       }
     }
+  })),
+
+  /**
+   * 嵌入工程文件的素材名单（v0.4.7 第 9 批）。
+   * 这里**不走 beginStyleEdit**（那是给"连续改样式"合并撤销用的），
+   * 单独一次 set 就已经是一条撤销记录：用户按一次 Ctrl+Z 就能撤回嵌入。
+   */
+  setEmbeddedAssets: (list) => set((st) => ({
+    scene: { ...st.scene, embeddedAssets: list }
   }))
 }));
 

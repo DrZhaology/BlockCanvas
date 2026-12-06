@@ -100,8 +100,12 @@ export const DOMAIN_OF = {
   '50-v047-assets.css': 'element',
   // v0.4.7 第 8 批：多页项目 UI（标签单/多页标识 + 单→多转换弹层）
   '51-v047-multipage.css': 'shell',
+  // v0.4.7 第 9 批：统一进出场（遮罩/对话框/锚点面板/全屏媒体）+ 素材网格增删动画
+  '52-v047-motion.css': 'overlay',
   // v0.4.7 第 9 批：页面卡片栏（标签条整条换成页卡片）+ 会话页多页分组 + 放大进入
-  '53-v047-pagecards.css': 'shell'
+  '53-v047-pagecards.css': 'shell',
+  // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 视频首帧 / 音频波形）
+  '54-v047-assets2.css': 'element'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

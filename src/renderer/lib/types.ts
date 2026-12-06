@@ -334,4 +334,22 @@ export interface SceneGraph {
     /** 变量面板各分组的开合记忆（按分组名记） */
     tokenGroups?: Record<string, boolean>;
   };
+  /**
+   * 主动嵌入工程文件的素材（v0.4.7 第 9 批）。
+   *
+   * 为什么需要这个字段：保存工程时只会**自动收集被元素引用**的素材；
+   * 用户右键「嵌入项目文件」是"我现在就想把它装进工程里"（哪怕还没插到页面），
+   * 这样迁移/发给别人时一定是全的。条目里同时记：
+   *   · name：素材库里的文件名（容器内路径 assets/<name>）
+   *   · originalPath：本机的绝对位置（参考用，换机器会失效，但便于"找回原图"）
+   *   · src：HTML 里引用的相对位置（导出时写 assets/<name>）
+   *   · compressed：是否经过压缩（>5MB 图片用户选择压缩时写 true）
+   */
+  embeddedAssets?: {
+    name: string;
+    src: string;
+    originalPath?: string;
+    bytes?: number;
+    compressed?: boolean;
+  }[];
 }

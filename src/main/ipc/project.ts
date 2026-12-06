@@ -10,9 +10,9 @@
 //   2. **删除工程只删数据不动备份**（备份另有清理入口，用户可能想抢救）；
 //   3. **改名只改文件名，不改容器里的项目名** —— 项目名（标签页标题）与文件名是两件事；
 //   4. **会话写入要轻**：它每几秒就可能写一次，不能走工程那套重流程。
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, nativeImage } from 'electron';
 import { join } from 'node:path';
-import { existsSync, unlinkSync, statSync, renameSync, readdirSync } from 'node:fs';
+import { existsSync, unlinkSync, statSync, renameSync, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import {
   dataRoot, listProjects, listProjectBackups, saveProjectSnapshotFile, deleteProjectBackupFolder,
   forgetExternalProject, readAppConfig, registerExternalProject
@@ -20,7 +20,7 @@ import {
 import { readSession, writeSession } from '../session';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
-import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset } from '../assets';
+import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir } from '../assets';
 import { probeCodec, codecAdvice } from '../codecProbe';
 import { isAbsolutePathAny } from '../paths';
 import { showOpenDialog, showSaveDialog } from './context';
@@ -69,6 +69,56 @@ export function registerProjectIpc(): void {
    * 引用它的元素由渲染层先清空（可撤销），这里只负责把文件与缩略图从库里删掉。
    */
   ipcMain.handle('assets:delete', (_evt, name: string) => deleteCachedAsset(String(name ?? '')));
+
+  /**
+   * v0.4.7 第 9 批：把一张大图压小（嵌进工程前用）。
+   *
+   * 规则（用户口述）：
+   *   · 质量 85% 的 JPG；
+   *   · 若任一边 > 4000px，把**最长边**压到 4000px 以内并保持宽高比；
+   *   · 两条可同时触发，也可只触发前者。
+   * 用 Electron 的 nativeImage（编码走 Chromium 自带的编解码器），不引第三方库；
+   * 压缩结果作为**新素材**入库（`原hash-c85.jpg`），不动原文件 —— 用户还能反悔。
+   */
+  ipcMain.handle('assets:compress', (_evt, name: string, opts?: { quality?: number; maxSide?: number }) => {
+    const clean = String(name ?? '').replace(/^\/+/, '').trim();
+    if (!clean || clean.includes('..') || /[\\/]/.test(clean)) return { ok: false, error: '素材名不合法' };
+    const src = join(assetCacheDir(), clean);
+    if (!existsSync(src)) return { ok: false, error: '这个素材不在库里了' };
+    try {
+      const before = statSync(src).size;
+      const img = nativeImage.createFromPath(src);
+      if (img.isEmpty()) return { ok: false, error: '这个文件不是图片，没法压缩' };
+      const q = Math.min(95, Math.max(40, Math.round(Number(opts?.quality) || 85)));
+      const maxSide = Math.max(320, Math.round(Number(opts?.maxSide) || 4000));
+      const s0 = img.getSize();
+      const ratio = Math.min(1, maxSide / Math.max(s0.width || 1, s0.height || 1));
+      const out = ratio < 1
+        ? img.resize({
+          width: Math.max(1, Math.round((s0.width || 1) * ratio)),
+          height: Math.max(1, Math.round((s0.height || 1) * ratio)),
+          quality: 'good'
+        })
+        : img;
+      const buf = out.toJPEG(q);
+      if (!buf || buf.length === 0) return { ok: false, error: '压缩失败（编码器没给出结果）' };
+      const outName = `${clean.replace(/\.[^.]+$/, '')}-c${q}.jpg`;
+      writeFileSync(join(assetCacheDir(), outName), buf);
+      const s1 = out.getSize();
+      return {
+        ok: true,
+        name: outName,
+        bytes: buf.length,
+        before,
+        width: s1.width,
+        height: s1.height,
+        quality: q,
+        downscaled: ratio < 1
+      };
+    } catch (e) {
+      return { ok: false, error: String((e as Error)?.message ?? e) };
+    }
+  });
 
   /**
    * v0.4.6（R6-18）：媒体编码探测 —— 挂载 `<video>` **之前**先问一句"这个编码现在能解吗"。
@@ -199,6 +249,24 @@ export function registerProjectIpc(): void {
         collectedAssets = collected.assets;
         missingAssets = collected.missing;
       } catch { /* 收集失败就按原样保存，至少不丢工程 */ }
+
+      /**
+       * v0.4.7 第 9 批：用户主动「嵌入项目文件」的素材也要进容器。
+       *
+       * `collectSceneAssets()` 只收**被元素引用**的素材；而"嵌入"的语义是
+       * "我现在就想把它装进工程里"（哪怕还没插到页面）。所以这里按 scene.embeddedAssets
+       * 再补一遍：库里还在的读出来塞进 assets/，已经有的跳过（同一份 sha1 天然去重）。
+       */
+      try {
+        const embedded = (projectData.scene as { embeddedAssets?: { name?: string }[] } | undefined)?.embeddedAssets ?? [];
+        for (const e of embedded) {
+          const nm = String(e?.name ?? '').trim();
+          if (!nm || collectedAssets.some((a) => a.name === nm)) continue;
+          const full = join(assetCacheDir(), nm);
+          if (!existsSync(full)) { missingAssets.push(nm); continue; }
+          collectedAssets.push({ name: nm, data: readFileSync(full) });
+        }
+      } catch { /* 补嵌失败不影响主存盘 */ }
 
       // v2：写 ZIP 容器（manifest.json + scene.json + assets/），原子替换、自动继承 createdAt
       const w = writeProject(targetPath, {

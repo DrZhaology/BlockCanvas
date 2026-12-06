@@ -82,9 +82,8 @@ html[data-bc-anim='off'] .asset-skel { animation: none; }
 .asset-preview {
   position: fixed; inset: 0; z-index: 6600; display: flex;
   align-items: center; justify-content: center;
-  background: rgba(8, 12, 20, .82); animation: bcAssetFadeIn 130ms var(--ease-out, ease-out);
+  background: rgba(8, 12, 20, .82);
 }
-@keyframes bcAssetFadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .asset-preview-top {
   position: absolute; top: 0; left: 0; right: 0;

@@ -341,6 +341,21 @@ declare global {
        * 只删素材库里的文件与其缩略图；引用它的元素由渲染层先清空（可撤销）。
        */
       deleteAsset: (name: string) => Promise<{ ok: boolean; error?: string }>;
+      /**
+       * v0.4.7 第 9 批：把一张大图压小（质量 85% JPG，最长边压到 maxSide 以内、保持宽高比）。
+       * 结果是**新素材**（原名 + -c85.jpg），原文件不动；桌面端与网页端都要实现。
+       */
+      compressAsset: (name: string, opts?: { quality?: number; maxSide?: number }) => Promise<{
+        ok: boolean;
+        name?: string;
+        bytes?: number;
+        before?: number;
+        width?: number;
+        height?: number;
+        quality?: number;
+        downscaled?: boolean;
+        error?: string;
+      }>;
     };
     __sceneStore?: any;
   }

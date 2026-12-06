@@ -236,6 +236,9 @@ contextBridge.exposeInMainWorld('bc', {
   assetSrc: async (ref: string) => String(ref ?? ''),
   /** v0.4.7 第 8 批：素材面板右键删除（只删素材库里的文件与缩略图） */
   deleteAsset: (name: string) => ipcRenderer.invoke('assets:delete', name),
+  /** v0.4.7 第 9 批：图片压缩（质量 85% JPG + 最长边 4000 以内），嵌进工程前用 */
+  compressAsset: (name: string, opts?: { quality?: number; maxSide?: number }) =>
+    ipcRenderer.invoke('assets:compress', name, opts),
 
   // ============ v0.4.6：自绘窗口标题栏 ============
   //

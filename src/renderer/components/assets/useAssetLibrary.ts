@@ -1,30 +1,29 @@
 // ============================================================================
-// BlockCanvas · 素材库数据（v0.4.7 第 8 批）
+// BlockCanvas · 素材库数据（v0.4.7 第 8 批，第 9 批修引用计数与嵌入状态）
 // ----------------------------------------------------------------------------
 // 面板要同时回答两个问题：
-//   ① 「这个工程里用到哪些素材」——直接从场景里扫 `bc-img://asset/<名字>`；
-//   ② 「素材库里还有哪些」——`window.bc.listAssets()`（桌面端 = data/cache/assets，
-//      网页端 = IndexedDB assets）。
+//   ① 「这个工程里用到哪些素材」——扫场景里的 `bc-img://asset/<名字>`；
+//   ② 「素材库里还有哪些」——`window.bc.listAssets()`。
 //
-// 为什么项目素材要"扫场景"而不是"读工程容器"：
-//   · 两端共用同一份渲染层，网页端根本没有容器可读；
-//   · 多页工程的页表在 scene 顶层，扫一遍 JSON 天然覆盖所有页（用户要求"多页共用"）；
-//   · 引用计数（同一张图被 5 个元素用）只有扫场景才拿得到，删除前要告诉用户影响面。
+// ⚠ 第 9 批修掉的 bug（用户："右下角的数字只有偶数"）：
+//   旧实现直接 `JSON.stringify(scene)` 再正则数引用。而多页工程的场景里，
+//   **当前页的树存了两份**：`scene.root`（权威副本）和 `pages[i].root`（编辑期过期的那份）。
+//   于是每个引用都被数了两遍 —— 看到的永远是 2、4、6。
+//   现在按页走：当前页用 `scene.root`，其余页用各自的 `pages[i].root`，每棵树只数一次。
 //
-// 扫描用 JSON.stringify + 正则，而不是递归遍历每个字段：
-//   素材引用只会出现在字符串里（src / url(...) / background-image），递归遍历既慢又容易漏
-//   自定义字段（插件写入的、模板带来的）。字符串化后的正则对这两种都是"全命中"。
+// 嵌入状态：`scene.embeddedAssets` 里有的素材，卡片换成蓝色（项目素材段里能一眼看出来）。
 import { useCallback, useEffect, useState } from 'react';
 import { useScene } from '@store/sceneStore';
+import { activePageIdOf, collectPages } from '@shared/scenePages';
 import type { GridAsset } from './AssetGrid';
 
 /** 容器内素材引用（与桌面端一致） */
 const ASSET_REF_RE = /bc-img:\/\/asset\/([^"'\\\s)]+)/g;
 
-export function scanAssetRefs(scene: unknown): Map<string, number> {
+function countIn(tree: unknown): Map<string, number> {
   const out = new Map<string, number>();
   let text = '';
-  try { text = JSON.stringify(scene ?? {}); } catch { return out; }
+  try { text = JSON.stringify(tree ?? {}); } catch { return out; }
   ASSET_REF_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = ASSET_REF_RE.exec(text))) {
@@ -35,11 +34,29 @@ export function scanAssetRefs(scene: unknown): Map<string, number> {
   return out;
 }
 
+/**
+ * 统计当前工程里每个素材被引用的次数。
+ * 多页时**每页只算一次**（当前页用 scene.root —— 它才是权威副本）。
+ */
+export function scanAssetRefs(scene: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!scene || typeof scene !== 'object') return out;
+  const s = scene as { root?: unknown; pages?: { id: string; root?: unknown }[] };
+  const active = activePageIdOf(scene as never);
+  const pages = collectPages(scene as never);
+  if (pages.length === 0) return countIn(s.root);
+  for (const p of pages) {
+    const tree = p.id === active ? s.root : p.root;
+    for (const [name, n] of countIn(tree)) out.set(name, (out.get(name) ?? 0) + n);
+  }
+  return out;
+}
+
 export interface AssetLibraryState {
-  /** 素材库全部条目 */
   items: GridAsset[];
-  /** 当前工程实际引用的（含"缺失"占位项） */
   projectItems: GridAsset[];
+  /** 已嵌入工程文件的素材名 */
+  embedded: Set<string>;
   loading: boolean;
   reload: () => Promise<void>;
 }
@@ -70,23 +87,33 @@ export function useAssetLibrary(): AssetLibraryState {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  // 工程素材：引用计数 + 库里的元数据（库里没有的标"缺失"）
+  // 嵌入状态（场景里记着，保存时按这个名单把字节写进工程容器）
+  const embeddedList = (scene as { embeddedAssets?: { name: string }[] }).embeddedAssets ?? [];
+  const embedded = new Set(embeddedList.map((e) => e.name));
+
   const refs = scanAssetRefs(scene);
   const byName = new Map(items.map((a) => [a.name, a]));
   const projectItems: GridAsset[] = [...refs.entries()]
     .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
     .map(([name, count]) => {
       const hit = byName.get(name);
-      if (hit) return { ...hit, refs: count };
+      if (hit) return { ...hit, refs: count, embedded: embedded.has(name) };
       return {
         name,
         url: '',
         thumbUrl: null,
         kind: 'other' as const,
         missing: true,
-        refs: count
+        refs: count,
+        embedded: embedded.has(name)
       };
     });
 
-  return { items, projectItems, loading, reload };
+  return {
+    items: items.map((a) => ({ ...a, embedded: embedded.has(a.name) })),
+    projectItems,
+    embedded,
+    loading,
+    reload
+  };
 }

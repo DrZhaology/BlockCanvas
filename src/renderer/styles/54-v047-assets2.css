@@ -1,0 +1,98 @@
+/* ============================================================================
+   BlockCanvas · 素材库（第 9 批新增部分）
+   ----------------------------------------------------------------------------
+   只补这一轮新加的东西：多选条、嵌入蓝卡、视频首帧 + 播放角标、音频波形、
+   空态紧凑样式、菜单里的嵌入项、音频预览。
+   基础网格/卡片仍在 27-v045-ui.css 与 50-v047-assets.css。
+   ============================================================================ */
+
+.asset-gallery-actions { display: flex; align-items: center; gap: 6px; }
+.asset-gallery-actions .btn-mini.is-on { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); background: color-mix(in srgb, var(--accent, #1e88e5) 10%, transparent); }
+
+/* 多选条：浮在列表上方，不占额外高度（absolute 到 head 下面） */
+.asset-selbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 6px; padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent, #1e88e5) 35%, var(--border, #e2e8f0));
+  border-radius: var(--r-2, 10px);
+  background: color-mix(in srgb, var(--accent, #1e88e5) 10%, var(--bg-panel, #fff));
+  font-size: 12px;
+}
+.asset-selbar b { color: var(--accent, #1e88e5); }
+.asset-selbar .btn-mini.is-danger { color: #b91c1c; border-color: color-mix(in srgb, #b91c1c 40%, var(--border, #e2e8f0)); }
+
+/* 选中态 */
+.asset-item.is-selected { border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #1e88e5) 22%, transparent); }
+.asset-sel-tick {
+  position: absolute; top: 4px; right: 4px;
+  display: grid; place-items: center; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--accent, #1e88e5); color: #fff;
+}
+
+/* 嵌入工程文件的卡片：蓝色（用户要求"项目素材里的颜色不同，例如蓝色"） */
+.asset-item.is-embedded { border-color: #2563eb; background: color-mix(in srgb, #2563eb 7%, var(--bg-panel, #fff)); }
+.asset-item.is-embedded .asset-kind { color: #1d4ed8; font-weight: 600; }
+.asset-item.is-embedded::after {
+  content: '已嵌入';
+  position: absolute; left: 4px; top: 4px;
+  padding: 0 5px; border-radius: 999px;
+  background: #2563eb; color: #fff; font-size: 10px; line-height: 15px;
+}
+html[data-bc-dark] .asset-item.is-embedded { border-color: #3b82f6; background: color-mix(in srgb, #3b82f6 14%, #1b2231); }
+
+/* 菜单里的「嵌入 / 取消嵌入」 */
+.asset-menu-item.is-embed { color: #1d4ed8; }
+.asset-menu-item.is-embed:hover { background: color-mix(in srgb, #2563eb 10%, transparent); }
+html[data-bc-dark] .asset-menu-item.is-embed { color: #93c5fd; }
+
+/* 视频首帧 + 播放角标 */
+.asset-poster { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+.asset-play-badge {
+  position: absolute; left: 50%; top: 50%;
+  display: grid; place-items: center; width: 26px; height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: rgba(8, 12, 20, .58);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(8, 12, 20, .35);
+}
+.asset-play-badge.is-audio { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+
+/* 音频波形：64 根柱子平铺，取整块卡片高度 */
+.asset-wave {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1px; width: 100%; height: 100%; padding: 8px 6px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 6%, var(--panel-soft, #f1f5f9));
+}
+.asset-wave i {
+  flex: 1 1 0; min-width: 1px; max-width: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 72%, transparent);
+}
+.asset-wave-skel {
+  position: absolute; left: 10%; right: 10%; bottom: 30%; height: 2px;
+  border-radius: 2px; background: color-mix(in srgb, var(--text-muted, #64748b) 35%, transparent);
+}
+
+/* 空态：更紧凑（用户要求） */
+.asset-empty-hint { display: block; color: var(--text-muted, #64748b); font-size: 11px; margin-top: 2px; }
+
+/* 音频预览 */
+.asset-preview-audio-art {
+  display: grid; place-items: center; width: 96px; height: 96px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .08);
+  color: #e5eaf3;
+  animation: bcAudioPulse 2.4s var(--ease-standard, ease-in-out) infinite;
+}
+@keyframes bcAudioPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, .12); }
+  50% { transform: scale(1.04); box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); }
+}
+.asset-preview-audio-name { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e5eaf3; font-size: 13px; }
+html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
+
+/* 素材卡片要能挂角标（已存在 position:relative 的话这里补一层保险） */
+.asset-item { position: relative; }

@@ -1,5 +1,5 @@
 // ============================================================================
-// BlockCanvas · 程序内确认框的宿主（v0.4.7 第 4 批）
+// BlockCanvas · 程序内确认框的宿主（v0.4.7 第 4 批，第 9 批改成统一进出场）
 // ----------------------------------------------------------------------------
 // 背景（这是一个**一直都在，但没人发现**的坑）：
 //   `lib/appConfirm.ts` 从 v0.4.4 就定义了 `onConfirmRequest()`，
@@ -8,13 +8,16 @@
 //      `done(window.confirm(...))`
 //   也就是说：全程序十几处 `appConfirm()`（删项目 / 删页 / 清存储 / 覆盖快照…）
 //   实际弹的都是**系统原生 confirm**——正是当初用户要求"不要再用系统弹窗"要改掉的东西。
-//   （`probe-tab-close-guard` 那条"不许用原生弹窗"的断言只覆盖了关标签那条路，
-//     那条走的是 TabCloseGuard 自己的弹窗，所以一直没红。）
 //
-// 这个组件做的事很窄：注册监听 → 排队 → 用现成的 `.bc-confirm-*` 样式渲染 → 回填 Promise。
+// v0.4.7 第 9 批（用户："连续两次全局弹窗中间的黑色遮罩会关一下又回来"）：
+//   之前每次确认框都是"有内容就挂、没内容就卸载"，两个连续的 appConfirm 之间
+//   遮罩会被卸掉再挂回来 —— 那就是肉眼看到的"闪一下"。
+//   现在用 `usePresence`：出场先播完再卸载；如果下一个请求在出场期间到达，
+//   直接取消出场、遮罩原地留着只换内容。所以连续弹窗时**遮罩从头到尾只有一层**。
 // ============================================================================
 import { useEffect, useRef, useState } from 'react';
 import { onConfirmRequest, type ConfirmOptions } from '@lib/appConfirm';
+import { usePresence } from '@lib/motion';
 
 interface PendingConfirm extends ConfirmOptions {
   id: number;
@@ -57,28 +60,41 @@ export function ConfirmHost() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [curId]);
 
-  if (!cur) return null;
+  // 出场期间还要保留最后一屏内容，否则遮罩里会突然变空
+  const lastRef = useRef<PendingConfirm | null>(null);
+  if (cur) lastRef.current = cur;
+  const view = cur ?? lastRef.current;
+  const { mounted, state } = usePresence(Boolean(cur));
+
+  if (!mounted || !view) return null;
 
   // `appAlert()` 传进来的 okText 与 cancelText 相同 → 只渲染一颗按钮（不然是两个一模一样的键）
-  const single = !cur.cancelText || cur.cancelText === cur.okText;
+  const single = !view.cancelText || view.cancelText === view.okText;
 
   return (
-    <div className="bc-confirm-scrim" role="dialog" aria-modal="true" aria-label={cur.title}>
-      <div className="bc-confirm" data-confirm-id={cur.id}>
-        <div className="bc-confirm-title">{cur.title}</div>
-        {cur.body ? <div className="bc-confirm-body">{cur.body}</div> : null}
+    <div
+      className="bc-confirm-scrim bc-mx-scrim"
+      data-state={state}
+      role="dialog"
+      aria-modal="true"
+      aria-label={view.title}
+    >
+      <div className="bc-confirm bc-mx-dialog" data-state={state} data-confirm-id={view.id}>
+        <div className="bc-confirm-title">{view.title}</div>
+        {view.body ? <div className="bc-confirm-body">{view.body}</div> : null}
         <div className="bc-confirm-actions">
           <button
             ref={primaryRef}
             type="button"
-            className={'bc-confirm-btn ' + (cur.danger ? 'is-danger' : 'is-primary')}
+            className={'bc-confirm-btn ' + (view.danger ? 'is-danger' : 'is-primary')}
             onClick={() => finish(true)}
+            disabled={!cur}
           >
-            {cur.okText || '确定'}
+            {view.okText || '确定'}
           </button>
           {!single && (
-            <button type="button" className="bc-confirm-btn" onClick={() => finish(false)}>
-              {cur.cancelText || '取消'}
+            <button type="button" className="bc-confirm-btn" onClick={() => finish(false)} disabled={!cur}>
+              {view.cancelText || '取消'}
             </button>
           )}
         </div>

@@ -42,6 +42,9 @@ function seed(n) {
     // 内容哈希命名的形状（桌面端就是这样），名字不同才能当不同素材
     writeFileSync(join(ASSETS, `seed${i.toString(16).padStart(4, '0')}.png`), PNG);
   }
+  // 视频/音频：只要"卡片形态"能出来就行，所以给两个占位文件（解码失败会退回图标，不会崩）
+  writeFileSync(join(ASSETS, 'clip.mp4'), Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(64)]));
+  writeFileSync(join(ASSETS, 'tone.mp3'), Buffer.concat([Buffer.from('ID3'), Buffer.alloc(96)]));
 }
 
 async function main() {
@@ -80,12 +83,12 @@ async function main() {
   ok('素材面板分成「项目素材 / 全局素材」两段',
     panel.secs.length === 2 && panel.secs[0].title === '项目素材' && panel.secs[1].title === '全局素材',
     JSON.stringify(panel.secs));
-  ok('全局素材读到了预置的 40 个文件', panel.secs[1] && panel.secs[1].count === '40', JSON.stringify(panel.secs[1]));
+  ok('全局素材读到了预置的 42 个文件', panel.secs[1] && panel.secs[1].count === '42', JSON.stringify(panel.secs[1]));
   ok('缩略图真的渲染出来了', panel.firstThumb === true, String(panel.firstThumb));
 
   // ── ② 无限滚动：首屏只挂 36 个，滚一下就追加 ───────────────────────
   const firstBatch = panel.items;
-  ok('首屏按批次加载（没有一次性把 40 个全挂上）', firstBatch >= 36 && firstBatch < 40, String(firstBatch));
+  ok('首屏按批次加载（没有一次性把 42 个全挂上）', firstBatch >= 36 && firstBatch < 42, String(firstBatch));
   await win.evaluate(() => {
     const wrap = [...document.querySelectorAll('.asset-section')][1]?.querySelector('.asset-grid-wrap');
     if (wrap) wrap.scrollIntoView({ block: 'center' });
@@ -105,7 +108,7 @@ async function main() {
     const img = btn?.querySelector('img');
     return { name: (btn?.getAttribute('title') || '').split('\n')[0], src: img?.getAttribute('src') || '' };
   });
-  await win.locator('.asset-section').nth(1).locator('.asset-item').first().click();
+  await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').first().click();
   await sleep(800);
   const projAfter = await win.evaluate(() => {
     const secs = [...document.querySelectorAll('.asset-section')];
@@ -121,7 +124,7 @@ async function main() {
   ok('插入的是容器内引用 bc-img://asset/…（不是绝对路径）', projAfter.sceneHasRef === true);
 
   // ── ④ 右键菜单 + 预览 ─────────────────────────────────────────────
-  const tile = win.locator('.asset-section').nth(1).locator('.asset-item').first();
+  const tile = win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').first();
   await tile.click({ button: 'right' });
   await sleep(350);
   const menu = await win.evaluate(() => {
@@ -152,6 +155,32 @@ async function main() {
   await sleep(350);
   const zoomAfter = await win.evaluate(() => (document.querySelector('.asset-preview-pct')?.textContent || '').trim());
   ok('Ctrl+滚轮放大（百分比变化）', zoomBefore !== zoomAfter, `${zoomBefore} → ${zoomAfter}`);
+
+  // 平移必须被夹住：用户报过「上下滑动能把素材彻底滑出屏幕」
+  await win.keyboard.down('Control');
+  for (let i = 0; i < 5; i += 1) { await win.mouse.wheel(0, -240); await sleep(60); }
+  await win.keyboard.up('Control');
+  await sleep(300);
+  await win.mouse.move(720, 450);
+  for (let i = 0; i < 12; i += 1) { await win.mouse.wheel(0, 400); await sleep(40); }
+  await sleep(300);
+  const panClamp = await win.evaluate(() => {
+    const img = document.querySelector('.asset-preview-img');
+    const stage = document.querySelector('.asset-preview-stage');
+    if (!img || !stage) return null;
+    const t = img.style.transform || '';
+    const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)\s*scale\(([\d.]+)\)/.exec(t);
+    const sr = stage.getBoundingClientRect();
+    return {
+      x: m ? Number(m[1]) : 0,
+      y: m ? Number(m[2]) : 0,
+      z: m ? Number(m[3]) : 1,
+      stageH: Math.round(sr.height)
+    };
+  });
+  ok('平移被夹住：不会把素材整个滑出屏幕（|y| 不超过可视范围）',
+    Boolean(panClamp) && Math.abs(panClamp.y) <= panClamp.stageH,
+    JSON.stringify(panClamp));
 
   await win.keyboard.press('Escape');
   await sleep(400);
@@ -184,6 +213,103 @@ async function main() {
     delTarget ? !existsSync(join(ASSETS, delTarget)) : false,
     delTarget ? `${delTarget} 存在=${existsSync(join(ASSETS, delTarget))}` : '拿不到名字');
 
+  // ── ⑤b 引用计数必须是真实次数（用户报的"只有偶数"）──────────────────
+  // 同一张图插 3 次 → 项目素材角标应当是 3，不是 6。
+  await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    const name = document.querySelectorAll('.asset-section')[1]
+      ?.querySelector('.asset-item[data-name]')?.getAttribute('data-name') || '';
+    for (let i = 0; i < 3; i += 1) {
+      st.addElement('img');
+      const s2 = window.__sceneStore.getState();
+      const kids = s2.scene.root.children || [];
+      const fresh = kids[kids.length - 1];
+      if (fresh) s2.updateAttr(fresh.id, 'src', `bc-img://asset/${name}`);
+    }
+  });
+  await sleep(700);
+  const refCount = await win.evaluate(() => {
+    const proj = document.querySelectorAll('.asset-section')[0];
+    const tile = proj?.querySelector('.asset-item');
+    return {
+      refs: (tile?.querySelector('.asset-refs')?.textContent || '').trim(),
+      title: (tile?.getAttribute('title') || '')
+    };
+  });
+  ok('引用计数是真实次数（同一素材插 3 次 → 显示 3，不再是偶数翻倍）',
+    refCount.refs === '3', JSON.stringify(refCount));
+
+  // ── ⑤c 视频 / 音频卡片的形态 ────────────────────────────────────
+  const mediaCards = await win.evaluate(() => {
+    const tiles = [...document.querySelectorAll('.asset-section')[1].querySelectorAll('.asset-item[data-name]')];
+    const find = (n) => tiles.find((t) => t.getAttribute('data-name') === n);
+    const v = find('clip.mp4');
+    const a = find('tone.mp3');
+    return {
+      videoBadge: Boolean(v?.querySelector('.asset-play-badge')),
+      videoKind: (v?.querySelector('.asset-kind')?.textContent || '').trim(),
+      audioBadge: Boolean(a?.querySelector('.asset-play-badge.is-audio')),
+      audioKind: (a?.querySelector('.asset-kind')?.textContent || '').trim(),
+      audioWave: Boolean(a?.querySelector('.asset-wave'))
+    };
+  });
+  ok('视频卡片有播放角标、类型写「视频」',
+    mediaCards.videoBadge && mediaCards.videoKind === '视频', JSON.stringify(mediaCards));
+  ok('音频卡片有音频角标、类型写「音频」',
+    mediaCards.audioBadge && mediaCards.audioKind === '音频', JSON.stringify(mediaCards));
+
+  // ── ⑤d 多选 + 批量删除 ──────────────────────────────────────────
+  await win.locator('.asset-gallery-actions .btn-mini', { hasText: '多选' }).first().click();
+  await sleep(300);
+  await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(0).click();
+  await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(1).click();
+  await sleep(300);
+  const selbar = await win.evaluate(() => {
+    const b = document.querySelector('.asset-selbar');
+    return b ? (b.textContent || '').replace(/\s+/g, '') : '';
+  });
+  ok('多选后出现「已选 N 个」的操作条', /已选2个/.test(selbar), selbar);
+
+  const beforeBatch = (await win.evaluate(() => document.querySelectorAll('.asset-section')[1].querySelectorAll('.asset-item').length));
+  await win.locator('.asset-selbar .btn-mini.is-danger').first().click();
+  await sleep(500);
+  await win.evaluate(() => {
+    const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('删除'));
+    btn?.click();
+  });
+  await sleep(1200);
+  const afterBatch = (await win.evaluate(() => document.querySelectorAll('.asset-section')[1].querySelectorAll('.asset-item').length));
+  ok('批量删除真的少了 2 个', afterBatch === beforeBatch - 2, `${beforeBatch} → ${afterBatch}`);
+
+  // ── ⑤e 嵌入项目文件（蓝卡）+ 取消嵌入 ──────────────────────────
+  await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(0).click({ button: 'right' });
+  await sleep(350);
+  const hasEmbedItem = await win.evaluate(() =>
+    [...document.querySelectorAll('.asset-menu-item')].some((b) => (b.textContent || '').includes('嵌入项目文件')));
+  ok('右键菜单里有「嵌入项目文件」', hasEmbedItem === true);
+  await win.locator('.asset-menu-item', { hasText: '嵌入项目文件' }).first().click();
+  await sleep(900);
+  const embedded = await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    const list = st.scene.embeddedAssets || [];
+    const blue = document.querySelector('.asset-item.is-embedded');
+    return { count: list.length, name: list[0]?.name || '', blue: Boolean(blue) };
+  });
+  ok('嵌入后场景里记了名单，且卡片变成蓝色（is-embedded）',
+    embedded.count === 1 && embedded.blue === true, JSON.stringify(embedded));
+
+  await win.locator('.asset-item.is-embedded').first().click({ button: 'right' });
+  await sleep(350);
+  const hasUnembed = await win.evaluate(() =>
+    [...document.querySelectorAll('.asset-menu-item')].some((b) => (b.textContent || '').includes('取消嵌入')));
+  ok('已嵌入的素材右键变成「取消嵌入」', hasUnembed === true);
+  await win.locator('.asset-menu-item', { hasText: '取消嵌入' }).first().click();
+  await sleep(600);
+  const unembedded = await win.evaluate(() => (window.__sceneStore.getState().scene.embeddedAssets || []).length);
+  ok('取消嵌入后名单清空', unembedded === 0, String(unembedded));
+  await win.locator('.asset-gallery-actions .btn-mini', { hasText: '退出多选' }).first().click().catch(() => {});
+  await sleep(200);
+
   // ── ⑥ 设置里的「素材库」──
   await win.evaluate(() => window.dispatchEvent(new CustomEvent('bc:open-settings')));
   await sleep(900);
@@ -192,16 +318,34 @@ async function main() {
     nav?.click();
   });
   await sleep(900);
+  // 设置页里的网格是"挂载后再读库"，给一点时间（之前 900ms 偶尔还没填上）
+  await win.locator('.asset-global-wrap .asset-item').first().waitFor({ state: 'visible', timeout: 6000 }).catch(() => {});
   const settings = await win.evaluate(() => ({
     inSettings: !!document.querySelector('.fluent-settings-page'),
     stats: [...document.querySelectorAll('.asset-stat-grid .webdata-stat')].map((s) => (s.textContent || '').trim()),
     grid: document.querySelectorAll('.asset-global-wrap .asset-item').length,
+    skel: document.querySelectorAll('.asset-global-wrap .asset-skel').length,
+    empty: (document.querySelector('.asset-global-wrap .asset-empty-mini')?.textContent || '').trim(),
     importBtn: [...document.querySelectorAll('.fluent-action-btn')].some((b) => (b.textContent || '').includes('导入素材'))
   }));
   ok('设置里有「素材库」一节（全局素材管理）',
     settings.inSettings && settings.stats.length === 4 && settings.grid > 0,
-    JSON.stringify({ stats: settings.stats.length, grid: settings.grid }));
+    JSON.stringify({ stats: settings.stats.length, grid: settings.grid, skel: settings.skel, empty: settings.empty }));
   ok('设置里能导入素材（同一个入口）', settings.importBtn === true);
+
+  // 设置里删除 = 直接删，不弹全屏确认（用户明确要求）
+  const readTotal = () => win.evaluate(() => (document.querySelector('.asset-stat-grid .webdata-stat b')?.textContent || '').trim());
+  const delBefore = await readTotal();
+  await win.locator('.asset-global-wrap .asset-item').first().click({ button: 'right' });
+  await sleep(350);
+  await win.locator('.asset-menu-item', { hasText: '删除素材' }).first().click();
+  await sleep(500);
+  const noConfirm = await win.evaluate(() => !document.querySelector('.bc-confirm'));
+  await sleep(900);
+  const delAfter = await readTotal();
+  ok('设置里删除素材不弹全屏确认（直接删）', noConfirm === true);
+  ok('设置里删除后素材总数真的少了 1 个', Number(delAfter) === Number(delBefore) - 1, `${delBefore} → ${delAfter}`);
+
   await win.evaluate(() => document.querySelector('.fluent-back-btn')?.click());
   await sleep(800);
 

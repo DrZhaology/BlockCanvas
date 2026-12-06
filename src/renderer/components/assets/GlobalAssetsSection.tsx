@@ -1,17 +1,16 @@
 // ============================================================================
-// BlockCanvas · 全局素材管理（设置页，v0.4.7 第 8 批）
+// BlockCanvas · 全局素材管理（设置页，v0.4.7 第 8 批，第 9 批改成"直接删"）
 // ----------------------------------------------------------------------------
-// 用户原话：「设置里的全局素材管理」。
+// 用户原话（第 9 批）：「设置内：删除素材不是本机删除了素材，只是记录的条目删除了。
+//   所以删除的时候不要全屏弹窗了，直接就删除即可。但是画布内的全局素材保留提示。」
 //
-// 底部面板的素材库是"边做边用"，这里回答的是"我的素材仓库现在有多大、有没有垃圾"：
-//   · 顶上一排统计（数量 / 总占用 / 其中图片与音视频各多少）
-//   · 导入素材（与面板同一个 IPC）
-//   · 网格：左键=预览（管理场景不插元素，避免手滑把东西放进画布），右键=预览/删除
-// 删除逻辑与面板共用 lib/assetOps（会先清引用、可撤销）。
+// 所以这里的删除和画布里的删除**行为不同**：
+//   · 设置页 = 管理素材库本身 → 点删除直接删（只删库里的副本，不动电脑上的原文件），
+//     删完给一条 toast；引用清空这件事仍然会发生（它就在场景里），toast 里会说明。
+//   · 画布里的素材面板 = 正在编辑，误删代价大 → 保留确认框。
 import { useCallback, useState } from 'react';
 import { Icon } from '../Icon';
 import { showToast } from '@lib/toast';
-import { appConfirm } from '@lib/appConfirm';
 import { AssetGrid, type GridAsset } from './AssetGrid';
 import { AssetLightbox } from './AssetLightbox';
 import { useAssetLibrary } from './useAssetLibrary';
@@ -29,6 +28,7 @@ export function GlobalAssetsSection() {
   const { items, loading, reload } = useAssetLibrary();
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<GridAsset | null>(null);
+  const [leaving, setLeaving] = useState<Set<string>>(new Set());
 
   const totalBytes = items.reduce((n, a) => n + (a.bytes || 0), 0);
   const byKind = items.reduce<Record<string, number>>((acc, a) => {
@@ -50,21 +50,18 @@ export function GlobalAssetsSection() {
     }
   }, [busy, reload]);
 
+  /** 直接删：不弹确认；引用清空照样做（可撤销），并在 toast 里说明影响面 */
   const remove = useCallback(async (a: GridAsset) => {
     const refs = a.refs ?? 0;
-    const ok = await appConfirm({
-      title: '删除这个素材？',
-      body: `「${a.name}」会从素材库里删掉。${refs > 0 ? `\n\n当前工程有 ${refs} 处在引用它，删除后那些地方会变成空白（可以撤销）。` : ''}`,
-      okText: '删除',
-      cancelText: '取消',
-      danger: true
-    });
-    if (!ok) return;
-    if (refs > 0) clearAssetReferences(a.name);
+    setLeaving(new Set([a.name]));
+    window.setTimeout(() => setLeaving(new Set()), 170);
+    const cleared = refs > 0 ? clearAssetReferences(a.name) : 0;
     const r = await deleteAssetFromLibrary(a.name);
     if (!r.ok) { showToast('删除失败：' + (r.error || '未知原因'), 'err'); return; }
     await reload();
-    showToast('已删除');
+    showToast(cleared > 0
+      ? `已删除「${a.name}」，并清空画布上 ${cleared} 处引用（可撤销）`
+      : `已删除「${a.name}」（只删素材库里的副本，不动电脑上的原文件）`);
   }, [reload]);
 
   return (
@@ -101,12 +98,14 @@ export function GlobalAssetsSection() {
           resetKey="settings"
           onPreview={setPreview}
           onDelete={remove}
+          leaving={leaving}
           emptyText="素材库还是空的。"
           emptyHint="点上面的「导入素材…」把本机图片、视频、音频收进来。"
         />
       </div>
       <div className="fluent-hint">
-        左键预览，右键可以删除。删除前会提示有多少元素在引用它；引用会被清空，而且可以撤销。
+        左键预览，右键删除（这里直接删，不再弹确认；只删素材库里的副本，不动电脑上的原文件）。
+        如果画布正在用它，引用会被清空，这一步可以撤销。
       </div>
 
       <AssetLightbox asset={preview} onClose={() => setPreview(null)} />

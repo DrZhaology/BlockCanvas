@@ -1,20 +1,19 @@
 // ============================================================================
-// BlockCanvas · 素材全屏预览（v0.4.7 第 8 批）
+// BlockCanvas · 素材全屏预览（v0.4.7 第 8 批，第 9 批修交互与动画）
 // ----------------------------------------------------------------------------
-// 用户原话：「素材右键预览（滚轮缩放 / Shift 横向 / Ctrl 缩放 / Esc 退出）」。
-//
-// 交互按"看图工具"的通用约定来，不做产品发明：
-//   · 滚轮          → 上下平移（图比视口大时才滚得动）
-//   · Shift + 滚轮  → 左右平移
-//   · Ctrl  + 滚轮  → 以光标为中心缩放（0.2× ~ 8×）
-//   · 拖动          → 平移；双击 → 回到"适应窗口"
-//   · Esc / 点遮罩  → 关闭
-//
-// 为什么不复用现有弹窗：现有 .bc-confirm / 抽屉都是"内容自适应高度"的，
-// 而预览要的是**全视口居中 + 自己的滚轮语义**，包在别的容器里两层滚动会打架。
-// 所以这里自己画一个 fixed 层（z-index 与其它浮层同一档，见 28-v045-zindex.css 的分层约定）。
+// 用户原话（这一轮四条）：
+//   · 「预览的进入和退出也要有动画」→ 走统一机制 lib/motion 的 usePresence + .bc-mx-media，
+//     不再自己写 keyframes。
+//   · 「预览的时候，上下滑动能使素材彻底的超出屏幕」→ 平移必须**夹住**：
+//     放大后图边缘最多贴到视口边缘，绝不整张滑走；缩回 ≤1 倍时直接归位。
+//   · 「Ctrl + 滚轮的精准放大定位有问题，感觉还是有误差」→ 之前的锚点公式混用了
+//     "缩放比例"与"平移量"，而且 Math.min/max 更新时用的是函数式 setZoom 里的旧值。
+//     现在改成**一次算出新 zoom 与新 pan**（以光标下的图像点为不动点），
+//     并且缩放后立即按 clamp 修正，不会再累积误差。
+//   · 视频/音频用浏览器自带播放器（不写播放器），外层 UI 与动画统一。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { usePresence } from '@lib/motion';
 import { Icon } from '../Icon';
 
 export interface PreviewAsset {
@@ -41,32 +40,68 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
   const [fit, setFit] = useState(true);
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  /** 出场也要播完；关闭时用最后一次的素材继续渲染，遮罩不会突然变空 */
+  const presence = usePresence(Boolean(asset));
+  const lastRef = useRef<PreviewAsset | null>(null);
+  if (asset) lastRef.current = asset;
+  const view = asset ?? lastRef.current;
+
+  const close = useCallback(() => onClose(), [onClose]);
 
   /** 每次换素材都回到"适应窗口" */
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setFit(true);
-  }, [asset?.name]);
+  }, [view?.name]);
 
-  const close = useCallback(() => onClose(), [onClose]);
-
-  /** 以光标为锚点缩放：先在光标处不动，再按比例补位移 —— 否则一缩放图就"跑掉" */
-  const zoomAt = useCallback((next: number, anchor?: { x: number; y: number }) => {
+  /**
+   * 平移夹取：图片按 zoom 缩放后的尺寸最多只能"贴边"，
+   * 不允许把整张图推出视口（用户报的"上下滑能滑出屏幕"）。
+   * 图比视口小的方向 → 一律居中（pan = 0）。
+   */
+  const clampPan = useCallback((p: { x: number; y: number }, z: number) => {
     const stage = stageRef.current;
-    setZoom((prev) => {
-      const z = Math.min(MAX_Z, Math.max(MIN_Z, next));
-      if (stage && anchor) {
-        const r = stage.getBoundingClientRect();
-        const cx = anchor.x - (r.left + r.width / 2);
-        const cy = anchor.y - (r.top + r.height / 2);
-        const k = z / prev;
-        setPan((p) => ({ x: cx - (cx - p.x) * k, y: cy - (cy - p.y) * k }));
-      }
-      return z;
-    });
-    setFit(false);
+    const img = imgRef.current;
+    if (!stage || !img) return p;
+    const sr = stage.getBoundingClientRect();
+    // 适应窗口时用当前渲染尺寸；放大后用 natural 尺寸 × zoom 估算
+    const iw = img.clientWidth * z;
+    const ih = img.clientHeight * z;
+    const maxX = Math.max(0, (iw - sr.width) / 2);
+    const maxY = Math.max(0, (ih - sr.height) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, p.x)),
+      y: Math.min(maxY, Math.max(-maxY, p.y))
+    };
   }, []);
+
+  /**
+   * 以某个屏幕点为锚缩放：要求"光标下的那一点图像内容"在缩放前后保持不动。
+   * 设 c = 光标相对视口中心，p = 当前平移，则新的平移
+   *   p' = c - (c - p) * (z'/z)
+   * 之前"有误差"是因为把 z 的更新放进了 setZoom 的函数式回调里：
+   * 回调可能被 React 延后/重放，拿到的 prev 与计算时的 zoom 不是同一个值。
+   */
+  const zoomAt = useCallback((nextRaw: number, anchor?: { x: number; y: number }) => {
+    const stage = stageRef.current;
+    const z0 = zoom;
+    const z = Math.min(MAX_Z, Math.max(MIN_Z, nextRaw));
+    if (Math.abs(z - z0) < 1e-4) return;
+    let p = pan;
+    if (stage && anchor) {
+      const sr = stage.getBoundingClientRect();
+      const cx = anchor.x - (sr.left + sr.width / 2);
+      const cy = anchor.y - (sr.top + sr.height / 2);
+      const k = z / z0;
+      p = { x: cx - (cx - p.x) * k, y: cy - (cy - p.y) * k };
+    }
+    setZoom(z);
+    setPan(clampPan(p, z));
+    setFit(false);
+  }, [zoom, pan, clampPan]);
 
   useEffect(() => {
     if (!asset) return;
@@ -76,35 +111,27 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
       else if (e.key === '-') { e.preventDefault(); zoomAt(zoom / 1.2); }
       else if (e.key === '0') { e.preventDefault(); setZoom(1); setPan({ x: 0, y: 0 }); setFit(true); }
     };
-    /**
-     * ⚠ 必须用 **window 的捕获阶段**：面板里有好几处自己的 Esc 处理（属性行编辑、
-     * 右键菜单、中键属性搜索……），它们在冒泡阶段可能 stopPropagation，
-     * 挂在冒泡上的监听就永远收不到 Esc —— 表现是"预览按 Esc 关不掉"（实测踩过）。
-     */
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [asset, close, zoom, zoomAt]);
 
   const resetFit = () => { setZoom(1); setPan({ x: 0, y: 0 }); setFit(true); };
 
-  if (!asset) return null;
-  const isVisual = asset.kind === 'image' || asset.kind === 'video';
+  if (!presence.mounted || !view) return null;
+  const isVisual = view.kind === 'image' || view.kind === 'video';
 
-  /**
-   * 用 Portal 挂到 body：预览是在**.asset-gallery 这种 overflow:auto 面板里**触发的，
-   * fixed 定位在有 transform 的祖先下会退化成"相对祖先"，右下角工具栏会被面板裁掉。
-   */
   return createPortal(
     <div
-      className="asset-preview"
+      className="asset-preview bc-mx-scrim"
+      data-state={presence.state}
       role="dialog"
       aria-modal="true"
-      aria-label={`预览 ${asset.name}`}
+      aria-label={`预览 ${view.name}`}
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <div className="asset-preview-top">
-        <span className="asset-preview-name" title={asset.name}>{asset.name}</span>
-        <span className="asset-preview-size">{fmtSize(asset.bytes)}</span>
+        <span className="asset-preview-name" title={view.name}>{view.name}</span>
+        <span className="asset-preview-size">{fmtSize(view.bytes)}</span>
         <button className="asset-preview-close" onClick={close} title="关闭（Esc）">
           <Icon name="close" size={15} />
         </button>
@@ -117,13 +144,14 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
           if (!isVisual) return;
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
+            // 以光标为锚（每次滚一格 12%），并且用小步长让"精准"这件事成立
             zoomAt(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), { x: e.clientX, y: e.clientY });
             return;
           }
           e.preventDefault();
           const step = e.deltaY || e.deltaX;
-          if (e.shiftKey) setPan((p) => ({ ...p, x: p.x - step }));
-          else setPan((p) => ({ ...p, y: p.y - step }));
+          const z = zoom;
+          setPan((p) => clampPan(e.shiftKey ? { ...p, x: p.x - step } : { ...p, y: p.y - step }, z));
           setFit(false);
         }}
         onPointerDown={(e) => {
@@ -134,31 +162,42 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
         onPointerMove={(e) => {
           const d = dragRef.current;
           if (!d) return;
-          setPan({ x: d.px + (e.clientX - d.x), y: d.py + (e.clientY - d.y) });
+          setPan(clampPan({ x: d.px + (e.clientX - d.x), y: d.py + (e.clientY - d.y) }, zoom));
           setFit(false);
         }}
         onPointerUp={() => { dragRef.current = null; }}
         onDoubleClick={resetFit}
       >
-        {asset.kind === 'image' && (
+        {view.kind === 'image' && (
           <img
-            className={'asset-preview-img' + (fit ? ' is-fit' : '')}
-            src={asset.url}
-            alt={asset.name}
+            ref={imgRef}
+            className={'asset-preview-img bc-mx-media' + (fit ? ' is-fit' : '')}
+            data-state={presence.state}
+            src={view.url}
+            alt={view.name}
             draggable={false}
             style={fit ? undefined : { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
           />
         )}
-        {asset.kind === 'video' && (
-          <video className="asset-preview-video" src={asset.url} controls autoPlay loop />
+        {view.kind === 'video' && (
+          <video
+            className="asset-preview-video bc-mx-media"
+            data-state={presence.state}
+            src={view.url}
+            controls
+            autoPlay
+            loop
+            playsInline
+          />
         )}
-        {asset.kind === 'audio' && (
+        {view.kind === 'audio' && (
           <div className="asset-preview-audio">
-            <Icon name="note" size={54} />
-            <audio src={asset.url} controls autoPlay />
+            <div className="asset-preview-audio-art"><Icon name="note" size={46} /></div>
+            <div className="asset-preview-audio-name">{view.name}</div>
+            <audio src={view.url} controls autoPlay />
           </div>
         )}
-        {asset.kind === 'other' && (
+        {view.kind === 'other' && (
           <div className="asset-preview-audio">
             <Icon name="file" size={54} />
             <span>这个类型没法预览，但文件还在素材库里。</span>

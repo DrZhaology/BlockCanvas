@@ -20,19 +20,13 @@
 .bc-multipage-scrim {
   position: fixed; inset: 0; z-index: 6500; display: grid; place-items: center;
   padding: 24px; background: rgba(8, 12, 20, .46);
-  backdrop-filter: blur(3px); animation: bcMultipageFade 140ms var(--ease-out, ease-out);
+  backdrop-filter: blur(3px);
 }
-@keyframes bcMultipageFade { from { opacity: 0; } to { opacity: 1; } }
 
 .bc-multipage {
   width: min(460px, 92vw); padding: 22px 24px 18px;
   border: 1px solid var(--border, #e2e8f0); border-radius: var(--r-5, 24px);
   background: var(--bg-panel, #fff); box-shadow: 0 24px 60px rgba(8, 12, 20, .28);
-  animation: bcMultipageCard 160ms var(--ease-out, ease-out);
-}
-@keyframes bcMultipageCard {
-  from { opacity: 0; transform: translateY(8px) scale(.985); }
-  to { opacity: 1; transform: none; }
 }
 
 .bc-multipage-art { display: flex; justify-content: center; margin-bottom: 10px; color: var(--accent, #1e88e5); }

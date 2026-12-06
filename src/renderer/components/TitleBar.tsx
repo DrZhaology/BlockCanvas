@@ -200,7 +200,8 @@ export function TitleBar() {
 
       {webOnly && webGroup && webMenu && createPortal(
         <div
-          className="web-menu-pop"
+          className="web-menu-pop bc-mx-pop"
+          data-state="open"
           style={{ left: webMenu.left, top: webMenu.top }}
           role="menu"
           onMouseDown={(e) => e.stopPropagation()}

@@ -613,6 +613,53 @@ export function createBrowserBc(version: string, stage: string) {
       }
     },
 
+    /**
+     * v0.4.7 第 9 批：图片压缩（网页端）。
+     * 规则与桌面端一致：质量 85% 的 JPG；最长边超过 maxSide（默认 4000）就先等比缩小。
+     * 用 createImageBitmap + canvas.toBlob 编码，结果存成新素材（原名 + -c85.jpg），原文件不动。
+     */
+    compressAsset: async (name: string, opts?: { quality?: number; maxSide?: number }) => {
+      const key = String(name ?? '').trim();
+      if (!key) return { ok: false, error: '素材名不能为空' };
+      try {
+        const rec = await idb<{ blob?: Blob } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(key));
+        if (!rec?.blob) return { ok: false, error: '这个素材已经不在库里了' };
+        const q = Math.min(95, Math.max(40, Math.round(Number(opts?.quality) || 85)));
+        const maxSide = Math.max(320, Math.round(Number(opts?.maxSide) || 4000));
+        const bmp = await createImageBitmap(rec.blob);
+        const ratio = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+        const w = Math.max(1, Math.round((bmp.width || 1) * ratio));
+        const h = Math.max(1, Math.round((bmp.height || 1) * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return { ok: false, error: '这台设备不支持 canvas 编码' };
+        ctx.drawImage(bmp, 0, 0, w, h);
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('浏览器没给出压缩结果（可能是图片太大）'))), 'image/jpeg', q / 100);
+        });
+        const outName = `${key.replace(/\.[^.]+$/, '')}-c${q}.jpg`;
+        await idb(STORE_ASSETS, 'readwrite', (s) => s.put({
+          name: outName, blob, bytes: blob.size, mtime: new Date().toISOString(), kind: 'image'
+        }));
+        const url = URL.createObjectURL(blob);
+        webAssetUrls.set(outName, url);
+        return {
+          ok: true,
+          name: outName,
+          bytes: blob.size,
+          before: rec.blob.size,
+          width: w,
+          height: h,
+          quality: q,
+          downscaled: ratio < 1
+        };
+      } catch (e) {
+        return { ok: false, error: String((e as Error)?.message ?? e) };
+      }
+    },
+
     // ── ① 完全能实现：配置 / 会话 / 备份 ──────────────────────────────
     getAppConfig: async () => (await kvGet<Record<string, unknown>>('app-config')) ?? {},
     setAppConfig: async (patch: Record<string, unknown>) => {
