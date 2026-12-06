@@ -3,7 +3,7 @@ import { useScene, findNode } from '@store/sceneStore';
 import { Icon } from './Icon';
 import type { ElementType } from '@lib/types';
 import { getProjectDir } from '@lib/projectDir';
-import { useCodecVerdict } from '@lib/codecGuard';
+import { useCodecVerdict, forcePlayCodec } from '@lib/codecGuard';
 import {
   type MediaSrcMode, detectSrcMode, isUrlLike, isAbsoluteFsPath,
   normalizeSlashes, resolveToAbsolute, toRelativeFrom
@@ -154,6 +154,13 @@ export function MediaPropsCard({ elementId, elementType }: { elementId: string; 
               {codec.codecs.length > 0 && (
                 <code title="容器头里读到的编码标识">{codec.codecs.join(' / ')}</code>
               )}
+              {/* 用户报过"网页版能播、编辑器说不支持"：留一个人工推翻的口子，当场试 */}
+              <button
+                type="button"
+                className="bc-sel-btn media-codec-try"
+                onClick={() => forcePlayCodec(srcForProbe)}
+                title="这台机器装了对应解码器就能播；试不出来再点一次会回到这个提示"
+              >仍要尝试播放</button>
             </div>
           </div>
         )}

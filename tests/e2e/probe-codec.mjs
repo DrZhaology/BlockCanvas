@@ -199,6 +199,18 @@ async function main() {
         hevcState.hasBlocker === true, `class=bc-codec-blocked → ${hevcState.hasBlocker}`);
       check('占位块写清楚编码与出路',
         /H\.264/.test(hevcState.text) && /hvc1/i.test(hevcState.text), hevcState.text.slice(0, 60));
+      /**
+       * v0.4.7 第 13 批（用户报："导入的备份里视频背景说不支持，网页版却能播"）：
+       * ① 占位块要说明"导出的网页里能播"，别让人以为视频坏了；
+       * ② 必须留一个「仍要尝试播放」的人工推翻口子（静态探测只是猜）。
+       */
+      check('占位块说明「导出的网页里能播」（不再像是视频坏了）',
+        /导出的网页里能播/.test(hevcState.text), hevcState.text.slice(0, 80));
+      const tryBtn = await win.evaluate(() => {
+        const b = document.querySelector('.bc-codec-blocked .bc-codec-blocked-try');
+        return b ? (b.textContent || '').trim() : null;
+      });
+      check('占位块上有「仍要尝试播放」按钮', tryBtn === '仍要尝试播放', String(tryBtn));
     }
 
     // 选中它就应看到属性面板的编码警告卡
@@ -214,6 +226,22 @@ async function main() {
         : '属性面板给出编码警告卡（不是让用户对着空白猜）',
       canHevc ? card === null : (!!card && /编码/.test(card)),
       card ? card.slice(0, 60) : '没有 .media-codec-warn');
+
+    /**
+     * 最后再验「仍要尝试播放」：点了要真的把结论推翻、换成 <video>。
+     * ⚠ 必须放在属性面板检查**之后** —— 强制放行之后属性面板的警告卡就消失了
+     *   （那是正确行为，先点会把上面那条断言带崩）。
+     */
+    if (!canHevc) {
+      await win.evaluate(() => document.querySelector('.bc-codec-blocked .bc-codec-blocked-try')?.click());
+      await sleep(900);
+      const afterForce = await win.evaluate(() => ({
+        stillBlocked: Boolean(document.querySelector('.canvas .bc-codec-blocked')),
+        hasVideo: Boolean(document.querySelector('.canvas video'))
+      }));
+      check('点「仍要尝试播放」后真的去挂 <video>（人工推翻探测结论）',
+        afterForce.stillBlocked === false && afterForce.hasVideo === true, JSON.stringify(afterForce));
+    }
   }
 
   if (have.h264) {

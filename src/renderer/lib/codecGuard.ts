@@ -23,10 +23,32 @@ export type CodecVerdict = {
 };
 
 const cache = new Map<string, CodecVerdict>();
+/** 用户强制"仍要播放"的 src（v0.4.7 第 13 批） */
+const forced = new Set<string>();
+/** 缓存被改动时通知所有 useCodecVerdict 重新取值 */
+const subs = new Set<() => void>();
 
 /** 清掉缓存（探针 / 重新导入同名文件时用） */
 export function clearCodecCache(): void {
   cache.clear();
+  forced.clear();
+  subs.forEach((fn) => fn());
+}
+
+/**
+ * 用户点了「仍要尝试播放」。
+ *
+ * 为什么要有这个：静态探测再准也只是**猜**，而这台机器到底能不能解，用户比我们清楚
+ * （用户实测反馈过："我能播放，AV1 和 HEVC 都可以"）。所以必须留一个人工推翻的口子，
+ * 让他当场试一次 —— 试不出来再退回占位块，比一直拦着强。
+ */
+export function forcePlayCodec(src: string): void {
+  const key = String(src ?? '').trim();
+  if (!key) return;
+  const prev = cache.get(key);
+  forced.add(key);
+  cache.set(key, { state: 'supported', advice: '', codecs: prev?.codecs ?? [] });
+  subs.forEach((fn) => fn());
 }
 
 /**
@@ -97,6 +119,16 @@ export async function probeCodecOnce(src: string): Promise<CodecVerdict> {
 export function useCodecVerdict(src: string | undefined): CodecVerdict {
   const key = String(src ?? '').trim();
   const [verdict, setVerdict] = useState<CodecVerdict>(() => cache.get(key) ?? { state: 'probing', advice: '', codecs: [] });
+
+  // 有人强制放行 / 清了缓存 → 重新取一次（同一个文件在画布上可能有多处引用）
+  useEffect(() => {
+    const onInvalidate = () => {
+      const hit = cache.get(key);
+      if (hit) setVerdict(hit);
+    };
+    subs.add(onInvalidate);
+    return () => { subs.delete(onInvalidate); };
+  }, [key]);
 
   useEffect(() => {
     if (!key) { setVerdict({ state: 'unknown', advice: '', codecs: [] }); return; }

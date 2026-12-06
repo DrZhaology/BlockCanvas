@@ -478,6 +478,7 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
         className={userCls}
         style={baseStyle}
         onClick={handleClick}
+        src={(node.attrs?.srcAbs || node.attrs?.src) || undefined}
       />
     );
   }
