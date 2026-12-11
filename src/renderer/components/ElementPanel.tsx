@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { usePresence } from '@lib/motion';
 import { usePanelLayout } from '@lib/panelLayout';
 import { PanelRailSlot, RailPortal } from '@lib/panelRail';
 import { useScene, findNode } from '@store/sceneStore';
@@ -680,18 +682,50 @@ function TemplateCard(props: {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  /** 进退场（Portal 到 body 后由 .bc-mx-pop + data-state 驱动，不再条件渲染） */
+  const tplMenuPresence = usePresence(Boolean(menu));
+  const tplMenuLast = useRef<{ x: number; y: number } | null>(null);
+  if (menu) tplMenuLast.current = menu;
+  const tplMenuView = menu ?? tplMenuLast.current;
+  const tplMenuRef = useRef<HTMLDivElement | null>(null);
+  /** 挂载后按真实尺寸夹进视口（不写死宽高，菜单文案变长也不会溢出） */
+  const [tplMenuFix, setTplMenuFix] = useState<{ x: number; y: number } | null>(null);
 
-  // 关闭右键菜单：点别处 / 滚轮 / Esc
+  useLayoutEffect(() => {
+    if (!tplMenuPresence.mounted) { setTplMenuFix(null); return; }
+    const el = tplMenuRef.current;
+    const src = tplMenuLast.current;
+    if (!el || !src) return;
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    const x = Math.max(pad, Math.min(src.x, window.innerWidth - r.width - pad));
+    const y = Math.max(pad, Math.min(src.y, window.innerHeight - r.height - pad));
+    setTplMenuFix((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  }, [tplMenuPresence.mounted]);
+
+  // 关闭右键菜单：点别处 / 滚动 / Esc
+  // ⚠ 滚动关闭必须带"刚打开 250ms 内不关"的宽限：菜单是 Portal 到 body 的 fixed 元素，
+  //    插入瞬间会让底下的滚动容器触发一次**滚动锚定**（scroll 事件），
+  //    不留宽限的话菜单刚开就被自己关掉（表现为"右键没反应"）。
   useEffect(() => {
     if (!menu) return;
-    const close = () => setMenu(null);
+    const t0 = Date.now();
+    const close = (e?: Event) => {
+      if (e && tplMenuRef.current?.contains(e.target as Node)) return;
+      setMenu(null);
+    };
+    const onScroll = (e: Event) => {
+      if (Date.now() - t0 < 250) return;
+      if (tplMenuRef.current?.contains(e.target as Node)) return;
+      setMenu(null);
+    };
     window.addEventListener('click', close);
-    window.addEventListener('scroll', close, true);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('scroll', onScroll, true);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('click', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [menu]);
@@ -787,15 +821,31 @@ function TemplateCard(props: {
       </div>
       <div className="tpl-card-name">{tpl.name}</div>
       <div className="tpl-card-desc">{tpl.description || '点击插入画布'}</div>
-      {menu && (
-        <div className="tpl-context-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+      {/*
+        模板卡的右键菜单（v0.4.7 第 13 批 · 全量 UI 审计）：
+        以前它直接渲染在卡片里、left/top 用光标坐标 —— 三个后果：
+          ① 卡片在滚动容器里，fixed 会退化成"相对容器"，滚一下菜单就跟着跑；
+          ② 没做边界夹取，在屏幕右/下边缘右键会把菜单顶出视口；
+          ③ 只有进场没有退场（`{menu && …}` 一关就"啪一下没了"）。
+        改成 Portal 到 body + 挂载后按真实尺寸夹取 + 统一 .bc-mx-pop 进退场。
+      */}
+      {tplMenuPresence.mounted && tplMenuView && createPortal(
+        <div
+          ref={tplMenuRef}
+          className="tpl-context-menu bc-mx-pop"
+          data-state={tplMenuPresence.state}
+          style={{ left: (tplMenuFix ?? tplMenuView).x, top: (tplMenuFix ?? tplMenuView).y }}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <button onClick={() => { onPreview(); setMenu(null); }}>
             <span className="tpl-ctx-icon"><Icon name="zoomIn" size={13} /></span> 预览模板
           </button>
           <button onClick={() => { if (!disabled) onInsert(); setMenu(null); }}>
             <span className="tpl-ctx-icon"><Icon name="plus" size={13} /></span> 插入到画布
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

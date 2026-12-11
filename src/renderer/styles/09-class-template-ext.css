@@ -317,7 +317,8 @@
 /* 模板右键菜单 */
 .tpl-context-menu {
   position: fixed;
-  z-index: 400;
+  /* v0.4.7 第 13 批：Portal 到 body 之后要盖住面板与素材菜单（原来 400 会被右面板盖住） */
+  z-index: 6200;
   min-width: 150px;
   background: var(--bg-panel);
   border: 1px solid var(--border);
