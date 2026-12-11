@@ -7,7 +7,16 @@
 //      → 只写 border-*-width 时 computed border-style 是 none，宽度算 0
 //
 // 用法：node tests/e2e/probe-img-border.mjs
+//
+// ⚠ v0.4.7 第 13 批：**探针自己准备素材库**。
+//   以前它用真实数据目录（只 delete 了 ELECTRON_RUN_AS_NODE），所以"素材库能列出图片"
+//   这条实际上在依赖跑探针那台机器的 `data/cache/assets` 里恰好有图 —— 换台机器/清过缓存
+//   就红，看起来像"插入图片坏了"。现在固定用临时数据目录并预置一张 PNG，
+//   与 probe-v047-assets 同一套做法。
 import { createRequire } from 'module';
+import { resolve, join } from 'path';
+import { tmpdir } from 'os';
+import { mkdirSync, rmSync, writeFileSync, existsSync, cpSync } from 'fs';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
@@ -22,7 +31,18 @@ const ck = (name, ok, detail) => {
 };
 
 const main = async () => {
-  const env = { ...process.env };
+  const DATA_DIR = resolve(tmpdir(), 'bc-probe-img-border');
+  rmSync(DATA_DIR, { recursive: true, force: true });
+  mkdirSync(join(DATA_DIR, 'cache', 'assets'), { recursive: true });
+  // 1×1 PNG（内容无所谓，只要主进程能 stat、界面能解码）
+  writeFileSync(join(DATA_DIR, 'cache', 'assets', 'imgborder0001.png'), Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  ));
+  const extSrc = resolve(ROOT, 'builtin-extensions');
+  if (existsSync(extSrc)) cpSync(extSrc, join(DATA_DIR, 'extensions'), { recursive: true });
+
+  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

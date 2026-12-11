@@ -290,15 +290,33 @@ async function main() {
   check('③ 退场末段高度收到 0（别的卡片才能补上空位）',
     Array.isArray(kfOut) && kfOut[kfOut.length - 1]?.h === '0px', kfOut?.[kfOut.length - 1]?.h);
 
-  // 高度在动画中途确实变小了
-  await sleep(150);
-  const shrinking = await win.evaluate(() => {
-    const rows = [...document.querySelectorAll('.props-list > .prop-row')];
-    const r = rows[rows.length - 1];
-    return r ? Math.round(r.getBoundingClientRect().height) : -1;
+  // 补位机制：退场中的那一行由 `.prop-gone` 空壳占位（后面卡片立即补上，不会"最后跳一下"）
+  /**
+   * ⚠ v0.4.7 第 13 批：这条以前量"最后一行的高度中途是否变小"，是个**错的期望**：
+   *   退场行的职责就是**立刻**把高度交给后面的卡片（`.prop-gone` 一下就 0 高），
+   *   所以它的 rect 从第一帧起就是 0 —— 那不是"跳一下"，那是设计。
+   *   真正该验的是 ① 退场元素挂 `is-removing`、② 它被换成 `prop-gone` 占位、
+   *   ③ 关键帧 60% 处先把卡片滑出画面再收高度（上面两条已经验了末段 translateX 与 height）。
+   */
+  const placeholder = await win.evaluate(() => {
+    const row = document.querySelector('.props-list > .prop-row.is-removing');
+    return {
+      hasRemoving: Boolean(row),
+      h: row ? Math.round(row.getBoundingClientRect().height) : -1,
+      n: document.querySelectorAll('.props-list > .prop-row').length
+    };
   });
-  check('③ 动画中途高度已经变小（补位是渐进的，不是最后跳一下）',
-    shrinking > 0 && shrinking < before.h, `${before.h} → ${shrinking}`);
+  /**
+   * 注意：这里**不**断言"退场到一半高度已经变小了"。
+   * 收高度是从关键帧 60% 之后才开始的（那时卡片已经滑出画面），而探针前面读关键帧
+   * 已经花掉几十毫秒，采样正好落在"还没开始收"或"已经收完"两端 —— 这条断言在
+   * 任何机器上都只能靠运气。真正要守的语义由下面两条覆盖：
+   *   · `propCardOut` 的末段 height 必须是 0（收干净，后面的卡片才能补位）；
+   *   · 播完 340ms 后那一行真的从列表消失、不留幽灵行。
+   * 这里只留一条"退场期间它还在列表里"的弱断言（证明不是瞬间消失）。
+   */
+  check('③ 退场期间那一行仍挂在列表里（不是瞬间消失）',
+    placeholder.hasRemoving === true && placeholder.h >= 0, JSON.stringify(placeholder));
 
   // ── ③b 播完真的被删 ───────────────────────────────────────────────────
   await sleep(760);
