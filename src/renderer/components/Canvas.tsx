@@ -23,20 +23,12 @@ import { useInlineSel } from './canvas/useInlineSel';
 // BlockCanvas · 画布（组装层）
 //
 // 这一层只做四件事：① 注入样式（与导出同源同序）② 递归渲染 scene graph
-// ③ 挂事件（Alt 交互 / 框选 / 滚轮）④ 画覆盖层。
-// 具体机制分别落在：
-//   canvas/CanvasNode.tsx   单节点渲染（含 img/video/audio 分支）
-//   canvas/useAltDrag.ts    Alt 拖动 / 缩放 / 改字号 + Alt/Ctrl 滚轮
-//   canvas/useMarquee.ts    拖框多选（含自动滚动、内容坐标系）
-//   canvas/geometry.ts      包含块 / 热区 / 盒模型读数（纯函数）
-//   canvas/walls.ts         墙与吸附计算（纯函数）
-//
-// 历史沿革（结论都还成立，别推翻）：
-//   · 阶段3：样式走"类"体系，画布注入与导出同一份 <style> → 画布 = 浏览器 = 导出
-//   · 阶段4：选择器类名优先 → ID → 行内样式；DOM 同步挂 id/class 与导出一致
-//   · 阶段4：hidden 不渲染、locked 显示锁标记且不可点选、自闭合单独渲染
-//   · 阶段4：Alt+点击 = 选中父级；Ctrl+点击 = 加/减选中；空白拖框 = 框选
-//   · v0.4.5：fixed 的包含块是 .canvas（模拟浏览器视口）；Alt 手势全部 ÷ zoom
+// ③ 挂事件（Alt 交互 / 框选 / 滚轮）④ 画覆盖层。机制分别落在：
+//   canvas/CanvasNode.tsx 单节点渲染 · canvas/useAltDrag.ts Alt 拖动/缩放/字号
+//   canvas/useMarquee.ts 拖框多选 · canvas/geometry.ts 包含块/热区 · canvas/walls.ts 墙与吸附
+// 沿革（结论都还成立，别推翻）：样式走"类"体系、画布注入与导出共用同一份 <style>；
+// 选择器类名优先 → ID → 行内样式；hidden 不渲染、locked 显示锁且不可点选；
+// Alt+点击选父级、Ctrl+点击加减选中、空白拖框框选；v0.4.5 起 fixed 的包含块是 .canvas。
 
 export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserResize }: {
   canvasWidth?: string;

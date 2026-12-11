@@ -10,7 +10,7 @@
 //   2. **删除工程只删数据不动备份**（备份另有清理入口，用户可能想抢救）；
 //   3. **改名只改文件名，不改容器里的项目名** —— 项目名（标签页标题）与文件名是两件事；
 //   4. **会话写入要轻**：它每几秒就可能写一次，不能走工程那套重流程。
-import { app, ipcMain, nativeImage } from 'electron';
+import { ipcMain, nativeImage } from 'electron';
 import { join } from 'node:path';
 import { existsSync, unlinkSync, statSync, renameSync, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import {
@@ -18,12 +18,9 @@ import {
   forgetExternalProject, readAppConfig, registerExternalProject
 } from '../userData';
 import { readSession, writeSession } from '../session';
-import { takePendingOsOpen } from '../osOpen';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
 import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir } from '../assets';
-import { probeCodec, codecAdvice } from '../codecProbe';
-import { isAbsolutePathAny } from '../paths';
 import { showOpenDialog, showSaveDialog } from './context';
 import { emitLoad } from '../main';
 
@@ -118,35 +115,6 @@ export function registerProjectIpc(): void {
       };
     } catch (e) {
       return { ok: false, error: String((e as Error)?.message ?? e) };
-    }
-  });
-
-  /**
-   * v0.4.6（R6-18）：媒体编码探测 —— 挂载 `<video>` **之前**先问一句"这个编码现在能解吗"。
-   *
-   * 为什么需要：Chromium 遇到不带的编码（HEVC / 杜比视界 / 10bit H.264）会打
-   * `ffmpeg_common.cc Unsupported pixel format: -1` 并白屏。那条日志来自**原生解码器**，
-   * JS 侧屏蔽不了 —— 唯一能"根治"的办法就是别让它有机会尝试：先读容器头，
-   * 确定解不了就根本不挂 <video>。
-   *
-   * 返回 result = 'unknown' 时（读不出来 / 不是 MP4/WebM）调用方应当**照常尝试播放**，
-   * 绝不能因为探测失败就误杀一个正常视频。
-   */
-  ipcMain.handle('media:probe-codec', (_evt, filePath: string) => {
-    try {
-      const raw = decodeURIComponent(String(filePath ?? '')).replace(/^bc-img:\/\/file\//i, '');
-      let p = raw;
-      if (!isAbsolutePathAny(p)) {
-        const clean = p.replace(/^\.?\/+/, '');
-        const cands = [join(dataRoot(), 'projects', clean), join(dataRoot(), clean), join(app.getAppPath(), clean)];
-        for (const c of cands) if (existsSync(c)) { p = c; break; }
-      }
-      const ext = (p.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
-      const r = probeCodec(p, ext);
-      return { ok: true, ...r, advice: r.result === 'unsupported' ? codecAdvice(r.codecs) : '' };
-    } catch (e) {
-      // 探测本身失败永远不该阻塞播放
-      return { ok: false, result: 'unknown', codecs: [], advice: '', error: String(e) };
     }
   });
 
@@ -368,12 +336,6 @@ export function registerProjectIpc(): void {
   });
 
   ipcMain.handle('session:get', () => readSession());
-  /**
-   * v0.4.7 第 13 批：渲染进程挂载好后主动来取"启动时攒下的待打开目标"。
-   * 真正的实现挂在 main.ts 上（那里才有 argv / 单实例 / open-file 的信息），
-   * 这里只是把它注册成 IPC 通道。取一次就清空，不会重复打开。
-   */
-  ipcMain.handle('os:take-pending-open', (_e, kind?: 'project' | 'backup') => takePendingOsOpen(kind));
   ipcMain.handle('session:set', (_evt, sessionData: any) => writeSession(sessionData));
 
   // ============ 自动备份与崩溃恢复 (按项目隔离专属快照) ============

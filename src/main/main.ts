@@ -17,6 +17,7 @@ import { registerUpdateIpc } from './ipc/update';
 import { registerDataIpc } from './ipc/data';
 import { registerBackupArchiveIpc } from './ipc/backup';
 import { registerSystemIpc } from './ipc/system';
+import { registerMediaIpc } from './ipc/media';
 // v0.4.6（R6-18）：媒体编码探测 —— 挂 <video> 之前先读容器头，避开原生解码器报错
 import { probeCodec, codecAdvice } from './codecProbe';
 // v0.4.5：工程素材（保存时收集本地图片/视频进容器，打开时解包到缓存）
@@ -373,6 +374,7 @@ registerProjectIpc();
 registerExportIpc();
 registerExtensionIpc();
 registerSystemIpc();
+registerMediaIpc();
 
 /** bc-img 协议要按扩展名给 Content-Type（视频缺它会被 Chromium 当二进制拒绝播放） */
 const MEDIA_MIME: Record<string, string> = {

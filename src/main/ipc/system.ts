@@ -21,6 +21,7 @@ import { DEFAULT_PREVIEW_KEEP } from '../storage';
 import { popupMenu } from '../menu';
 import { showOpenDialog } from './context';
 import { associationStatus, registerFileAssociations, unregisterFileAssociations } from '../assoc';
+import { takePendingOsOpen } from '../osOpen';
 
 // ============ 帮助文档（项目介绍 / 使用手册 / 开发历程） ============
 // 「打包时硬编码、运行时直读」：
@@ -68,6 +69,14 @@ export function registerSystemIpc(): void {
   ipcMain.handle('assoc:status', () => associationStatus());
   ipcMain.handle('assoc:register', () => registerFileAssociations());
   ipcMain.handle('assoc:unregister', () => unregisterFileAssociations());
+
+  /**
+   * v0.4.7 第 13 批：渲染进程挂载好后主动来取"启动时攒下的待打开目标"。
+   * 槽位在 main/osOpen.ts（只有 main.ts 那里才有 argv / 单实例 / open-file 的信息）。
+   * 取一次就清空；按 kind 分开取 —— App 只取工程、BackupModal 只取备份，
+   * 两边不会互相吃掉对方的待办（共用全取槽位时出过这个 bug）。
+   */
+  ipcMain.handle('os:take-pending-open', (_e, kind?: 'project' | 'backup') => takePendingOsOpen(kind));
 
   // ============ 自绘窗口标题栏（v0.4.6） ============
   //
