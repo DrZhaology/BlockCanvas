@@ -15,6 +15,7 @@ import { usePortraitPrefs, setPortraitPrefs } from '@lib/portraitPrefs';
 import { useNoTextSelect, setNoTextSelect } from '@lib/uiPrefs';
 import { useShellLayout } from '@lib/shellMode';
 import { withNavTransition } from '@lib/navTransition';
+import { showToast } from '@lib/toast';
 import { appAlert, appConfirm } from '@lib/appConfirm';
 import type { DataPathsInfo, StorageStatsInfo, StorageBreakdownInfo, StorageCategoryId } from '../global';
 import { Select } from '@comp/ui/Select';
@@ -111,6 +112,24 @@ export function Settings(props: Props) {
   const isWeb = typeof document !== 'undefined' && document.documentElement.getAttribute('data-bc-host') === 'browser';
   /** 「应用到当前标签页」的即时反馈（点完要看得见发生了什么，用户反馈过"按了没反应"） */
   const [applyMsg, setApplyMsg] = useState('');
+  /** v0.4.7 第 13 批：文件关联状态（便携版没有安装器，得程序自己写 HKCU） */
+  const [assoc, setAssoc] = useState<Awaited<ReturnType<typeof window.bc.assocStatus>> | null>(null);
+
+  useEffect(() => {
+    window.bc.getLocalVersion().then(setAppVersion).catch(() => {});
+    window.bc.assocStatus?.().then(setAssoc).catch(() => { /* 浏览器版没有 */ });
+  }, []);
+
+  const registerAssoc = async () => {
+    const r = await window.bc.assocRegister?.();
+    if (r?.status) setAssoc(r.status);
+    showToast(r?.ok ? '已关联：双击 .bcproj / .bcbak 会打开本程序' : ('关联失败：' + (r?.error || '系统拒绝了这次写入')), r?.ok ? 'ok' : 'err');
+  };
+  const unregisterAssoc = async () => {
+    const s = await window.bc.assocUnregister?.();
+    if (s) setAssoc(s);
+    showToast('已取消文件关联', 'info');
+  };
 
   useEffect(() => {
     window.bc.getLocalVersion().then(setAppVersion).catch(() => {});
@@ -1290,6 +1309,53 @@ export function Settings(props: Props) {
                     className="fluent-action-btn"
                     onClick={() => window.dispatchEvent(new CustomEvent('bc:open-backup-import'))}
                   >打开导入弹窗…</button>
+                </div>
+              </div>
+
+              {/* 分组 5：文件关联（v0.4.7 第 13 批）
+                  便携版没有安装器 → 关联不能靠打包配置，必须程序自己写 HKCU。 */}
+              <div className="fluent-group-title">
+                <span>文件关联</span>
+                <HelpButton
+                  title="为什么要手动关联？"
+                  content={
+                    '【文件关联说明】：\n\n' +
+                    '· 本程序是**绿色便携版**（解压即用、不写系统目录），没有安装过程，所以系统不会自动把 .bcproj / .bcbak 交给它。\n' +
+                    '· 点下面的按钮会把这两种文件关联到**你现在运行的这份 exe**（只写当前用户，不需要管理员权限）。\n' +
+                    '· 关联后：双击 .bcproj 直接进会话标签、双击 .bcbak 直接弹「导入整站备份」。\n' +
+                    '· 把程序挪到别的目录后要重新关联一次（关联记的是绝对路径）。'
+                  }
+                />
+              </div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="file" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">
+                    {assoc && assoc.isOurs ? '已关联到本程序' : '把 .bcproj / .bcbak 交给 BlockCanvas 打开'}
+                  </div>
+                  <div className="fluent-card-desc">
+                    {assoc && !assoc.supported
+                      ? (assoc.note || '当前平台不需要这套注册表。')
+                      : assoc && assoc.isOurs
+                        ? `双击这两种文件会直接打开本程序。当前指向：${assoc.exePath}`
+                        : assoc && (assoc.bcprojCommand || assoc.bcbakCommand)
+                          ? `现在打开这两种文件的是另一个程序：${assoc.bcprojCommand || assoc.bcbakCommand}。点右边可改回由本程序打开。`
+                          : assoc
+                            ? '双击 .bcproj / .bcbak 目前不会打开本程序（系统还不知道该用谁）。'
+                            : '正在读取当前关联状态…'}
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl" style={{ gap: 8 }}>
+                  {assoc?.supported && !assoc.isOurs && (
+                    <button type="button" className="btn-primary btn-mini" onClick={() => void registerAssoc()}>
+                      关联到本程序
+                    </button>
+                  )}
+                  {assoc?.supported && assoc.isOurs && (
+                    <button type="button" className="btn-secondary btn-mini" onClick={() => void unregisterAssoc()}>
+                      取消关联
+                    </button>
+                  )}
                 </div>
               </div>
             </>

@@ -38,6 +38,13 @@ asar: true
 extraResources:
   - from: build/icon.png
     to: icon.png
+  # v0.4.7 第 13 批：文件关联要在资源管理器里显示专用图标，
+  # 主进程按 resources/<ext>.ico 找（见 main/assoc.ts 的 iconOf）——
+  # 不放进 resources 的话打包版会退回 exe 默认图标。
+  - from: build/bcproj.ico
+    to: bcproj.ico
+  - from: build/bcbak.ico
+    to: bcbak.ico
   # v0.4.5：内置插件/资源包随包分发到这里，首次启动由主进程种进 data/extensions/。
   # 运行时**只有** data/extensions/ 一个扩展目录（仓库根的 extensions/ 已改名为 builtin-extensions/）。
   - from: builtin-extensions

@@ -216,6 +216,21 @@ declare global {
       /** 预算兜底（L4）：下载目录 + 临时区上限 */
       enforceStorageBudgets: () => Promise<{ removed: number; freedBytes: number; detail: { downloadsRemoved: number; previewsRemoved: number; tmpEvicted: number } }>;
       openDataPath: (target: string) => Promise<string | undefined>;
+      /** v0.4.7 第 13 批：.bcproj / .bcbak 的文件关联（便携版没有安装器，得自己写 HKCU） */
+      assocStatus: () => Promise<{
+        supported: boolean;
+        bcprojCommand: string;
+        bcbakCommand: string;
+        isOurs: boolean;
+        exePath: string;
+        note?: string;
+      }>;
+      assocRegister: () => Promise<{
+        ok: boolean;
+        error?: string;
+        status: { supported: boolean; bcprojCommand: string; bcbakCommand: string; isOurs: boolean; exePath: string; note?: string };
+      }>;
+      assocUnregister: () => Promise<{ supported: boolean; bcprojCommand: string; bcbakCommand: string; isOurs: boolean; exePath: string; note?: string }>;
       getAppConfig: () => Promise<Record<string, any>>;
       setAppConfig: (patch: Record<string, unknown>) => Promise<Record<string, any>>;
 

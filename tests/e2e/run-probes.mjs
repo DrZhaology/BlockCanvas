@@ -125,7 +125,9 @@ const PROBES = [
   // v0.4.7 第 13 批：UI 规范（toast 居中 / 统一多选 / 预览返回 / 阈值字段 / 右键菜单跟鼠标）
   'probe-v047-ui13',
   // v0.4.7 第 13 批：全量右键菜单审计（跟鼠标 / 不溢出 / 有进出场 / 挂 body）
-  'probe-v047-ctx13'
+  'probe-v047-ctx13',
+  // v0.4.7 第 13 批：文件关联（便携版自己写 HKCU；测完还原用户原有设置）
+  'probe-v047-assoc'
 ];
 
 const args = process.argv.slice(2);

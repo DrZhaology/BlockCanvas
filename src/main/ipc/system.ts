@@ -20,6 +20,7 @@ import { previewDir, toWebPath } from '../paths';
 import { DEFAULT_PREVIEW_KEEP } from '../storage';
 import { popupMenu } from '../menu';
 import { showOpenDialog } from './context';
+import { associationStatus, registerFileAssociations, unregisterFileAssociations } from '../assoc';
 
 // ============ 帮助文档（项目介绍 / 使用手册 / 开发历程） ============
 // 「打包时硬编码、运行时直读」：
@@ -58,6 +59,15 @@ function pruneOldPreviews(dir: string, keep: number): number {
 // 首页背景：选择图片 / 视频文件（只返回路径，不复制；渲染层用 bc-img:// 预览）
 
 export function registerSystemIpc(): void {
+
+  // ============ 文件关联（v0.4.7 第 13 批） ============
+  //
+  // 便携版没有安装器，electron-builder 的 fileAssociations 不会写注册表，
+  // 所以"双击 .bcproj 打开"必须由程序自己写 HKCU（见 main/assoc.ts 的注释）。
+  // 三个通道：查状态 / 注册 / 撤销；注册后会立刻回读校验，不靠"以为写成功了"。
+  ipcMain.handle('assoc:status', () => associationStatus());
+  ipcMain.handle('assoc:register', () => registerFileAssociations());
+  ipcMain.handle('assoc:unregister', () => unregisterFileAssociations());
 
   // ============ 自绘窗口标题栏（v0.4.6） ============
   //

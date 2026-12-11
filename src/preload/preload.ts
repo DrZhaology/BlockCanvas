@@ -101,6 +101,10 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.invoke('data:enforce-budgets'),
   openDataPath: (target: string) =>
     ipcRenderer.invoke('data:open-path', target),
+  /** v0.4.7 第 13 批：.bcproj / .bcbak 的文件关联（便携版自己写 HKCU） */
+  assocStatus: () => ipcRenderer.invoke('assoc:status'),
+  assocRegister: () => ipcRenderer.invoke('assoc:register'),
+  assocUnregister: () => ipcRenderer.invoke('assoc:unregister'),
   getAppConfig: () =>
     ipcRenderer.invoke('cfg:get'),
   setAppConfig: (patch: Record<string, unknown>) =>
