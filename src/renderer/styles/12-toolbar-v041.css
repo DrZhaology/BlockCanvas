@@ -184,22 +184,9 @@
   white-space: nowrap;
 }
 .qh-block-toggle:hover { color: var(--accent); }
-.qh-block-head .qh-block-sub { margin-left: auto; }
 .qh-block-head .help-wrap { flex: 0 0 auto; }
 
 /* 渐变角度提示不要换行 */
 .grad-angle-hint { white-space: nowrap; }
-
-/* 属性面板横向防溢出兜底 */
-.inspector-sec-body,
-.quick-helper,
-.qh-block,
-.qh-block-body,
-.grad-editor,
-.grad-row,
-.grad-stops,
-.grad-stop {
-  min-width: 0;
-}
 .inspector-sec-body { width: 100%; }
 

@@ -136,7 +136,6 @@ html[data-bc-dark] .bc-br-mark { color: #6b7280; }
   cursor: pointer;
   text-align: left;
 }
-.bc-prop-search-item:hover { background: var(--hover); }
 .bc-prop-search-item.is-best { background: var(--hover-accent); }
 .bc-prop-search-label { font-size: 12px; color: var(--text); }
 .bc-prop-search-key { font-size: 10.5px; color: var(--text-muted); font-family: 'Consolas', monospace; }

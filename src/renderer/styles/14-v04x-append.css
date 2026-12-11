@@ -21,6 +21,8 @@
 .tt-text {
   flex: 1;
   min-width: 0;
+  /* v0.4.7 第 13 批：这条是标签栏右侧的轮播提示，原来只有 16px 高，点起来太细 */
+  min-height: 24px;
   padding: 0;
   border: none;
   background: transparent;
@@ -256,11 +258,12 @@
   right: -6px;
   min-width: 15px;
   height: 15px;
+  /* v0.4.7 第 13 批：徽标里的数字 9.5px → 10px，缩略到看不清等于没有 */
+  font-size: 10px;
   padding: 0 4px;
   border-radius: 999px;
   background: #e67e22;
   color: #fff;
-  font-size: 9.5px;
   font-weight: 700;
   line-height: 15px;
   text-align: center;
@@ -912,7 +915,6 @@
 .fp-badge.lic-generic { color: #475569; border-color: #cbd5e1; background: #f8fafc; }
 .fp-badge.lic-unknown { color: #64748b; border-color: #cbd5e1; background: transparent; }
 html[data-bc-dark] .fp-badge.lic-free { color: #4ade80; border-color: #166534; background: #052e16; }
-html[data-bc-dark] .fp-badge.lic-restricted { color: #fbbf24; border-color: #92400e; background: #451a03; }
 html[data-bc-dark] .fp-badge.lic-generic { color: #cbd5e1; border-color: #475569; background: #1e293b; }
 html[data-bc-dark] .fp-badge.lic-unknown { color: #94a3b8; border-color: #475569; background: transparent; }
 
@@ -998,7 +1000,6 @@ html[data-bc-dark] .fp-badge.lic-unknown { color: #94a3b8; border-color: #475569
   user-select: none;
   opacity: 0.7;
 }
-.grad-stop-grip:hover { opacity: 1; color: var(--accent); }
 .grad-stop .color-text-input { flex: 1 1 auto; width: auto; min-width: 0; }
 .grad-stop .color-swatch-btn { flex: 0 0 24px; width: 24px; height: 24px; }
 .grad-stop-del { flex: 0 0 20px; }

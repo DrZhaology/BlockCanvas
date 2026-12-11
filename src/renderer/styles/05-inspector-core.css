@@ -297,7 +297,6 @@ body.bc-drag-hide-cursor, body.bc-drag-hide-cursor * { cursor: none; }
 }
 .toolbar .tb-outline-btn:hover:not(.active) { border-color: var(--accent); color: var(--accent); background: var(--hover-accent); }
 .toolbar .tb-outline-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.toolbar .tb-outline-btn.active:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
 
 /* 元素轮廓可视化：画布所有元素加虚线外框（-1px 偏移向内收拢，绝不向外扩张改变视觉大小） */
 body.bc-outlines-on .canvas :where(*:not(.marquee-box):not(.canvas-resize-handle)) {
@@ -438,10 +437,6 @@ body.bc-outlines-on .canvas [data-bc-cg] {
   text-align: left;
   transition: all 0.15s ease;
 }
-.cls-infer-item:hover {
-  border-color: var(--accent);
-  background: var(--hover-accent);
-}
 .cls-infer-item.recommended {
   border-color: #60a5fa;
   background: #f0f7ff;
@@ -518,21 +513,6 @@ body.bc-outlines-on .canvas [data-bc-cg] {
   text-align: center;
   padding: 0 3px;
 }
-.issue-pop {
-  position: absolute;
-  top: 34px;
-  right: 0;
-  width: 300px;
-  max-height: 420px;
-  overflow-y: auto;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
-  z-index: 80;
-  padding: 10px;
-}
-.issue-pop-title { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
 .issue-block { margin-bottom: 10px; }
 .issue-block-head { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
 .issue-item {

@@ -329,9 +329,6 @@ html[data-bc-dark] .eh-card { background: var(--surface-2); }
 html[data-bc-dark] .eh-search input { background: var(--surface-sunken); }
 html[data-bc-dark] .eh-tabs { background: color-mix(in srgb, #fff 5%, transparent); }
 html[data-bc-dark] .eh-tab.is-active { background: var(--bg-panel); }
-
-/* 存储面板 / 项目中心 / 设置页：原来各自写死 #475569 / rgba(255,255,255,.06) 之类 */
-html[data-bc-dark] .fluent-card:hover { background: var(--surface-2); }
 html[data-bc-dark] .fluent-slider { background-color: var(--line-strong); }
 html[data-bc-dark] .pc-cover-badge { background: var(--surface-2); color: var(--text-2); }
 html[data-bc-dark] .dd-modal-header { background: var(--surface-1); border-bottom-color: var(--line); }

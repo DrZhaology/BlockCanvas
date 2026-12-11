@@ -62,8 +62,9 @@
   box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.02);
 }
 .tab-rename-btn-front {
-  width: 18px;
-  height: 18px;
+  /* v0.4.7 第 13 批：18px 太小、悬停都不好点，放到 20px（标签本身 30px 高，仍不挤） */
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: none;
   background: transparent;
@@ -114,8 +115,9 @@
 }
 /* 已保存：常驻直接显示关闭叉 */
 .tab-close-btn {
-  width: 16px;
-  height: 16px;
+  /* v0.4.7 第 13 批：16px → 20px（标签内的关闭叉以前是全场最小的可点目标） */
+  width: 20px;
+  height: 20px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -163,25 +165,5 @@
 .tab-item.is-dirty:hover .tab-close-btn {
   display: inline-flex;
   opacity: 0.8;
-}
-
-.tab-add-btn {
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 16px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 3px;
-  flex-shrink: 0;
-}
-.tab-add-btn:hover {
-  background: var(--hover);
-  color: var(--text);
 }
 

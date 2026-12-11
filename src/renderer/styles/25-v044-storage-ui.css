@@ -119,7 +119,6 @@ body.bc-alt-down .canvas [data-bc-sel="1"] {
   animation: none;
   filter: none;
 }
-body.bc-alt-down .canvas-inline-sel { display: none; }
 
 /* ==========================================================================
    v0.4.4 · 品牌位统一：⚡/▦ 表情 → 真 Logo 图

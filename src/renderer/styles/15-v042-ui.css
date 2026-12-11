@@ -41,16 +41,6 @@
 ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-button { width: 0; height: 0; display: none; }
 
-/* 滚动条出现/消失不再把旁边内容"推一边"（抖动元凶）：
-   给主要滚动容器常驻预留滚动条槽位，出/收滚动条时内容宽度恒定，一次到位不闪。
-   低特异性 :where() —— 任何更具体的选择器都能覆盖它。 */
-:where(.panel, .tab-body, .tpl-body, .inspector, .modal-body, .cp-body,
-       .fluent-content, .fluent-sidebar, .wm-body, .wm-left-pane, .wm-right-pane,
-       .fp-body, .fp-preview-pane, .fp-list, .tpl-preview-body,
-       .tbman-list, .tpl-body, .grad-editor, .sec-body) {
-  scrollbar-gutter: stable;
-}
-
 /* ==========================================================================
    ② 工具栏左右两区都可横向滚动
    主区（tb-main）吃满剩余宽度；右侧区（tb-right）内容超出时才收缩并自带滚动条。

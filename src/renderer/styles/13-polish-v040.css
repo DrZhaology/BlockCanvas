@@ -819,7 +819,6 @@ html[data-bc-dark] .cls-warn-ico { color: #fbbf24; background: rgba(245, 158, 11
 /* 退场：遮罩淡出 + 卡片缩出（统一动画约定） */
 .hc-backdrop.is-closing { animation: bcMaskOut var(--dur-pop-exit) ease both; }
 .hc-backdrop.is-closing .hc-modal { animation: bcPopOut var(--dur-pop-exit) var(--ease-exit) both; }
-html[data-bc-dark] .hc-backdrop { background: rgba(0, 0, 0, 0.62); }
 
 .hc-modal {
   width: min(860px, 100%);

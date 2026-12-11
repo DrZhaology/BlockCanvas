@@ -132,23 +132,6 @@
   border-top: 1px solid var(--border);
   margin-top: auto;
 }
-.elem-inherit-pill {
-  flex: 1;
-  padding: 3px 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-panel);
-  font-size: 10px;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  font-family: inherit;
-  transition: all 0.15s ease;
-}
-.elem-inherit-pill:hover { border-color: var(--accent); color: var(--accent); }
 .elem-inherit-pill.active {
   border-color: #90caf9;
   background: #e3f2fd;
@@ -384,7 +367,8 @@
   white-space: nowrap;
 }
 .elem-btn-tag {
-  font-size: 9px;
+  /* v0.4.7 第 13 批：9px 太小（用户点名过"小字"），放到 10px 仍然是次要标注 */
+  font-size: 10px;
   font-family: 'Consolas', monospace;
   color: var(--text-muted);
   opacity: 0.85;

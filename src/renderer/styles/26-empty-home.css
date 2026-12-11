@@ -23,10 +23,6 @@
 .empty-home.is-leaving {
   pointer-events: none;
 }
-.empty-home.is-leaving .eh-center,
-.empty-home.is-leaving .eh-settings {
-  animation: ehOut 0.15s var(--ease-standard, ease) both;
-}
 @keyframes ehIn {
   from { opacity: 0; transform: translateY(7px); }
   to   { opacity: 1; transform: none; }
@@ -487,7 +483,6 @@ html[data-bc-dark] .eh-card { background: rgba(30, 41, 59, 0.72); }
 html[data-bc-dark] .eh-search input { background: rgba(24, 32, 46, 0.82); }
 html[data-bc-dark] .eh-btn.is-primary { background: var(--accent); }
 html[data-bc-dark] .eh-tabs { background: rgba(255, 255, 255, 0.05); }
-html[data-bc-dark] .eh-tab.is-active { background: var(--bg-panel); }
 
 /* ==========================================================================
    深色壁纸：文字与玻璃控件自动转白（按背景平均亮度实时切换，见 EmptyHome.tsx）

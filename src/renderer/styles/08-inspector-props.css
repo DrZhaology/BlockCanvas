@@ -956,8 +956,9 @@
   margin-left: 4px;
 }
 .help-btn {
-  width: 18px;
-  height: 18px;
+  /* v0.4.7 第 13 批：16px → 20px（审计里它是全场最小的可点目标之一） */
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--accent);
   border-radius: 50%;
   background: transparent;

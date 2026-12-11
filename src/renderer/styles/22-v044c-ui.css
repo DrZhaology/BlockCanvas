@@ -187,26 +187,6 @@
 .tb-task-applying { font-size: 10.5px; color: var(--accent); }
 .tb-task-more { font-size: 10.5px; color: var(--text-muted); text-align: center; }
 
-/* ==================== ④ 标签栏右端「?」帮助入口 ==================== */
-
-.tabbar-help-btn {
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  margin-right: 6px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--panel-soft);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.tabbar-help-btn:hover { background: var(--hover-accent); color: var(--accent); border-color: var(--accent); }
-
 /* ==================== ② 帮助中心 ==================== */
 
 .help-page {
