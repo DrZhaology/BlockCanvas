@@ -166,10 +166,11 @@
   border-bottom: 1px solid var(--line, #e5e7eb);
 }
 .app[data-shell='stack'] .page-bar-label { display: none; }
-.app[data-shell='stack'] .page-chip { height: 30px; padding-left: 10px; font-size: 12.5px; border-radius: 9px; }
+.app[data-shell='stack'] .page-chip { height: 34px; padding-left: 10px; font-size: 13px; border-radius: 9px; }
 .app[data-shell='stack'] .page-chip-name { max-width: 120px; }
-.app[data-shell='stack'] .page-chip-x { width: 22px; height: 22px; font-size: 15px; }
-.app[data-shell='stack'] .page-add { width: 30px; height: 30px; border-radius: 9px; }
+.app[data-shell='stack'] .page-chip-x { width: 24px; height: 24px; font-size: 16px; }
+/* 手机端 ＋ 也放大到 34px（审计里它是竖屏唯一小于 32px 的可点目标） */
+.app[data-shell='stack'] .page-add { width: 34px; height: 34px; border-radius: 9px; font-size: 15px; }
 
 /* ── 深色：页栏是"面板"，跟着面板底走（等语义变量层落地后这两条可以删） ─────── */
 html[data-bc-dark] .page-bar {

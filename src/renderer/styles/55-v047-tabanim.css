@@ -259,6 +259,8 @@
   animation: bcTabFloatIn 220ms var(--ease-out, ease-out) both;
 }
 .home-resume:hover { background: color-mix(in srgb, var(--accent, #1e88e5) 16%, var(--bg-panel, #fff)); }
+/* 手机端（触摸）：30px 太矮，放大到 36px（审计里首页唯一小于 32px 的目标） */
+.app[data-shell='stack'] .home-resume { height: 36px; font-size: 13.5px; padding: 0 14px; }
 
 /* —— 关掉动画时全部瞬时 —— */
 html[data-bc-anim='off'] .tab-item,
