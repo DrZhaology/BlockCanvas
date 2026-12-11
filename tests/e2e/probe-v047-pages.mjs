@@ -529,16 +529,29 @@ async function main() {
   });
   await sleep(900);
   await waitSplashGone(win);
-  const inStack = await win.evaluate(() => ({
-    shell: document.querySelector('.app')?.getAttribute('data-shell'),
-    // v0.4.7 第 10 批：细页栏整条删了 → 竖屏也不该有它
-    legacyPageBar: document.querySelectorAll('.page-bar').length,
-    cardsMode: !!document.querySelector('.page-cards'),
-    pageCount: window.__sceneStore.getState().pageCount()
-  }));
-  check('竖屏外壳：细页栏也没有了（整条已删，多页靠会话页大框看）',
-    inStack.shell === 'stack' && inStack.legacyPageBar === 0 && inStack.pageCount >= 1,
+  const inStack = await win.evaluate(() => {
+    const bar = document.querySelector('.page-bar');
+    const chips = [...document.querySelectorAll('.page-bar .page-chip')];
+    const h = chips[0]?.getBoundingClientRect().height ?? 0;
+    return {
+      shell: document.querySelector('.app')?.getAttribute('data-shell'),
+      /**
+       * v0.4.7 第 13 批（全量 UI 审计 · 手机端）改回来：竖屏**必须有**这条细页栏。
+       * 宽屏切页靠顶部页面卡片栏；竖屏不渲染标签条、也就没有卡片栏 ——
+       * 以前整条删掉之后，手机上多页工程只能看第一页、切不过去。
+       */
+      hasPageBar: Boolean(bar),
+      chipCount: chips.length,
+      chipH: Math.round(h),
+      cardsMode: !!document.querySelector('.page-cards'),
+      pageCount: window.__sceneStore.getState().pageCount()
+    };
+  });
+  check('竖屏外壳：多页工程有切页入口（细页栏回来了）',
+    inStack.shell === 'stack' && inStack.hasPageBar === true && inStack.chipCount >= 1,
     JSON.stringify(inStack));
+  check('竖屏的页签按触摸目标定尺寸（≥30px 高，手指点得准）',
+    inStack.chipH >= 30, `${inStack.chipH}px`);
 
   await win.evaluate(() => {
     const btns = [...document.querySelectorAll('.pt-bar1 .pt-btn')];

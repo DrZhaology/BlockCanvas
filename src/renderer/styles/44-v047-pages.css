@@ -156,16 +156,20 @@
   color: var(--accent, #1e88e5);
 }
 
-/* ── 竖屏：高度与密度都收一档（底部两条操作栏已经占了不少） ─────────────────── */
+/* ── 竖屏：触摸设备，页签要够大好点（v0.4.7 第 13 批：20px → 30px） ────────────
+   竖屏下这条细栏是多页工程**唯一**的切页入口，所以它按触摸目标来定尺寸，
+   不再沿用宽屏的"图标级密度"（20px 高的 chip 手指根本点不准）。 */
 .app[data-shell='stack'] .page-bar {
-  height: 26px;
+  height: 38px;
   padding: 0 8px;
   gap: 6px;
+  border-bottom: 1px solid var(--line, #e5e7eb);
 }
 .app[data-shell='stack'] .page-bar-label { display: none; }
-.app[data-shell='stack'] .page-chip { height: 20px; padding-left: 8px; font-size: 11px; }
-.app[data-shell='stack'] .page-chip-name { max-width: 96px; }
-.app[data-shell='stack'] .page-add { width: 20px; height: 20px; }
+.app[data-shell='stack'] .page-chip { height: 30px; padding-left: 10px; font-size: 12.5px; border-radius: 9px; }
+.app[data-shell='stack'] .page-chip-name { max-width: 120px; }
+.app[data-shell='stack'] .page-chip-x { width: 22px; height: 22px; font-size: 15px; }
+.app[data-shell='stack'] .page-add { width: 30px; height: 30px; border-radius: 9px; }
 
 /* ── 深色：页栏是"面板"，跟着面板底走（等语义变量层落地后这两条可以删） ─────── */
 html[data-bc-dark] .page-bar {

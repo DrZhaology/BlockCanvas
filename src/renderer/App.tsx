@@ -12,6 +12,7 @@ import { UpdateCenter } from '@comp/UpdateCenter';
 import { Settings, type SettingsSection } from '@comp/Settings';
 import { TableEditor } from '@comp/TableEditor';
 import { ProjectTabBar } from '@comp/ProjectTabBar';
+import { PageBar } from '@comp/PageBar';
 import { AboutModal } from '@comp/About';
 import { HelpCenter, type DocKey } from '@comp/HelpCenter';
 import { ShortcutsModal } from '@comp/ShortcutsModal';
@@ -1088,6 +1089,13 @@ export default function App() {
                   </div>
                 )}
                 <div className="canvas-area">
+                  {/*
+                    v0.4.7 第 13 批（全量 UI 审计 · 手机端）：竖屏多页工程**没有切页入口**。
+                    宽屏的切页靠顶部页面卡片栏，竖屏不渲染标签条、也就没有卡片栏；
+                    以前 PageBar 被整条删掉后，手机上多页工程只能看第一页、切不过去。
+                    这里在画布上方补回那条 26px 细页栏（只竖屏渲染，宽屏仍由卡片栏接管）。
+                  */}
+                  {shell.layout === 'stack' && !readonly && <PageBar />}
                   <ErrorBoundary label="画布">
                     <Canvas
                       canvasWidth={canvasWidth}
