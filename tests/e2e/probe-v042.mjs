@@ -407,7 +407,7 @@ async function main() {
   const tabsBase = await tabCount();
 
   // 7.1 新建空标签：撤销栈必须从零开始（旧行为会沿用上一个标签的历史 → Ctrl+Z 串台）
-  await win.locator('.tab-add-btn').first().click({ timeout: 4000 });
+  await win.locator('.tab-add-inline').first().click({ timeout: 4000 });
   await sleep(350);
   const freshTab = await sceneProbe();
   ok('新开空标签的撤销栈是空的（不再继承上一个标签的撤销历史）',
@@ -422,7 +422,7 @@ async function main() {
     `tabs=${await tabCount()}/${tabsBase} dialogs=${dialogs.length} guard=${await closeGuardOpen()}`);
 
   // 7.3 有内容 + 未保存 → 点 × 必须二次确认
-  await win.locator('.tab-add-btn').first().click({ timeout: 4000 });
+  await win.locator('.tab-add-inline').first().click({ timeout: 4000 });
   await sleep(350);
   // v0.4.6：确认的判据是"有内容且未保存"。空页面（哪怕是画了又删回来）直接关 ——
   // 真的没东西可丢，弹窗只会变成噪音。所以这里造一个**留着的**元素。

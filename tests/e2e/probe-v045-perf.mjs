@@ -129,13 +129,15 @@ async function main() {
       items: items.length,
       lazyImgs: imgs.filter((i) => i.getAttribute('loading') === 'lazy').length,
       imgs: imgs.length,
-      hasMore: !!document.querySelector('.asset-gallery-more'),
+      // v0.4.7 第 8 批起「显示更多」按钮换成了**无限滚动**（哨兵进视口就自动追加）；
+      // 两种都算"分批加载"，所以三个标记都认。
+      hasMore: !!document.querySelector('.asset-gallery-more, .asset-loadmore, .asset-sentinel'),
       cv: items.length ? getComputedStyle(items[0]).contentVisibility : ''
     };
   });
   check('C补6 素材库分批渲染（60 个素材不会一次全挂上 DOM）',
     gallery.items > 0 && gallery.items <= 40 && gallery.hasMore,
-    `渲染 ${gallery.items} 个，有"显示更多"=${gallery.hasMore}`);
+    `渲染 ${gallery.items} 个，可继续加载=${gallery.hasMore}`);
   check('C补6 素材缩略图懒加载 + 视口外不排版',
     gallery.imgs > 0 && gallery.lazyImgs === gallery.imgs && gallery.cv === 'auto',
     `lazy ${gallery.lazyImgs}/${gallery.imgs}，content-visibility=${gallery.cv}`);
