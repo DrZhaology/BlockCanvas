@@ -20,7 +20,7 @@ import {
 import { readSession, writeSession } from '../session';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
-import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir } from '../assets';
+import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir, inheritOriginalName } from '../assets';
 import { showOpenDialog, showSaveDialog } from './context';
 import { emitLoad } from '../main';
 
@@ -102,6 +102,8 @@ export function registerProjectIpc(): void {
       if (!buf || buf.length === 0) return { ok: false, error: '压缩失败（编码器没给出结果）' };
       const outName = `${clean.replace(/\.[^.]+$/, '')}-c${q}.jpg`;
       writeFileSync(join(assetCacheDir(), outName), buf);
+      // v0.4.7 第 15 批：压缩副本继承原始文件名，卡片上不该突然变成哈希名
+      inheritOriginalName(clean, outName);
       const s1 = out.getSize();
       return {
         ok: true,

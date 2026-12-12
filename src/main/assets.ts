@@ -27,6 +27,108 @@ export function assetCacheDir(): string {
   return dir;
 }
 
+// ============================================================================
+// 素材元数据（v0.4.7 第 15 批）
+// ----------------------------------------------------------------------------
+// 用户："素材的名称完全没有按照文件名来显示，貌似是一串生成的 UUID。"
+//
+// 磁盘上的文件名必须是**内容哈希**（去重 + 引用稳定，不能改），所以原始文件名
+// 只能另存一份 sidecar：`data/cache/assets-meta.json`，key = 磁盘名（hash.ext）。
+//   · 旧素材没有元数据 → displayName 回落成磁盘名（至少不会崩）；
+//   · 同名不同内容（两个不同的 hash）→ 按导入时间给后一个加「 (2)」，删一个不影响另一个。
+// 为什么放 cache 目录**外面**：listAssetCache() 会把 assets/ 下每个文件都当成素材，
+// 元数据文件混进去会在库里多出一张"素材"卡。
+// ============================================================================
+interface AssetMetaEntry {
+  /** 用户导入时的原始文件名（给人看的） */
+  originalName?: string;
+  /** 导入时间（决定同名序号的先后；旧素材用文件 mtime 兜底） */
+  importedAt?: string;
+}
+type AssetMetaMap = Record<string, AssetMetaEntry>;
+
+function assetMetaPath(): string {
+  return join(dataRoot(), 'cache', 'assets-meta.json');
+}
+
+function readAssetMeta(): AssetMetaMap {
+  try {
+    const p = assetMetaPath();
+    if (!existsSync(p)) return {};
+    const raw = JSON.parse(readFileSync(p, 'utf-8')) as unknown;
+    return raw && typeof raw === 'object' ? (raw as AssetMetaMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAssetMeta(map: AssetMetaMap): void {
+  try {
+    const p = assetMetaPath();
+    mkdirSync(join(dataRoot(), 'cache'), { recursive: true });
+    writeFileSync(p, JSON.stringify(map, null, 2), 'utf-8');
+  } catch { /* 元数据写失败不影响素材本身 */ }
+}
+
+/** 记一条原始文件名（已存在就不覆盖：同一份内容反复导入不该改名） */
+function rememberOriginalName(key: string, originalName: string): void {
+  const name = String(originalName || '').trim();
+  if (!key || !name) return;
+  const map = readAssetMeta();
+  const prev = map[key];
+  if (prev?.originalName) return;
+  map[key] = { ...prev, originalName: name, importedAt: prev?.importedAt || new Date().toISOString() };
+  writeAssetMeta(map);
+}
+
+/** 改名（压缩产物继承原素材的原始名，界面上显示成同一名字的第二个） */
+export function inheritOriginalName(fromKey: string, toKey: string): void {
+  const map = readAssetMeta();
+  const src = map[fromKey];
+  const prev = map[toKey];
+  if (prev?.originalName) return;
+  map[toKey] = {
+    originalName: src?.originalName || String(fromKey || toKey),
+    importedAt: new Date().toISOString()
+  };
+  writeAssetMeta(map);
+}
+
+function forgetOriginalName(key: string): void {
+  const map = readAssetMeta();
+  if (!(key in map)) return;
+  delete map[key];
+  writeAssetMeta(map);
+}
+
+/**
+ * 给一批磁盘名算出"给人看的名字"。
+ * 同名不同内容：按 importedAt（其次磁盘名）排序，第 2 个起加「 (2)」「 (3)」。
+ */
+function withDisplayNames(keys: string[], meta: AssetMetaMap): Map<string, string> {
+  const base = new Map<string, string>();
+  for (const k of keys) base.set(k, String(meta[k]?.originalName || '').trim() || k);
+  const groups = new Map<string, string[]>();
+  for (const k of keys) {
+    const n = base.get(k)!.toLowerCase();
+    if (!groups.has(n)) groups.set(n, []);
+    groups.get(n)!.push(k);
+  }
+  const out = new Map<string, string>();
+  for (const k of keys) out.set(k, base.get(k)!);
+  for (const list of groups.values()) {
+    if (list.length <= 1) continue;
+    list.sort((a, b) => {
+      const ta = meta[a]?.importedAt || '';
+      const tb = meta[b]?.importedAt || '';
+      if (ta !== tb) return ta.localeCompare(tb);
+      return a.localeCompare(b);
+    });
+    list.forEach((k, i) => { if (i > 0) out.set(k, `${base.get(k)!} (${i + 1})`); });
+  }
+  return out;
+}
+
 /** 容器内引用前缀（写进场景的形式） */
 const ASSET_PREFIX = 'bc-img://asset/';
 /** 本地文件引用（扫描源） */
@@ -169,8 +271,12 @@ export function resolveCachedAsset(name: string): string | null {
 // 素材库（v0.4.5）：把缓存目录里的素材列出来给界面用
 // ============================================================================
 export interface CachedAsset {
-  /** 缓存里的文件名（内容哈希 + 扩展名） */
+  /** 缓存里的文件名（内容哈希 + 扩展名）——**工程引用与删除都用它** */
   name: string;
+  /** 原始文件名（给人看的；旧素材没有元数据时等于 name） */
+  originalName: string;
+  /** 界面显示名（同名不同内容带「 (2)」序号） */
+  displayName: string;
   /** 直接能放进 src / background-image 的地址 */
   url: string;
   /** v0.4.5：缩略图地址（图片才有；没有则为 null → 界面用原图兜底） */
@@ -192,22 +298,35 @@ function kindOfName(name: string): CachedAsset['kind'] {
 export function listAssetCache(): CachedAsset[] {
   try {
     const dir = assetCacheDir();
-    const out: CachedAsset[] = [];
+    const rows: { name: string; bytes: number; mtime: string; kind: CachedAsset['kind']; ms: number }[] = [];
     for (const f of readdirSync(dir, { withFileTypes: true })) {
       if (!f.isFile()) continue;
       try {
         const st = statSync(join(dir, f.name));
-        const kind = kindOfName(f.name);
-        out.push({
+        rows.push({
           name: f.name,
-          url: `${ASSET_PREFIX}${f.name}`,
-          thumbUrl: kind === 'image' ? assetThumbUrl(f.name) : null,
           bytes: st.size,
           mtime: st.mtime.toISOString(),
-          kind
+          kind: kindOfName(f.name),
+          ms: st.mtimeMs
         });
       } catch { /* 单个文件读不到就跳过 */ }
     }
+    const meta = readAssetMeta();
+    // 旧素材没有元数据时用文件 mtime 当"导入时间"，同名序号的先后才稳定
+    const keys = rows.map((r) => r.name);
+    for (const r of rows) if (!meta[r.name]?.importedAt) meta[r.name] = { ...meta[r.name], importedAt: r.mtime };
+    const display = withDisplayNames(keys, meta);
+    const out: CachedAsset[] = rows.map((r) => ({
+      name: r.name,
+      originalName: String(meta[r.name]?.originalName || '').trim() || r.name,
+      displayName: display.get(r.name) || r.name,
+      url: `${ASSET_PREFIX}${r.name}`,
+      thumbUrl: r.kind === 'image' ? assetThumbUrl(r.name) : null,
+      bytes: r.bytes,
+      mtime: r.mtime,
+      kind: r.kind
+    }));
     return out.sort((a, b) => b.mtime.localeCompare(a.mtime));
   } catch {
     return [];
@@ -325,10 +444,16 @@ export function importAssetToCache(srcPath: string): CachedAsset | null {
     const hash = createHash('sha1').update(data).digest('hex').slice(0, 16);
     const ext = (extname(srcPath).replace('.', '') || 'bin').toLowerCase();
     const name = `${hash}.${ext}`;
+    const existed = existsSync(join(assetCacheDir(), name));
     writeCache(name, data);
+    // v0.4.7 第 15 批：把原始文件名记进 sidecar（磁盘名仍是 hash → 引用稳定、去重不受影响）
+    if (!existed) rememberOriginalName(name, basename(srcPath));
     const st = statSync(join(assetCacheDir(), name));
+    const meta = readAssetMeta();
     return {
       name,
+      originalName: String(meta[name]?.originalName || '').trim() || basename(srcPath),
+      displayName: String(meta[name]?.originalName || '').trim() || basename(srcPath),
       url: `${ASSET_PREFIX}${name}`,
       bytes: st.size,
       mtime: st.mtime.toISOString(),
@@ -357,6 +482,8 @@ export function deleteCachedAsset(name: string): { ok: boolean; error?: string }
     const file = join(dir, clean);
     if (!existsSync(file)) return { ok: false, error: '这个素材已经不在库里了' };
     unlinkSync(file);
+    // v0.4.7 第 15 批：元数据跟着删，否则下次导入同名文件会继承一条过期别名
+    forgetOriginalName(clean);
     // 缩略图是可再生的附属文件：跟着一起删，免得留下孤儿
     try {
       const thumb = join(thumbCacheDir(), thumbNameOf(clean));

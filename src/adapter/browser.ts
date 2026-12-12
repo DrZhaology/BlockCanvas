@@ -228,7 +228,7 @@ async function assetNameForBytes(bytes: Uint8Array, originalName: string): Promi
 }
 
 /** 写进素材库（同名 = 同内容 → 直接跳过，天然去重） */
-async function putAssetBytes(name: string, bytes: Uint8Array): Promise<boolean> {
+async function putAssetBytes(name: string, bytes: Uint8Array, originalName?: string): Promise<boolean> {
   const exists = await idb<unknown>(STORE_ASSETS, 'readonly', (s) => s.get(name));
   if (exists) return false;
   await idb(STORE_ASSETS, 'readwrite', (s) => {
@@ -237,17 +237,50 @@ async function putAssetBytes(name: string, bytes: Uint8Array): Promise<boolean> 
       blob: new Blob([bytes as unknown as BlobPart], { type: mimeOfAssetName(name) }),
       bytes: bytes.length,
       mtime: new Date().toISOString(),
-      kind: kindOfAssetName(name)
+      kind: kindOfAssetName(name),
+      // v0.4.7 第 15 批：磁盘键必须是内容哈希（去重 + 引用稳定），
+      // 用户真正想看的是原始文件名，所以它只能另存一个字段。
+      originalName: String(originalName ?? '').trim() || undefined
     });
   });
   return true;
+}
+
+/**
+ * v0.4.7 第 15 批：给一批素材算显示名 —— 与桌面端 `src/main/assets.ts` 的 `withDisplayNames`
+ * **同一口径**（同名不同内容按时间排序，第 2 个起加「 (2)」），否则同一个库在两端看起来不一样。
+ * 旧记录没有 originalName 时回落成磁盘名，保证老数据不崩。
+ */
+function withDisplayNames<T extends { name: string; originalName?: string; mtime: string }>(rows: T[]): Map<string, string> {
+  const base = new Map<string, string>();
+  for (const r of rows) base.set(r.name, String(r.originalName ?? '').trim() || r.name);
+  const groups = new Map<string, string[]>();
+  for (const r of rows) {
+    const k = base.get(r.name)!.toLowerCase();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(r.name);
+  }
+  const out = new Map<string, string>();
+  for (const r of rows) out.set(r.name, base.get(r.name)!);
+  for (const list of groups.values()) {
+    if (list.length <= 1) continue;
+    const timeOf = new Map(rows.map((r) => [r.name, r.mtime] as [string, string]));
+    list.sort((a, b) => {
+      const ta = timeOf.get(a) ?? '';
+      const tb = timeOf.get(b) ?? '';
+      if (ta !== tb) return ta.localeCompare(tb);
+      return a.localeCompare(b);
+    });
+    list.forEach((n, i) => { if (i > 0) out.set(n, `${base.get(n)!} (${i + 1})`); });
+  }
+  return out;
 }
 
 /** 用户选的文件 → 存库 + 返回容器内引用（blob URL 在这里彻底消失） */
 async function storePickedFile(f: File): Promise<string> {
   const bytes = new Uint8Array(await f.arrayBuffer());
   const name = await assetNameForBytes(bytes, f.name);
-  await putAssetBytes(name, bytes);
+  await putAssetBytes(name, bytes, f.name);
   return `${ASSET_PREFIX}${name}`;
 }
 
@@ -525,10 +558,14 @@ export function createBrowserBc(version: string, stage: string) {
 
     // ── ① 完全能实现：素材库（IndexedDB Blob）─────────────────────────
     listAssets: async () => {
-      const all = await idb<Array<{ name: string; blob: Blob; bytes: number; mtime: string; kind: string }>>(
+      const all = await idb<Array<{ name: string; originalName?: string; blob: Blob; bytes: number; mtime: string; kind: string }>>(
         STORE_ASSETS, 'readonly', (s) => s.getAll());
-      return (all ?? []).map((a) => ({
+      const rows = all ?? [];
+      const display = withDisplayNames(rows);
+      return rows.map((a) => ({
         name: a.name,
+        originalName: String(a.originalName ?? '').trim() || a.name,
+        displayName: display.get(a.name) || a.name,
         url: URL.createObjectURL(a.blob),
         thumbUrl: null,
         bytes: a.bytes,
@@ -537,17 +574,33 @@ export function createBrowserBc(version: string, stage: string) {
       }));
     },
 
+    /**
+     * v0.4.7 第 15 批（用户："素材的名称完全没有按照文件名来显示，貌似是一串生成的 UUID"）：
+     * 以前网页端把 `f.name` 直接当库键 —— 既没去重（同一张图导入两次是两条），
+     * 也和桌面端「内容哈希命名」的约定分叉（同一份素材两端互导会变成两个文件）。
+     * 现在键改成内容哈希（`assetNameForBytes`，与桌面端同规则），原始文件名存进 `originalName`。
+     */
     importAssets: async () => {
       const files = await pickFiles('image/*,video/*,audio/*', true);
       if (!files.length) return { ok: false, canceled: true };
       const items = [];
       for (const f of files) {
-        const kind = f.type.startsWith('image/') ? 'image'
-          : f.type.startsWith('video/') ? 'video'
-            : f.type.startsWith('audio/') ? 'audio' : 'other';
-        const rec = { name: f.name, blob: f, bytes: f.size, mtime: new Date().toISOString(), kind };
-        await idb(STORE_ASSETS, 'readwrite', (s) => s.put(rec));
-        items.push({ name: f.name, url: URL.createObjectURL(f), thumbUrl: null, bytes: f.size, mtime: rec.mtime, kind });
+        try {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          const name = await assetNameForBytes(bytes, f.name);
+          await putAssetBytes(name, bytes, f.name);
+          const blob = new Blob([bytes as unknown as BlobPart], { type: f.type || mimeOfAssetName(name) });
+          items.push({
+            name,
+            originalName: f.name,
+            displayName: f.name,
+            url: URL.createObjectURL(blob),
+            thumbUrl: null,
+            bytes: bytes.length,
+            mtime: new Date().toISOString(),
+            kind: kindOfAssetName(name)
+          });
+        } catch { /* 单个文件读不出来不该让整次导入失败 */ }
       }
       return { ok: true, items };
     },
@@ -622,7 +675,7 @@ export function createBrowserBc(version: string, stage: string) {
       const key = String(name ?? '').trim();
       if (!key) return { ok: false, error: '素材名不能为空' };
       try {
-        const rec = await idb<{ blob?: Blob } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(key));
+        const rec = await idb<{ blob?: Blob; originalName?: string } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(key));
         if (!rec?.blob) return { ok: false, error: '这个素材已经不在库里了' };
         const q = Math.min(95, Math.max(40, Math.round(Number(opts?.quality) || 85)));
         const maxSide = Math.max(320, Math.round(Number(opts?.maxSide) || 4000));
@@ -641,7 +694,9 @@ export function createBrowserBc(version: string, stage: string) {
         });
         const outName = `${key.replace(/\.[^.]+$/, '')}-c${q}.jpg`;
         await idb(STORE_ASSETS, 'readwrite', (s) => s.put({
-          name: outName, blob, bytes: blob.size, mtime: new Date().toISOString(), kind: 'image'
+          name: outName, blob, bytes: blob.size, mtime: new Date().toISOString(), kind: 'image',
+          // 压缩副本继承原素材的原始名（卡片上不该突然变成一串哈希）
+          originalName: String(rec.originalName ?? '').trim() || undefined
         }));
         const url = URL.createObjectURL(blob);
         webAssetUrls.set(outName, url);

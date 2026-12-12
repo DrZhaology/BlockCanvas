@@ -147,6 +147,10 @@ declare global {
       /** v0.4.5：素材库列表（图片会带缩略图地址，避免首屏解码全尺寸原图） */
       listAssets: () => Promise<Array<{
         name: string;
+        /** v0.4.7 第 15 批：导入时的原始文件名（给人看的那一列；旧素材没有元数据时回落成 name） */
+        originalName?: string;
+        /** 显示名 = 原始文件名，同名不同内容用「名字 (2)」区分 */
+        displayName?: string;
         url: string;
         thumbUrl?: string | null;
         bytes: number;
@@ -157,7 +161,7 @@ declare global {
       importAssets: () => Promise<{
         ok: boolean;
         canceled?: boolean;
-        items?: Array<{ name: string; url: string; thumbUrl?: string | null; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' }>;
+        items?: Array<{ name: string; originalName?: string; displayName?: string; url: string; thumbUrl?: string | null; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' }>;
       }>;
       saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: { past?: unknown[]; future?: unknown[] } }, saveAs?: boolean, customPath?: string) => Promise<{ ok: boolean; path?: string; name?: string; error?: string; canceled?: boolean }>;
       openProjectFile: (customPath?: string) => Promise<{ ok: boolean; project?: any; path?: string; error?: string; canceled?: boolean; container?: string; history?: { past?: any[]; future?: any[] } }>;
