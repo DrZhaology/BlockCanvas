@@ -304,41 +304,49 @@ export function ElementPanel() {
 
   return (
     <div className={"panel element-panel" + (tab === 'templates' ? ' tpl-mode' : '') + (isBottom ? ' has-rail' : '')}>
-      {/* 左列（底部布局才真的分两栏；左侧布局下这段只是原来的横排页签） */}
+      {/* 左列（底部布局才真的分两栏；左侧布局下这两层都是 display:contents，等于不存在） */}
       <div className="elem-rail">
-        <div className="inspector-tabs">
-          {/* v0.4.7 第 14 批（用户："左侧菜单顶部三个板块的切换按钮也要有类似右侧菜单的切换动画"）：
-              和 Inspector 同一条滑动指示条；底部布局里页签是竖排的，所以按 Y 滑。 */}
-          <span
-            className="elem-tab-ind"
-            aria-hidden="true"
-            data-vertical={isBottom ? '1' : undefined}
-            style={isBottom
-              ? { height: '33.333%', transform: `translateY(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }
-              : { width: '33.333%', transform: `translateX(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }}
-          />
-          <button
-            className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
-            onClick={() => changeTab('element')}
-            title="可插入的 HTML 元素"
-          >元素</button>
-          <button
-            className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
-            onClick={() => changeTab('templates')}
-            title="预设组件模板库"
-          >模板</button>
-          {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
-          <button
-            className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
-            onClick={() => changeTab('assets')}
-            title="素材库：工程里用过的图片、视频、音频"
-          >素材</button>
+        {/*
+          v0.4.7 第 15 批（用户：「三个板块的切换按钮特别小，操作按钮还在它们下面，需要滚动才能看到」）：
+          左列拆成**两条固定竖条** —— ① 最左是三个大页签（永不滚动）；
+          ② 紧挨其右侧是「本区操作」按钮列（只有它可能滚）。以前是一条 132px 的单列，
+          页签 46×26 挤在顶部、操作按钮排在下面溢出，用户得先滚动才点得到按钮。
+        */}
+        <div className="elem-rail-tabs">
+          <div className="inspector-tabs">
+            {/* v0.4.7 第 14 批（用户："左侧菜单顶部三个板块的切换按钮也要有类似右侧菜单的切换动画"）：
+                和 Inspector 同一条滑动指示条；底部布局里页签是竖排的，所以按 Y 滑。 */}
+            <span
+              className="elem-tab-ind"
+              aria-hidden="true"
+              data-vertical={isBottom ? '1' : undefined}
+              style={isBottom
+                ? { height: '33.333%', transform: `translateY(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }
+                : { width: '33.333%', transform: `translateX(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }}
+            />
+            <button
+              className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
+              onClick={() => changeTab('element')}
+              title="可插入的 HTML 元素"
+            >元素</button>
+            <button
+              className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
+              onClick={() => changeTab('templates')}
+              title="预设组件模板库"
+            >模板</button>
+            {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
+            <button
+              className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
+              onClick={() => changeTab('assets')}
+              title="素材库：工程里用过的图片、视频、音频"
+            >素材</button>
+          </div>
         </div>
         {isBottom && (
-          <>
+          <div className="elem-rail-side">
             <div className="elem-rail-label">本区操作</div>
             <div className="elem-rail-actions" ref={setRailActionsEl} />
-          </>
+          </div>
         )}
       </div>
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import logoUrl from '@renderer/assets/logo.svg';
 import { menuGroupsFor, type MenuGroupView } from '@lib/webMenu';
 import { usePresence } from '@lib/motion';
+import { useMenuTrigger } from '@lib/menuPrefs';
 
 // ============================================================================
 // BlockCanvas · 自绘窗口标题栏（v0.4.6，v0.4.7 第 14 批重做菜单）
@@ -68,6 +69,12 @@ export function TitleBar() {
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   /** 弹层里键盘高亮到第几条（-1 = 没有高亮） */
   const [activeIdx, setActiveIdx] = useState(-1);
+  /**
+   * v0.4.7 第 15 批（用户："顶部菜单触发方式要能在设置里选，默认悬停，也可以改成点击"）。
+   * click 模式下 `hoverMenu` 一律不展开、也不延迟切隔壁：只能靠点击 / 键盘。
+   * 已经展开时把鼠标移到别的菜单上也不切（点击模式要的就是"我来决定什么时候换"）。
+   */
+  const trigger = useMenuTrigger();
 
   const view = hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB;
   const group = openId ? view.find((g) => g.id === openId) ?? null : null;
@@ -128,8 +135,10 @@ export function TitleBar() {
     setOpenId(null);
   }, [clearTimers]);
 
-  /** 悬停到某个菜单：没展开时延迟一点；已经开着**立刻**切到隔壁 */
+  /** 悬停到某个菜单：没展开时延迟一点；已经开着**立刻**切到隔壁（仅 hover 模式） */
   const hoverMenu = (id: string) => {
+    // 点击模式：悬停什么都不做（连"取消关闭计时"也不做 —— 否则鼠标划过会拖住弹层）
+    if (trigger !== 'hover') return;
     window.clearTimeout(closeTimer.current);
     if (openId === id) return;
     if (openId) { openMenu(id); return; }
@@ -137,10 +146,11 @@ export function TitleBar() {
     openTimer.current = window.setTimeout(() => openMenu(id), HOVER_OPEN_MS);
   };
 
-  /** 鼠标离开菜单条 / 弹层：留一个延迟再收，给"挪到弹层上"留时间 */
+  /** 鼠标离开菜单条 / 弹层：留一个延迟再收，给"挪到弹层上"留时间（点击模式不自动收） */
   const scheduleClose = () => {
     window.clearTimeout(openTimer.current);
     window.clearTimeout(closeTimer.current);
+    if (trigger !== 'hover') return;
     closeTimer.current = window.setTimeout(() => closeMenu(), HOVER_CLOSE_MS);
   };
 

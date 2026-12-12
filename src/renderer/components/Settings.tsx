@@ -13,6 +13,7 @@ import { readSelHighlight, writeSelHighlight } from '@lib/selHighlight';
 import { useDrawerSide, DRAWER_SIDE_LABELS } from '@lib/drawerSide';
 import { usePortraitPrefs, setPortraitPrefs } from '@lib/portraitPrefs';
 import { useNoTextSelect, setNoTextSelect } from '@lib/uiPrefs';
+import { useMenuTrigger, setMenuTrigger } from '@lib/menuPrefs';
 import { useShellLayout } from '@lib/shellMode';
 import { withNavTransition } from '@lib/navTransition';
 import { showToast } from '@lib/toast';
@@ -100,6 +101,7 @@ export function Settings(props: Props) {
   const ptPrefs = usePortraitPrefs();
   /** v0.4.7 第 13 批：页面文字不可选中的开关 */
   const noTextSelect = useNoTextSelect();
+  const menuTrigger = useMenuTrigger();
   const [paths, setPaths] = useState<DataPathsInfo | null>(null);
   const [storageStats, setStorageStats] = useState<StorageStatsInfo | null>(null);
   const [breakdown, setBreakdown] = useState<StorageBreakdownInfo | null>(null);
@@ -680,6 +682,29 @@ export function Settings(props: Props) {
                     />
                     <span className="fluent-slider" />
                   </label>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 15 批：用户要的「顶部菜单触发方式」开关（默认悬停，可改点击） */}
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="menu" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">顶部菜单的触发方式</div>
+                  <div className="fluent-card-desc">
+                    悬停：鼠标停在「文件 / 编辑 / 视图…」上就展开，移到隔壁立刻切换（默认，速度最快）。
+                    点击：点一下才展开，不点不弹 —— 适合菜单栏就在画布上沿、容易误触的时候。
+                    两种方式都能用键盘操作（←/→ 切换、↓ 展开、Esc 收起）。
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <Select
+                    className="fluent-select"
+                    value={menuTrigger}
+                    onChange={(e) => setMenuTrigger(e.target.value === 'click' ? 'click' : 'hover')}
+                  >
+                    <option value="hover">悬停展开 (推荐)</option>
+                    <option value="click">点击展开</option>
+                  </Select>
                 </div>
               </div>
 
