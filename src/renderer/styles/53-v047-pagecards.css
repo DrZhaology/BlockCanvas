@@ -71,7 +71,6 @@ html[data-bc-dark] .page-cards-status[data-dirty='0'] { border-color: rgba(46, 1
 .page-cards-strip .page-card { max-width: 220px; }
 .page-cards-strip .page-card .tab-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-
 .page-card-add:hover { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
 /* 深色：卡片是"纸"，跟着面板底走 */
 html[data-bc-dark] .page-card:hover, html[data-bc-dark] .page-card.is-active { background: #1b2231; }

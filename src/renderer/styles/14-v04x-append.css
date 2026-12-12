@@ -545,13 +545,6 @@
   color: var(--accent);
   font-weight: 600;
 }
-.tbman-preview-sep {
-  width: 1px;
-  align-self: stretch;
-  background: var(--border);
-  margin: 2px 4px;
-  flex: 0 0 auto;
-}
 .tbman-chip.is-right {
   background: var(--panel-tint);
   border-style: dashed;
@@ -1054,26 +1047,8 @@ html[data-bc-dark] .fp-badge.lic-unknown { color: #94a3b8; border-color: #475569
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
   animation: bcPopIn var(--dur-pop) var(--ease-standard) both;
 }
-.cp-varmenu-title { font-size: 11px; font-weight: 700; color: var(--text); padding: 4px 6px 6px; }
-.cp-varmenu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: none;
-  border-radius: 10px;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
-}
 .cp-varmenu-item:hover { background: var(--hover); }
 .cp-varmenu-item.active { background: var(--hover-accent); }
-.cp-varmenu-swatch { flex: 0 0 18px; width: 18px; height: 18px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.12); }
-.cp-varmenu-name { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-varmenu-val { font-size: 10px; color: var(--text-muted); font-family: Consolas, monospace; }
-.cp-varmenu-foot { font-size: 10px; color: var(--text-muted); padding: 6px 6px 2px; border-top: 1px dashed var(--border); margin-top: 4px; }
 
 /* —— 调色盘变量区：大色板网格 + 新建 —— */
 .cp-token-grid {
@@ -1270,24 +1245,11 @@ html[data-bc-dark] .fp-badge.lic-unknown { color: #94a3b8; border-color: #475569
 html[data-bc-dark] .update-mirror-tip { color: var(--text-muted); }
 .update-status { font-size: 12px; color: var(--text-muted); padding: 4px 2px; }
 .update-error { color: var(--danger); }
-
-.update-found-title { font-size: 15px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; }
-.update-found-sub { font-size: 11.5px; color: var(--text-muted); margin: 4px 0 10px; }
-.update-prerelease-badge {
-  font-size: 10px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--amber-bg, #fff8e6);
-  border: 1px solid #f0c36d;
-  color: #b45309;
-  font-weight: 600;
-}
 .update-asset { font-size: 12px; color: var(--text); margin-bottom: 10px; line-height: 1.6; }
 .update-asset.warn { color: #b45309; }
 .update-install-btn { height: 36px; font-size: 13px; }
 
 .update-progress { margin-top: 8px; }
-.update-progress-msg { font-size: 12px; color: var(--text); margin-bottom: 6px; }
 .update-progress-bar {
   height: 10px;
   border-radius: 999px;
@@ -1303,9 +1265,6 @@ html[data-bc-dark] .update-mirror-tip { color: var(--text-muted); }
 }
 .update-progress.done { color: #15803d; font-weight: 600; }
 .update-apply-error { margin-top: 8px; font-size: 12px; color: var(--danger); }
-
-.update-list-title { font-size: 13px; font-weight: 700; color: var(--text); margin-top: 8px; }
-.update-list { display: flex; flex-direction: column; gap: 10px; }
 .update-release {
   padding: 12px 14px;
   border: 1px solid var(--border);
@@ -1323,33 +1282,6 @@ html[data-bc-dark] .update-mirror-tip { color: var(--text-muted); }
   padding: 0 5px;
 }
 .update-release-date { font-size: 10.5px; color: var(--text-muted); margin-left: auto; }
-.update-release-notes {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  border-radius: 14px;
-  background: var(--panel-soft);
-  font-family: inherit;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--text-muted);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 160px;
-  overflow-y: auto;
-}
-.update-release-assets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.update-release-asset {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px 9px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.update-release-noasset { font-size: 10.5px; color: var(--text-muted); }
 
 
 /* ==========================================================================

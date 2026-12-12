@@ -11,21 +11,8 @@
 .app .toolbar {
   gap: 8px;
 }
-.tb-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
 /* 检查组起右对齐：编辑 + 视图 靠左，检查 + 输出 靠右 */
 .tb-group-inspect { margin-left: auto; }
-.tb-group-sep {
-  width: 1px;
-  height: 20px;
-  background: var(--border);
-  margin: 0 2px;
-  flex: 0 0 auto;
-}
 
 /* 统一按钮语言（覆盖 .toolbar button 的默认外观） */
 .toolbar .tb-btn-ghost,
@@ -105,14 +92,6 @@
   gap: 6px;
   padding: 0 6px;
 }
-.tb-device-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: var(--panel-tint);
-  border-radius: 10px;
-}
 .toolbar .tb-device-btn {
   height: 22px;
   padding: 0 8px;
@@ -134,7 +113,6 @@
   color: var(--accent);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
-.tb-device-ico { margin-right: 3px; }
 .toolbar .tb-width-select {
   height: 24px;
   max-width: 116px;

@@ -168,10 +168,6 @@ html[data-bc-dark] .bc-br-mark { color: #6b7280; }
 .add-prop-value-item:hover .add-prop-value-sep,
 .add-prop-value-item:hover .add-prop-value-val,
 .add-prop-value-item:hover .add-prop-value-plus { color: #fff; }
-.add-prop-value-label { font-size: 12px; color: var(--text); }
-.add-prop-value-sep { color: var(--text-muted); font-size: 11px; }
-.add-prop-value-val { font-size: 11px; font-family: 'Consolas', monospace; color: var(--accent); }
-.add-prop-value-plus { margin-left: auto; font-size: 10.5px; color: var(--accent); font-weight: 600; white-space: nowrap; }
 
 .bc-br-inspector-toggle {
   margin-top: 6px;

@@ -241,17 +241,6 @@
 .help-search-count { flex: 0 0 auto; font-size: 10.5px; color: var(--text-muted); }
 .help-search-count.is-empty { color: var(--danger); }
 
-.help-src {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
 .help-body { display: flex; flex: 1 1 auto; min-height: 0; }
 
 /* —— 左侧目录 —— */
@@ -428,22 +417,6 @@ html[data-bc-anim='off'] .help-doc { animation: none; }
   color: var(--text);
   font-size: 12px;
   animation: bcPopIn var(--dur-pop) var(--ease-standard);
-}
-
-.help-foot {
-  max-width: 900px;
-  margin: 32px auto 0;
-  padding-top: 14px;
-  border-top: 1px dashed var(--border);
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
-.help-foot code {
-  padding: 1px 5px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-cloud);
-  font-family: ui-monospace, Consolas, monospace;
 }
 
 /* ==================== ③ 更新页：任务总览与操作条 ==================== */

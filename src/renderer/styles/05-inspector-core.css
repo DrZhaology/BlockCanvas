@@ -385,15 +385,6 @@ body.bc-outlines-on .canvas [data-bc-cg] {
   text-overflow: ellipsis;
   box-sizing: border-box;
 }
-.cls-infer-btn {
-  padding: 0 8px;
-  height: 22px;
-  font-size: 11px;
-  border-radius: 11px;
-  background: var(--panel-soft);
-  color: var(--accent);
-  border-color: var(--accent);
-}
 .cls-infer-btn:hover { background: var(--accent); color: #fff; }
 
 /* 智能关系选择器推断弹层 */
@@ -513,33 +504,6 @@ body.bc-outlines-on .canvas [data-bc-cg] {
   text-align: center;
   padding: 0 3px;
 }
-.issue-block { margin-bottom: 10px; }
-.issue-block-head { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-.issue-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 1px solid var(--border);
-  background: var(--muted-bg);
-  border-radius: 8px;
-  padding: 5px 8px;
-  margin: 3px 0;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--text);
-}
 .issue-item:hover { border-color: var(--accent); background: var(--hover-accent); }
-.issue-more { font-size: 11px; color: var(--text-muted); padding: 2px 0; }
-.issue-go-cls {
-  width: 100%;
-  border: 1px solid var(--accent);
-  background: var(--bg-panel);
-  color: var(--accent);
-  border-radius: 8px;
-  padding: 6px;
-  font-size: 12px;
-  cursor: pointer;
-  margin-top: 4px;
-}
 .issue-go-cls:hover { background: var(--accent); color: #fff; }
 

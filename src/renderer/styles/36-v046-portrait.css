@@ -122,13 +122,6 @@
 .pt-btn:disabled { opacity: 0.35; cursor: default; }
 .pt-btn.is-open { background: var(--bg-hover, rgba(0, 0, 0, 0.06)); }
 
-.pt-btn-label {
-  font-size: 10.5px;
-  line-height: 1;
-  letter-spacing: 0.2px;
-  opacity: 0.85;
-}
-
 /* ── 第一条栏的 SVG 变换（用户："第一层工具栏可以上方的 SVG 丝滑变换，不要闪烁像刷新一下"）──
    ① 「三」→「×」：三根线各自位移 + 旋转，是同一批线条在动（真形变，不换图）；
    ② 左端按钮随视图换内容时，新的那颗从下方 4px 滑入并淡入（DOM 换人的瞬间不硬切）。 */
@@ -954,19 +947,6 @@ html[data-vtslide] .app[data-shell='stack'] .bc-preview-view {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.help-drawer-close {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
 }
 .help-drawer-close:active { background: var(--bg-hover, rgba(0, 0, 0, 0.08)); color: var(--text); }
 /* 抽屉里的文档页签：竖着排、每个 44px，比横滑好点

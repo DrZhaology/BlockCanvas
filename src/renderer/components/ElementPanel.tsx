@@ -12,7 +12,7 @@ import { Collapse } from './Collapse';
 import { getPluginElements } from '@lib/pluginHost';
 import { TABLE_STYLE_PRESETS, applyTableStylePreset } from '@lib/tablePresets';
 import { uniqueTableClassName } from '@lib/tableOps';
-import { HOVER_OPEN_MS } from '@lib/hoverPop';
+
 import { appAlert } from '@lib/appConfirm';
 import { Icon } from './Icon';
 
@@ -155,8 +155,45 @@ export function ElementPanel() {
   // hover 元素讲解卡：1s 延迟缓入
   const [tip, setTip] = useState<{ def: ElementDef; x: number; y: number; below: boolean } | null>(null);
   const hoverTimer = useRef<number>(0);
+  /** v0.4.7 第 14 批：关掉的宽限 + 出场动画（与素材信息卡同一类卡片、同一套节奏） */
+  const hoverCloseTimer = useRef<number>(0);
+  const tipPresence = usePresence(Boolean(tip));
+  const tipLastRef = useRef<typeof tip>(null);
+  if (tip) tipLastRef.current = tip;
+  const tipView = tip ?? tipLastRef.current;
   const clearHoverTimer = () => {
     if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = 0; }
+  };
+  const clearHoverClose = () => {
+    if (hoverCloseTimer.current) { clearTimeout(hoverCloseTimer.current); hoverCloseTimer.current = 0; }
+  };
+
+  /**
+   * 悬停讲解卡。
+   * 用户要求：「已经触发了一个卡片，再次移到别的卡片上也要对应显示那个卡片的信息；
+   * 快速移动如果只差一点点就不显示 → 阈值放宽」。
+   * 所以：卡已开着 → 换卡立即切换；卡没开 → 260ms（原来 500ms）后开；
+   * 移开 → 180ms 宽限再关（允许在相邻按钮之间滑动）。
+   */
+  const showElemTip = (def: ElementDef, el: HTMLElement) => {
+    clearHoverClose();
+    clearHoverTimer();
+    const open = (d: ElementDef) => {
+      const r = el.getBoundingClientRect();
+      setTip({
+        def: d,
+        x: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 288)),
+        y: r.top,
+        below: r.top < 190
+      });
+    };
+    if (tipView) { open(def); return; }
+    hoverTimer.current = window.setTimeout(() => open(def), 260);
+  };
+  const hideElemTip = () => {
+    clearHoverTimer();
+    clearHoverClose();
+    hoverCloseTimer.current = window.setTimeout(() => setTip(null), 180);
   };
 
   /** v0.4.7 第 14 批：板块切换方向（和右侧 Inspector 同一套"旧内容先走、新内容晚 80ms"） */
@@ -361,23 +398,8 @@ export function ElementPanel() {
                         key={it.type}
                         className={"element-btn" + (showTag ? " has-tag" : "")}
                         onClick={() => insertElement(it.type)}
-                        onMouseEnter={(e) => {
-                          clearHoverTimer();
-                          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          const vw = window.innerWidth;
-                          hoverTimer.current = window.setTimeout(() => {
-                            setTip({
-                              def: it,
-                              x: Math.min(Math.max(8, r.left), Math.max(8, vw - 288)),
-                              y: r.top,
-                              below: r.top < 190
-                            });
-                          }, HOVER_OPEN_MS); // 悬停 0.5 秒（统一走 lib/hoverPop，与「?」气泡一致）
-                        }}
-                        onMouseLeave={() => {
-                          clearHoverTimer();
-                          setTip(null);
-                        }}
+                        onMouseEnter={(e) => showElemTip(it, e.currentTarget as HTMLElement)}
+                        onMouseLeave={hideElemTip}
                       >
                         <span className="elem-btn-name">{text}</span>
                         {showTag && <span className="elem-btn-tag">&lt;{it.help.tag}&gt;</span>}
@@ -392,15 +414,8 @@ export function ElementPanel() {
                         key={it.type}
                         className="element-btn has-tag"
                         onClick={() => insertElement(it.type as ElementType)}
-                        onMouseEnter={(e) => {
-                          clearHoverTimer();
-                          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          const vw = window.innerWidth;
-                          hoverTimer.current = window.setTimeout(() => {
-                            setTip({ def: it as any, x: Math.min(Math.max(8, r.left), Math.max(8, vw - 288)), y: r.top, below: r.top < 190 });
-                          }, HOVER_OPEN_MS); // 悬停 0.5 秒（同上，统一走 lib/hoverPop）
-                        }}
-                        onMouseLeave={() => { clearHoverTimer(); setTip(null); }}
+                        onMouseEnter={(e) => showElemTip(it as unknown as ElementDef, e.currentTarget as HTMLElement)}
+                        onMouseLeave={hideElemTip}
                       >
                         <span className="elem-btn-name">{it.label}</span>
                         <span className="elem-btn-tag">&lt;{it.help.tag}&gt;</span>
@@ -414,18 +429,19 @@ export function ElementPanel() {
         </div>
       )}
 
-      {/* hover 元素讲解卡（fixed，不挤布局；离开按钮即消失） */}
-      {tab === 'element' && tip && (
+      {/* hover 元素讲解卡（fixed，不挤布局）—— v0.4.7 第 14 批与素材信息卡统一成同一类卡片 */}
+      {tab === 'element' && tipPresence.mounted && tipView && (
         <div
-          className="ele-tip"
+          className="ele-tip bc-info-card bc-mx-pop"
+          data-state={tipPresence.state}
           style={{
-            left: tip.x,
-            ...(tip.below ? { top: tip.y + 34 } : { top: tip.y, transform: 'translateY(-100%)' })
+            left: tipView.x,
+            ...(tipView.below ? { top: tipView.y + 34 } : { top: tipView.y, transform: 'translateY(-100%)' })
           }}
         >
-          <div className="ele-tip-tag">&lt;{tip.def.help.tag}&gt; · {tip.def.label}</div>
-          <div className="ele-tip-row"><b>作用</b>{tip.def.help.what}</div>
-          <div className="ele-tip-row"><b>放哪</b>{tip.def.help.where}</div>
+          <div className="ele-tip-tag bc-info-card-title">&lt;{tipView.def.help.tag}&gt; · {tipView.def.label}</div>
+          <div className="ele-tip-row bc-info-card-row"><b>作用</b>{tipView.def.help.what}</div>
+          <div className="ele-tip-row bc-info-card-row"><b>放哪</b>{tipView.def.help.where}</div>
         </div>
       )}
 

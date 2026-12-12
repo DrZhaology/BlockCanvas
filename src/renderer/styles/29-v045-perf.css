@@ -42,7 +42,6 @@ html[data-bc-anim='off'] *::after {
   animation: none !important;
   transition: none !important;
 }
-html[data-bc-anim='off'] .tb-spin { animation: bcSpin 0.9s linear infinite !important; }
 
 /* ============================================================================
    2. 窗口不可见 / 失焦 → 装饰动画暂停（不是"删掉"，切回来立刻继续）
@@ -215,72 +214,13 @@ html[data-bc-dark] .snapshot-info-solo {
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
   animation: bcSwapIn var(--dur-pop) var(--ease-standard);
 }
-.pos-ghost-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--line, var(--border));
-  background: var(--panel-soft);
-  border-radius: 12px 12px 0 0;
-}
-.pos-ghost-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-1, var(--text));
-}
-.pos-ghost-title svg { color: var(--accent); }
-.pos-ghost-x {
-  width: 20px;
-  height: 20px;
-  display: inline-grid;
-  place-items: center;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-3, var(--text-muted));
-  cursor: pointer;
-  padding: 0;
-}
 .pos-ghost-x:hover { background: var(--hover); color: var(--text-1, var(--text)); }
-.pos-ghost-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 9px 10px 10px;
-}
-.pos-ghost-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.pos-ghost-mode {
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--line, var(--border));
-  border-radius: 10px;
-  background: var(--bg-panel);
-  color: var(--text-2, var(--text-muted));
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
 .pos-ghost-mode:hover { border-color: var(--accent); color: var(--accent); }
 .pos-ghost-mode.is-on {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   font-weight: 600;
-}
-.pos-ghost-hint {
-  font-size: 10.5px;
-  line-height: 1.65;
-  color: var(--text-3, var(--text-muted));
-  word-break: break-word;
 }
 
 /* ============================================================================

@@ -223,25 +223,6 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
   border-top: 1px solid var(--border);
   background: var(--muted-bg);
 }
-.ext-item {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-bottom: 6px;
-  background: var(--bg-panel);
-}
-.ext-item-name { font-size: 13px; font-weight: 600; }
-.ext-item-sub { font-weight: 400; color: var(--text-muted); font-size: 12px; margin-left: 4px; }
-.ext-item-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.ext-item-badge {
-  float: right;
-  font-size: 11px;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 16px;
-  padding: 0 8px;
-}
-.ext-item-badge-warn { color: #b7791f; border-color: #b7791f; }
 
 /* 模板按钮（元素面板・模板页签） */
 .template-btn {
@@ -257,9 +238,6 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
   font-family: inherit;
 }
 .template-btn:hover { border-color: var(--accent); background: var(--hover-accent); }
-.template-btn:disabled { opacity: 0.6; cursor: wait; }
-.template-name { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
-.template-desc { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 .group-sub { font-weight: 400; color: var(--text-muted); font-size: 11px; margin-left: 6px; }
 
 /* 模板库（4-F）：左栏内嵌 + 资源包大板块折叠 + 缩略图自适应列数 */

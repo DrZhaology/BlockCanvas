@@ -122,25 +122,6 @@
   padding: 8px;
   background: var(--panel-tint);
 }
-.flex-helper-active {
-  border-color: #b7d4f5;
-  background: var(--seg-active);
-}
-.flex-helper-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 6px;
-}
-.flex-helper-scope {
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--text-muted);
-  margin-left: auto;
-}
 .seg-group {
   display: flex;
   gap: 4px;
@@ -317,12 +298,6 @@
   background: var(--danger-tint);
   color: var(--danger);
 }
-.prop-row-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 3px;
-}
 .prop-row-body {
   display: flex;
   align-items: center;
@@ -351,49 +326,7 @@
   color: var(--text);
 }
 .prop-select:focus { border-color: var(--accent); outline: none; }
-.prop-row-del {
-  width: 20px;
-  height: 20px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 14px;
-  color: #999;
-  border-radius: 6px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
 .prop-row-del:hover { background: var(--danger-tint); color: var(--danger); }
-.pseudo-transition-bar {
-  background: var(--panel-soft);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-}
-.pseudo-trans-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-.pseudo-trans-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text);
-}
-.pseudo-trans-status {
-  font-size: 10.5px;
-  color: var(--accent);
-  font-family: 'Consolas', monospace;
-}
-.pseudo-trans-presets {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
 .pseudo-trans-presets button.active {
   background: var(--accent);
   color: #fff;
@@ -481,16 +414,6 @@
 .prop-row.highlight .prop-row-header {
   color: var(--accent);
 }
-.prop-new-badge {
-  background: var(--accent);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: 6px;
-  margin-left: 2px;
-}
 
 /* 作用范围标注（父 / 子） */
 .prop-scope {
@@ -566,18 +489,6 @@
   gap: 4px;
   align-items: center;
 }
-.trbl-input {
-  flex: 1;
-  min-width: 0; /* flex 内不撑大，也不被压没 */
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-family: "Consolas", monospace;
-  font-size: 13px;
-  background: var(--bg-panel);
-  color: var(--text);
-}
 .trbl-input:focus {
   outline: none;
   border-color: var(--accent);
@@ -642,56 +553,7 @@
 }
 .num-unit-var-btn:hover { color: var(--accent); border-color: var(--accent); }
 .num-unit-var-btn.active { color: var(--accent); border-color: var(--accent); background: rgba(30, 136, 229, 0.08); }
-.num-unit-var-backdrop { position: fixed; inset: 0; z-index: 60; }
-.num-unit-var-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 61;
-  min-width: 220px;
-  max-height: 260px;
-  overflow: auto;
-  padding: 4px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.num-unit-var-empty { padding: 8px; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
-.num-unit-var-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  background: transparent;
-  border: none;
-  border-radius: 9px;
-  cursor: pointer;
-  text-align: left;
-  font-size: 11.5px;
-  color: var(--text);
-}
 .num-unit-var-item:hover { background: var(--panel-soft); }
-.num-unit-var-swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  flex: none;
-}
-.num-unit-var-name { font-family: Consolas, Menlo, monospace; flex: none; }
-.num-unit-var-val {
-  color: var(--text-muted);
-  font-size: 10.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-left: auto;
-  max-width: 96px;
-}
 
 /* 上下微调小按钮（数字与单位之间）：按住左右拖拽调数值，单击 +1。
    v0.4.5：字形 ↑↓ 换成两枚 SVG 箭头，竖排更清楚。 */
@@ -915,11 +777,6 @@
   background: var(--bg-panel);
   color: var(--text);
 }
-.font-custom-row {
-  display: flex;
-  gap: 4px;
-  width: 100%;
-}
 .font-custom-input {
   flex: 1;
   min-width: 0;
@@ -931,16 +788,6 @@
   background: var(--panel-soft);
   color: var(--text);
   font-family: inherit;
-}
-.font-fallback-select {
-  width: 130px;
-  height: 26px;
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 11px;
-  background: var(--bg-panel);
-  color: var(--text);
 }
 .add-prop-empty {
   padding: 16px 12px;
@@ -1081,21 +928,6 @@
   text-indent: -12px;
 }
 .help-pop-body p:last-child { margin-bottom: 0; }
-.help-pop-footer {
-  padding: 6px 10px 8px;
-  border-top: 1px solid var(--border);
-  text-align: right;
-}
-.help-pop-ok {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
-  padding: 4px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
-}
 .help-pop-ok:hover { background: var(--accent-hover); }
 
 /* ColorPicker */
@@ -1130,17 +962,6 @@
 .cp-actions-row {
   display: flex;
   gap: 6px;
-}
-.cp-transparent-btn {
-  flex: 1;
-  height: 28px;
-  border: 1px solid var(--border);
-  background: var(--panel-soft);
-  border-radius: 8px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--text);
 }
 .cp-transparent-btn:hover {
   border-color: var(--accent);

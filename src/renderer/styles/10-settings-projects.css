@@ -259,22 +259,6 @@ html[data-bc-dark] .fluent-slider { background-color: #475569; }
 .fluent-ext-action-btn .action-title { font-size: 12px; font-weight: 600; color: var(--text); }
 .fluent-ext-action-btn .action-sub { font-size: 10.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.fluent-tb-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
-}
-.fluent-tb-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--panel-soft);
-}
-.fluent-tb-name { font-size: 12px; color: var(--text); font-weight: 500; }
-
 .fluent-about-box {
   display: flex;
   flex-direction: column;
@@ -937,42 +921,6 @@ html[data-bc-dark] .dd-modal-header {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 8px;
   margin-top: 4px;
-}
-.fluent-storage-item {
-  background: var(--panel-tint);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.fluent-storage-label {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.fluent-storage-val {
-  font-size: 13.5px;
-  font-weight: 700;
-  font-family: 'Consolas', monospace;
-  color: var(--text);
-}
-.fluent-storage-orphan-alert {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #fffbeb;
-  border: 1px solid #fef3c7;
-  border-radius: 10px;
-  padding: 8px 12px;
-  margin-top: 10px;
-  font-size: 12px;
-  color: #b45309;
-}
-html[data-bc-dark] .fluent-storage-orphan-alert {
-  background: #451a03;
-  border-color: #78350f;
-  color: #fde68a;
 }
 
 /* =========================================================

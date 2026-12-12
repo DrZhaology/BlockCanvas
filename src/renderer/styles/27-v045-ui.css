@@ -39,22 +39,6 @@
   font-weight: 600;
   flex-shrink: 0;
 }
-.snap-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.snap-time {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.snap-spacer { flex: 1; }
-.snap-hint { font-size: 11px; color: #8b7bb8; }
 .snap-btn {
   display: inline-flex;
   align-items: center;
@@ -90,51 +74,10 @@
   color: #7c3aed;
   flex-shrink: 0;
 }
-.snap-notice-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: #ede9fe;
-  color: #7c3aed;
-}
-.snap-notice-title { font-size: 13px; font-weight: 700; color: #4c1d95; }
-.snap-notice-desc { font-size: 12px; line-height: 1.7; color: var(--text-muted); }
-.snap-notice-tip {
-  margin-top: 6px;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: #6d28d9;
-  background: #f3edff;
-  border-radius: 14px;
-  padding: 8px 10px;
-  text-align: left;
-}
 .snapshot-info {
   padding: 16px;
   overflow-y: auto;
 }
-.snap-info-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #5b21b6;
-  margin-bottom: 12px;
-}
-.snap-info-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 0;
-  border-bottom: 1px dashed var(--border);
-  font-size: 12px;
-}
-.snap-info-row > span { color: var(--text-muted); flex-shrink: 0; }
-.snap-info-row > b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .snap-info-path {
   margin-top: 12px;
   padding: 8px;
@@ -145,16 +88,6 @@
   font-family: Consolas, monospace;
   overflow-wrap: anywhere;
   line-height: 1.6;
-}
-.snap-info-tip {
-  margin-top: 12px;
-  font-size: 11.5px;
-  line-height: 1.75;
-  color: var(--text-muted);
-  background: #faf8ff;
-  border: 1px solid #ece6fb;
-  border-radius: 14px;
-  padding: 9px 10px;
 }
 
 /* 只读画布：能看不能改（滚动仍可用） */
@@ -471,18 +404,6 @@
   border-radius: 14px;
   background: var(--panel-soft);
 }
-.pos-edge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.pos-edge > span {
-  flex-shrink: 0;
-  width: 16px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
 .pos-actions {
   display: flex;
   flex-wrap: wrap;
@@ -524,8 +445,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-.pos-edge { align-items: center; }
-.pos-edge > span { width: 20px; flex: 0 0 20px; }
 .pos-edge .num-unit-row { flex: 1 1 auto; min-width: 0; }
 .pos-edges.is-disabled {
   opacity: 0.5;
@@ -542,36 +461,6 @@
   gap: 5px 8px;
   min-width: 0;
 }
-.pos-axis-label {
-  grid-area: label;
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.pos-axis-seg {
-  grid-area: seg;
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--panel-soft);
-  min-width: 0;
-}
-.pos-axis-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 22px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  white-space: nowrap;
-}
 .pos-axis-btn:hover:not(:disabled) { color: var(--text); }
 .pos-axis-btn.is-on {
   background: var(--bg-panel);
@@ -579,7 +468,6 @@
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
-.pos-axis-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .pos-axis .num-unit-row { grid-area: input; min-width: 0; }
 /* 相对定位的"原文档流位置"说明：以前是裸文字，宽度算错就跑到框外面 */
 .pos-rel-note,
@@ -704,13 +592,6 @@
 /* —— A2：var 入口常显（没有变量时也给指引） —— */
 .color-var-btn.is-empty { opacity: 0.55; }
 .color-var-btn.is-empty:hover { opacity: 1; }
-.cp-varmenu-empty {
-  padding: 10px 12px;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: var(--text-muted);
-  max-width: 232px;
-}
 
 /* —— A4：选中态统一成"淡底 + 描边 + 深色字"，不再整块实心蓝 —— */
 .seg-btn { border-radius: 10px; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
@@ -915,59 +796,7 @@
 }
 .trbl4-var-btn:hover { border-color: var(--accent); color: var(--accent); }
 .trbl4-var-btn.active { border-color: var(--accent); color: var(--accent); background: var(--hover-accent); }
-.trbl4-var-backdrop { position: fixed; inset: 0; z-index: 60; }
-.trbl4-var-menu {
-  position: absolute;
-  top: 24px;
-  right: 0;
-  z-index: 61;
-  width: 244px;
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg-panel);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
-}
-.trbl4-var-empty {
-  padding: 9px 10px;
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--text-muted);
-}
-.trbl4-var-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 8px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 11.5px;
-  text-align: left;
-  cursor: pointer;
-}
 .trbl4-var-item:hover { background: var(--hover-accent); }
-.trbl4-var-name {
-  flex: 1;
-  min-width: 0;
-  font-family: Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--accent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trbl4-var-val {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
 
 /* ============================================================================
    20. 定位可视化（v0.4.5）：relative 的原位幽灵 + fixed/absolute 的四边偏移标签
@@ -1198,26 +1027,6 @@
   color: var(--text-muted);
   font-size: 10px;
   font-weight: 600;
-}
-.asset-gallery-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 26px 14px;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.7;
-}
-.asset-gallery-empty-ico {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--panel-soft);
-  opacity: 0.7;
 }
 .asset-gallery-grid {
   display: grid;

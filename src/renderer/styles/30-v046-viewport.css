@@ -83,35 +83,6 @@ body.bc-fixed-hidden .canvas-fixed-layer {
   visibility: hidden;
 }
 
-.canvas-viewport-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 0;
-  pointer-events: none;
-  /* 压在内容之上但不抢交互；比选中框(z-index 由元素自己管)低一档 */
-  z-index: 40;
-  border-top: 1px dashed var(--accent, #2563eb);
-  opacity: 0.55;
-}
-
-.canvas-viewport-line > span {
-  position: absolute;
-  right: 6px;
-  top: -1px;
-  transform: translateY(-100%);
-  padding: 1px 6px;
-  font-size: 10px;
-  line-height: 16px;
-  white-space: nowrap;
-  color: #fff;
-  background: var(--accent, #2563eb);
-  border-radius: 3px 3px 0 0;
-  opacity: 0.85;
-  /* 缩小画布时也别糊成一团 */
-  letter-spacing: 0.02em;
-}
-
 /* 隐藏（Alt 拖动 / 框选中）时不要干扰读数 —— 那两种状态下屏幕上的辅助线已经很多了 */
 body.bc-alt-dragging .canvas-viewport-line,
 body.bc-marqueeing .canvas-viewport-line {

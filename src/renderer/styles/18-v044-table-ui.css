@@ -127,57 +127,7 @@
 
 /* 字号：滑杆拖动 + 数值输入 */
 .cpv-size { display: flex; align-items: center; gap: 8px; }
-.cpv-size-head {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  min-width: 62px;
-}
-.cpv-size-head b { font-size: 11px; color: var(--text); }
-.cpv-size-track {
-  position: relative;
-  flex: 1 1 auto;
-  height: 18px;
-  border-radius: 16px;
-  background: var(--panel-soft);
-  border: 1px solid var(--border);
-  cursor: ew-resize;
-  touch-action: none;
-}
-.cpv-size-fill {
-  position: absolute;
-  left: 1px;
-  top: 1px;
-  bottom: 1px;
-  border-radius: 14px;
-  background: var(--accent-soft, rgba(30, 136, 229, 0.22));
-}
-.cpv-size-knob {
-  position: absolute;
-  top: 50%;
-  width: 4px;
-  height: 14px;
-  margin-left: -2px;
-  border-radius: 4px;
-  background: var(--accent);
-  transform: translateY(-50%);
-}
 .cpv-size-track.is-dragging { border-color: var(--accent); }
-.cpv-size-num {
-  flex: 0 0 auto;
-  width: 62px;
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-panel);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-}
 /* 右侧面板里的四个"边距"数值：一行四个，窄一点 */
 .tbl-field.tiny { flex: 1 1 46px; }
 .tbl-field.tiny input { padding: 0 6px; }

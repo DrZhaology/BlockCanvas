@@ -138,8 +138,6 @@
   color: #1e88e5;
   font-weight: 600;
 }
-.elem-inherit-icon { font-size: 11px; line-height: 1; }
-.elem-inherit-txt { font-size: 10px; line-height: 1; }
 
 /* 左侧布局模式适配 */
 .workspace:not([data-layout='bottom']) .elem-inherit-box {
@@ -588,15 +586,6 @@
 }
 .tpl-group-caret.open { transform: rotate(90deg); }
 .tpl-group-name { font-size: 13px; font-weight: 700; color: var(--text); }
-.tpl-group-cat-badge {
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  padding: 2px 8px;
-  border-radius: 24px;
-  letter-spacing: 0.3px;
-}
 .tpl-group-meta { font-size: 11px; color: var(--text-muted); }
 .tpl-grid {
   display: grid;
@@ -740,15 +729,6 @@ html[data-bc-anim='off'] .elem-tab-ind { transition: none; }
   background: var(--panel-soft);
   color: var(--text);
 }
-.page-css-help {
-  margin-bottom: 6px;
-  text-align: right;
-}
-.help-mini {
-  color: var(--accent);
-  border-bottom: 1px dashed var(--accent);
-  cursor: help;
-}
 
 /* 页面快速设置（4-D）：可视化常用项 + 高级折叠 */
 .page-quick-css {
@@ -771,16 +751,6 @@ html[data-bc-anim='off'] .elem-tab-ind { transition: none; }
   display: flex;
   align-items: center;
   gap: 2px;
-}
-.page-quick-swatch {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: none;
-  cursor: pointer;
-  flex: none;
 }
 /* 页面行的富颜色选择器：文本框 + 色块按钮与行高对齐 */
 .page-quick-row .color-text-input { height: 28px; font-size: 12px; }
@@ -818,7 +788,6 @@ html[data-bc-anim='off'] .elem-tab-ind { transition: none; }
   font-size: 11px;
   color: var(--text-muted);
 }
-.extra-add-row .extra-key-input { flex: 0 0 44%; }
 .page-legacy-css-hint {
   display: flex;
   align-items: center;
@@ -832,35 +801,10 @@ html[data-bc-anim='off'] .elem-tab-ind { transition: none; }
   line-height: 1.5;
 }
 .page-legacy-css-hint span { flex: 1; }
-.page-quick-clear {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 8px;
-  color: var(--text-muted);
-  background: transparent;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-}
 .page-quick-clear:hover { background: var(--hover); color: var(--danger); }
 .page-advanced {
   border-top: 1px solid var(--border);
   padding-top: 8px;
-}
-.page-advanced-toggle {
-  border: none;
-  background: none;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 2px 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 .page-advanced-caret {
   display: inline-block;
@@ -868,9 +812,6 @@ html[data-bc-anim='off'] .elem-tab-ind { transition: none; }
   color: var(--text-muted);
 }
 .page-advanced-caret.open { transform: rotate(90deg); }
-.page-advanced-body {
-  margin-top: 6px;
-}
 
 /* Mini button (Inspector inline) */
 .btn-mini {
