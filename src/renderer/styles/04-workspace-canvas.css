@@ -3,7 +3,23 @@
    （由单文件 styles.css 拆分而来；分片顺序 = 级联顺序，勿调整 import 顺序。
      新增样式：优先写进语义对应的分片末尾；跨轮追加统一进 14-v04x-append.css。）
    ========================================================================== */
-/* Workspace —— 布局以**堆叠形态为基准**（v0.4.6 外壳方向翻转）
+/* v0.4.7 第 14 批：左侧 / 底部布局切换（双向）。
+   两种布局的 grid 轨道条数不同（grid-template-areas 是离散值），CSS 无法插值，
+   所以切换瞬间由 App 挂 .is-layout-switching，两块面板统一播一段淡入 + 轻微上浮。
+   只 260ms，之后类被摘掉，不影响拖手/滚动。 */
+.workspace.is-layout-switching .elem-pane-wrap,
+.workspace.is-layout-switching .right-pane-wrap {
+  animation: bcLayoutSwap 260ms var(--ease-out, cubic-bezier(.2, .9, .25, 1)) both;
+}
+@keyframes bcLayoutSwap {
+  from { opacity: .25; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-bc-anim='off'] .workspace.is-layout-switching .elem-pane-wrap,
+html[data-bc-anim='off'] .workspace.is-layout-switching .right-pane-wrap { animation: none; }
+
+/* ==========================================================================
+   工作区（画布区 + 左右面板）
    ---------------------------------------------------------------------------
    基准 = 单列一格、画布占满；左右面板在这个基准下是**覆盖层抽屉**
    （抽屉的位移/透明度/过渡写在 33-v046-shell.css）。

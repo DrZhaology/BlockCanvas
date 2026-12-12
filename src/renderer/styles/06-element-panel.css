@@ -34,9 +34,33 @@
 .tab-bar {
   display: flex;
   flex-shrink: 0;
+  /* v0.4.7 第 14 批：给「图层/属性」滑动指示条做定位基准 */
+  position: relative;
   border-bottom: 1px solid var(--border);
   background: var(--muted-bg);
 }
+/* 两个页签 = 两等分，指示条按 100% 步长滑 */
+.pane-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent, #1e88e5);
+  transition: transform 240ms cubic-bezier(.2, .9, .25, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+/* 竖屏下这两个是开关（不是页签），不画指示条 */
+.app[data-shell='stack'] .pane-tab-ind { display: none; }
+/* 右侧面板内容切换：淡入 + 方向无关的小位移（两个面板位置不同，不做左右滑动） */
+.tab-body { animation: bcPaneBodyIn 180ms var(--ease-out, ease-out) both; }
+@keyframes bcPaneBodyIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-bc-anim='off'] .tab-body { animation: none; }
 .tab-btn {
   flex: 1;
   height: 32px;
@@ -49,7 +73,7 @@
   font-size: 12px;
 }
 .tab-btn:hover { color: var(--text); background: var(--tab-hover); }
-.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-btn.active { color: var(--accent); border-bottom-color: transparent; font-weight: 600; }
 .tab-body { flex: 1; min-height: 0; overflow-y: auto; }
 .tab-body .panel { border-left: none; }
 

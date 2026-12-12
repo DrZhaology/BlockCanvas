@@ -159,7 +159,14 @@ export function ElementPanel() {
     if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = 0; }
   };
 
+  /** v0.4.7 第 14 批：板块切换方向（和右侧 Inspector 同一套"旧内容先走、新内容晚 80ms"） */
+  const [tabDir, setTabDir] = useState<1 | -1>(1);
+  const TAB_SEQ = ['element', 'templates', 'assets'] as const;
+
   const changeTab = (nextTab: 'element' | 'templates' | 'assets') => {
+    if (nextTab !== tab) {
+      setTabDir(TAB_SEQ.indexOf(nextTab) > TAB_SEQ.indexOf(tab) ? 1 : -1);
+    }
     setTab(nextTab);
     try { localStorage.setItem('bc-elem-tab', nextTab); } catch {}
   };
@@ -263,6 +270,16 @@ export function ElementPanel() {
       {/* 左列（底部布局才真的分两栏；左侧布局下这段只是原来的横排页签） */}
       <div className="elem-rail">
         <div className="inspector-tabs">
+          {/* v0.4.7 第 14 批（用户："左侧菜单顶部三个板块的切换按钮也要有类似右侧菜单的切换动画"）：
+              和 Inspector 同一条滑动指示条；底部布局里页签是竖排的，所以按 Y 滑。 */}
+          <span
+            className="elem-tab-ind"
+            aria-hidden="true"
+            data-vertical={isBottom ? '1' : undefined}
+            style={isBottom
+              ? { height: '33.333%', transform: `translateY(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }
+              : { width: '33.333%', transform: `translateX(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }}
+          />
           <button
             className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
             onClick={() => changeTab('element')}
@@ -297,7 +314,7 @@ export function ElementPanel() {
         现在外面套一层 `.elem-tab-anim` 并用 `key={tab}` 强制重建，
         每次切换都会播一次进场动画（与右侧属性面板的 `.insp-tab-anim` 用同一套 bcSwapIn）。
       */}
-      <div className="elem-tab-anim" key={tab}>
+      <div className="elem-tab-anim" key={tab} data-dir={tabDir > 0 ? 'right' : 'left'}>
       {tab === 'element' && (
         <div className="elem-main-wrap">
           <div className="elem-top-bar">

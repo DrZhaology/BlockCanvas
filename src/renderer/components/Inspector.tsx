@@ -61,13 +61,23 @@ export function Inspector() {
     const live = bodyRef.current?.querySelector<HTMLElement>('.insp-tab-anim');
     if (host && live && motionAllowed()) {
       const rect = live.getBoundingClientRect();
+      const hostRect = host.getBoundingClientRect();
       const ghost = live.cloneNode(true) as HTMLElement;
       ghost.classList.add('insp-tab-ghost');
       ghost.classList.remove('insp-tab-anim');
+      /**
+       * v0.4.7 第 14 批（用户："文字还没全部移出视口另一边内容已经来了，有一段重叠"）：
+       * ① 宽高都钉死 —— 以前只锁 height，宿主的宽度由**新内容**决定，
+       *    新内容更矮/更高时滚动条出现或消失，克隆出来的文字会重新折行（"先移动"）；
+       * ② 出场类**同步**加上（强制一次 reflow），以前等下一帧才加，
+       *    那一帧新内容已经在播进场了；配合 CSS 里新内容 80ms 的延迟，两层不会同时可见。
+       */
       ghost.style.height = rect.height + 'px';
+      ghost.style.width = rect.width + 'px';
+      ghost.style.top = String(Math.round(-(hostRect.top - rect.top))) + 'px';
       host.appendChild(ghost);
-      // 下一帧加 is-out 才会真的播（否则插进去就是终态）
-      requestAnimationFrame(() => ghost.classList.add(dir > 0 ? 'is-out-left' : 'is-out-right'));
+      void ghost.offsetWidth;
+      ghost.classList.add(dir > 0 ? 'is-out-left' : 'is-out-right');
       window.setTimeout(() => ghost.remove(), 300);
     }
     setInspectorTabRaw(t);

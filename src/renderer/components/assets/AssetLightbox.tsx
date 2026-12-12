@@ -48,6 +48,9 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
   const lastRef = useRef<PreviewAsset | null>(null);
   if (asset) lastRef.current = asset;
   const view = asset ?? lastRef.current;
+  // ⚠ hook 必须在任何提前 return 之前调用（否则 presence.mounted 由 false→true 时
+  //   hook 数量变化，React 直接抛错、预览根本挂不起来 —— 探针报的就是这个）。
+  const playable = useAssetSrc(view?.url) ?? view?.url;
 
   const close = useCallback(() => onClose(), [onClose]);
 
@@ -120,10 +123,6 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
 
   if (!presence.mounted || !view) return null;
   const isVisual = view.kind === 'image' || view.kind === 'video';
-  // v0.4.7 第 14 批：网页端的素材 url 是 objectURL / 需要按内容解析 —— 统一过这一层。
-  // 桌面端是恒等函数，不改变行为。
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const playable = useAssetSrc(view.url) ?? view.url;
 
   return createPortal(
     <div

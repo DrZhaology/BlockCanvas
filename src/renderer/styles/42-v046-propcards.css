@@ -298,8 +298,9 @@ html[data-bc-dark] .ghost-prop-card {
 }
 
 .insp-tab-body { position: relative; }
-.insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 240ms cubic-bezier(.2, .9, .25, 1) both; }
-.insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 240ms cubic-bezier(.2, .9, .25, 1) both; }
+/* 新内容晚 80ms 进：旧内容的克隆先走，两层不会同时占着视线（用户报的"重叠"） */
+.insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 240ms cubic-bezier(.2, .9, .25, 1) 80ms both; }
+.insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 240ms cubic-bezier(.2, .9, .25, 1) 80ms both; }
 @keyframes bcInspInFromRight {
   from { opacity: 0; transform: translateX(20px); }
   to { opacity: 1; transform: none; }
@@ -323,8 +324,8 @@ html[data-bc-dark] .ghost-prop-card {
   overflow: hidden;
   will-change: transform, opacity;
 }
-.insp-tab-ghost.is-out-left { animation: bcInspOutLeft 240ms cubic-bezier(.45, 0, .75, .4) forwards; }
-.insp-tab-ghost.is-out-right { animation: bcInspOutRight 240ms cubic-bezier(.45, 0, .75, .4) forwards; }
+.insp-tab-ghost.is-out-left { animation: bcInspOutLeft 220ms cubic-bezier(.45, 0, .75, .4) forwards; }
+.insp-tab-ghost.is-out-right { animation: bcInspOutRight 220ms cubic-bezier(.45, 0, .75, .4) forwards; }
 @keyframes bcInspOutLeft {
   from { opacity: 1; transform: none; }
   to { opacity: 0; transform: translateX(-28px); }

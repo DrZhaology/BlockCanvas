@@ -696,6 +696,32 @@
 }
 .inspector-tab:hover { color: var(--text); background: var(--tab-hover); }
 .inspector-tab.active { color: var(--accent); font-weight: 600; }
+/* v0.4.7 第 14 批：元素面板三个板块的滑动指示条（与 Inspector 的 .insp-tab-ind 同一套手感）。
+   左侧布局是横排 → 横向滑；底部布局的页签在左列竖排 → 纵向滑（竖条靠右）。 */
+.elem-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent, #1e88e5);
+  border-radius: 2px 2px 0 0;
+  transition: transform 240ms cubic-bezier(.2, .9, .25, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+.elem-tab-ind[data-vertical='1'] {
+  left: auto;
+  right: 0;
+  bottom: auto;
+  top: 0;
+  width: 2px;
+  border-radius: 2px 0 0 2px;
+}
+html[data-bc-anim='off'] .elem-tab-ind { transition: none; }
+/* 板块内容也换成方向感的进场（复用 Inspector 那对 keyframes；旧内容由 key 直接替换，
+   但新内容晚 80ms 进来，视觉上不会和上一块重叠） */
+.elem-tab-anim[data-dir='right'] { animation: bcInspInFromRight 240ms cubic-bezier(.2, .9, .25, 1) 80ms both; }
+.elem-tab-anim[data-dir='left'] { animation: bcInspInFromLeft 240ms cubic-bezier(.2, .9, .25, 1) 80ms both; }
 /* 注：v0.4.7 第 13 批起，激活态的下划线交给 .insp-tab-ind 滑块，
    这里刻意**不再**设 border-bottom-color（否则会同时出现"硬切的一条 + 滑动的一条"）。 */
 

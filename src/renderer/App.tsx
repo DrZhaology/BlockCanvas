@@ -183,6 +183,20 @@ export default function App() {
   const setRightTab = (t: RightTab) => setRightTabRaw(t);
   const [canvasWidth, setCanvasWidth] = usePersistentState<string>(CANVAS_WIDTH_KEY, 'auto');
   const [layout, setLayout] = usePanelLayout();
+  /**
+   * v0.4.7 第 14 批（用户："给左侧面板和底部面板的切换做一个动画，两者菜单布局之间的切换
+   * 的动画都要做，不要只有单向有"）：两种布局的 grid 轨道条数不同，CSS 无法插值，
+   * 所以切换时给三块区域挂一个短命的进场类（淡入 + 轻微位移），双向共用同一段。
+   */
+  const [layoutAnim, setLayoutAnim] = useState(false);
+  const prevLayoutRef = useRef(layout);
+  useEffect(() => {
+    if (prevLayoutRef.current === layout) return;
+    prevLayoutRef.current = layout;
+    setLayoutAnim(true);
+    const t = window.setTimeout(() => setLayoutAnim(false), 300);
+    return () => window.clearTimeout(t);
+  }, [layout]);
   const [bottomHeight, setBottomHeight] = usePersistentState<number>(BOTTOM_HEIGHT_KEY, BOTTOM_HEIGHT_DEFAULT);
   const [rightWidth, setRightWidth] = usePersistentState<number>(RIGHT_WIDTH_KEY, RIGHT_WIDTH_DEFAULT);
   const [leftWidth, setLeftWidth] = usePersistentState<number>(LEFT_WIDTH_KEY, LEFT_WIDTH_DEFAULT);
@@ -1055,7 +1069,7 @@ export default function App() {
 
             return (
               <div
-                className={"workspace" + (pocketExpanded ? " pocket-expanded" : "") + (readonly ? " is-readonly" : "")}
+                className={"workspace" + (pocketExpanded ? " pocket-expanded" : "") + (readonly ? " is-readonly" : "") + (layoutAnim ? " is-layout-switching" : "")}
                 data-layout={layout}
                 data-drawer={drawer ?? 'none'}
                 style={{
@@ -1158,6 +1172,12 @@ export default function App() {
                             点它 = 收起右抽屉 + 打开下方面板；「属性」= 反过来。
                             两个面板位置不同、没法共用同一个 body，做页签会自相矛盾。 */}
                         <div className="tab-bar">
+                          {/* v0.4.7 第 14 批：图层/属性 切换也有滑动指示条（以前只有文字变色） */}
+                          <span
+                            className="pane-tab-ind"
+                            aria-hidden="true"
+                            style={{ transform: `translateX(${rightTab === 'layers' ? 0 : 100}%)` }}
+                          />
                           <button
                             className={"tab-btn" + (
                               shell.layout === 'stack'
