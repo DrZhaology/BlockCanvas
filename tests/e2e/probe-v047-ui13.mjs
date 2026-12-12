@@ -122,6 +122,39 @@ async function main() {
     rail0.contentHasMode === false, JSON.stringify(rail0));
   ok('左列确实在内容区左边', rail0.railRightOfContent === true);
 
+  // ── ②b v0.4.7 第 15 批：左列拆成「三条大页签 + 紧挨其右的操作竖条」，两条都固定不滚 ──
+  const rail2 = await win.evaluate(() => {
+    const panel = document.querySelector('.element-panel');
+    const tabsBar = document.querySelector('.element-panel .elem-rail-tabs');
+    const side = document.querySelector('.element-panel .elem-rail-side');
+    const tabs = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')];
+    const acts = document.querySelector('.element-panel .elem-rail-actions');
+    const box = (el) => (el ? el.getBoundingClientRect() : null);
+    const p = box(panel); const tb = box(tabsBar); const sd = box(side); const ac = box(acts);
+    return {
+      tabsH: tabs.map((t) => Math.round(t.getBoundingClientRect().height)),
+      tabsW: tb ? Math.round(tb.width) : 0,
+      sideW: sd ? Math.round(sd.width) : 0,
+      // 操作竖条必须整条都在页签竖条的右侧（不是叠在下面、也不是横条）
+      sideRightOfTabs: Boolean(tb && sd && sd.left >= tb.right - 1),
+      sideIsVertical: Boolean(sd) && sd.width < sd.height,
+      actsInsideSide: Boolean(ac && sd && ac.left >= sd.left - 1 && ac.right <= sd.right + 1),
+      // 页签竖条自己永不滚动（三个大按钮固定住）
+      tabsNoScroll: Boolean(tabsBar) && tabsBar.scrollHeight <= tabsBar.clientHeight + 1,
+      // 操作按钮整体在面板盒子内（不用滚到面板外去找）
+      actsVisible: Boolean(ac && p) && ac.top >= p.top - 1 && ac.bottom <= p.bottom + 1,
+      stacked: tabs.length === 3 && tabs.every((t, i) => i === 0
+        || t.getBoundingClientRect().top >= tabs[i - 1].getBoundingClientRect().bottom - 1)
+    };
+  });
+  ok('三个板块按钮竖排且是大按钮（每个高度 ≥34px）',
+    rail2.stacked && rail2.tabsH.length === 3 && rail2.tabsH.every((h) => h >= 34), JSON.stringify(rail2.tabsH));
+  ok('页签竖条永不滚动（三个大按钮固定在最左）', rail2.tabsNoScroll === true);
+  ok('操作按钮是紧挨着页签右侧的**第二条竖条**（不是横条、不在页签下面）',
+    rail2.sideRightOfTabs && rail2.sideIsVertical && rail2.actsInsideSide,
+    JSON.stringify({ sideRightOfTabs: rail2.sideRightOfTabs, sideIsVertical: rail2.sideIsVertical, sideW: rail2.sideW, tabsW: rail2.tabsW }));
+  ok('本区操作按钮一开始就完整可见（不需要滚动才看得到）', rail2.actsVisible === true);
+
   // 切到「模板」：搜索框与"撑开口袋"应该进左列
   await win.evaluate(() => {
     const tab = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')]

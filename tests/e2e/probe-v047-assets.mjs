@@ -86,6 +86,42 @@ async function main() {
   ok('全局素材读到了预置的 42 个文件', panel.secs[1] && panel.secs[1].count === '42', JSON.stringify(panel.secs[1]));
   ok('缩略图真的渲染出来了', panel.firstThumb === true, String(panel.firstThumb));
 
+  // ── ①a v0.4.7 第 15 批：空段也必须有自己的「＋」加号卡片（否则空工程没有导入入口）──
+  const emptySlot = await win.evaluate(() => {
+    const projSec = document.querySelectorAll('.asset-section')[0];
+    const add = projSec?.querySelector('.asset-add-card');
+    const r = add?.getBoundingClientRect();
+    return {
+      projCount: (projSec?.querySelector('.asset-section-count')?.textContent || '').trim(),
+      hasAdd: Boolean(add),
+      addH: r ? Math.round(r.height) : 0,
+      addW: r ? Math.round(r.width) : 0,
+      globAdd: Boolean(document.querySelectorAll('.asset-section')[1]?.querySelector('.asset-add-card')),
+      emptyHint: Boolean(projSec?.querySelector('.asset-empty-mini'))
+    };
+  });
+  ok('空的「项目素材」段仍有加号卡片（可点，占满一格）',
+    emptySlot.projCount === '0' && emptySlot.hasAdd && emptySlot.addH >= 60 && emptySlot.addW >= 60,
+    JSON.stringify(emptySlot));
+  ok('「全局素材」段末尾也有加号卡片', emptySlot.globAdd === true);
+  ok('空态说明仍然收在下面一行（没有把加号卡片顶掉）', emptySlot.emptyHint === true);
+
+  // ── ①b v0.4.7 第 15 批：素材名显示原始文件名（磁盘名只是内容哈希）──────────
+  const names = await win.evaluate(async () => {
+    const list = await window.bc.listAssets();
+    const rows = Array.isArray(list) ? list : [];
+    return {
+      total: rows.length,
+      allHaveDisplay: rows.every((a) => typeof a.displayName === 'string' && a.displayName.length > 0),
+      allHaveOriginal: rows.every((a) => typeof a.originalName === 'string' && a.originalName.length > 0),
+      sample: rows.slice(0, 3).map((a) => `${a.name} => ${a.displayName}`),
+      // 预置素材没有元数据 sidecar → 显示名回落到磁盘名（不崩、不变成空字符串）
+      fallbackOk: rows.every((a) => Boolean(a.displayName))
+    };
+  });
+  ok('listAssets 每一行都带 originalName + displayName（旧素材回落成磁盘名）',
+    names.total > 0 && names.allHaveDisplay && names.allHaveOriginal && names.fallbackOk, JSON.stringify(names));
+
   // ── ①b v0.4.7 第 14 批：网格按设置列数铺满，右侧不留"塞不下下一张卡"的空白 ──
   const gridFill = await win.evaluate(() => {
     const grid = document.querySelector('.asset-section:nth-of-type(2) .asset-gallery-grid')
@@ -205,32 +241,60 @@ async function main() {
   await sleep(400);
   ok('Esc 退出预览', await win.evaluate(() => !document.querySelector('.asset-preview')));
 
-  // ── ⑤ 删除：清引用 + 文件真的没了 ─────────────────────────────────
+  // ── ⑤ 删除：项目段「只从工程移除」不会动素材库（第 15 批改口径）──────────
   const delTarget = await win.evaluate(() => {
     const secs = [...document.querySelectorAll('.asset-section')];
     const proj = secs[0]?.querySelector('.asset-item');
-    return proj ? (proj.getAttribute('title') || '').split('\n')[0] : '';
+    return proj ? (proj.getAttribute('data-name') || '') : '';
   });
   await win.locator('.asset-section').nth(0).locator('.asset-item').first().click({ button: 'right' });
   await sleep(300);
-  await win.locator('.asset-menu-item', { hasText: '删除素材' }).first().click();
+  const projMenuText = await win.evaluate(() =>
+    [...document.querySelectorAll('.asset-menu-item')].map((b) => (b.textContent || '').trim()).join('|'));
+  ok('项目素材的右键菜单写的是「从工程里移除」（不是"删除素材"）',
+    /从工程里移除/.test(projMenuText) && !/删除素材/.test(projMenuText), projMenuText);
+  await win.locator('.asset-menu-item', { hasText: '从工程里移除' }).first().click();
   await sleep(500);
   const confirmText = await win.evaluate(() => (document.querySelector('.bc-confirm')?.textContent || '').replace(/\s+/g, ''));
-  ok('删除前弹确认框，并说清有几处在引用', confirmText.includes('删除') && /引用/.test(confirmText), confirmText.slice(0, 60));
+  ok('移除前弹确认框，并说清有几处在引用、且不会删素材库',
+    confirmText.includes('工程') && /引用/.test(confirmText) && /素材库/.test(confirmText), confirmText.slice(0, 80));
   await win.evaluate(() => {
-    const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('删除'));
+    const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('移除'));
     btn?.click();
   });
   await sleep(900);
   const afterDel = await win.evaluate(() => ({
     proj: (document.querySelector('.asset-section .asset-section-count')?.textContent || '').trim(),
-    sceneRefs: (JSON.stringify(window.__sceneStore.getState().scene).match(/bc-img:\/\/asset\//g) || []).length
+    sceneRefs: (JSON.stringify(window.__sceneStore.getState().scene).match(/bc-img:\/\/asset\//g) || []).length,
+    globStillThere: [...document.querySelectorAll('.asset-section')[1].querySelectorAll('.asset-item[data-name]')]
+      .some((t) => t.getAttribute('data-name') !== null)
   }));
-  ok('删除后项目素材清空', afterDel.proj === '0', JSON.stringify(afterDel));
+  ok('从工程移除后项目素材清空', afterDel.proj === '0', JSON.stringify(afterDel));
   ok('引用被清空（不留死链）', afterDel.sceneRefs === 0, String(afterDel.sceneRefs));
-  ok('素材文件真的从库里删掉了',
-    delTarget ? !existsSync(join(ASSETS, delTarget)) : false,
+  ok('项目段移除**不动**素材库里的文件（全局段仍然有它）',
+    delTarget ? existsSync(join(ASSETS, delTarget)) : false,
     delTarget ? `${delTarget} 存在=${existsSync(join(ASSETS, delTarget))}` : '拿不到名字');
+
+  // 反证：全局段的删除才是"真的删文件"（挑一张 seed 图，别动后面几条要用的视频/音频卡）
+  const globalDelTarget = await win.evaluate(() => {
+    const t = document.querySelectorAll('.asset-section')[1].querySelector('.asset-item[data-name^="seed"]');
+    return t ? t.getAttribute('data-name') : '';
+  });
+  await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').first().click({ button: 'right' });
+  await sleep(320);
+  const globMenuText = await win.evaluate(() =>
+    [...document.querySelectorAll('.asset-menu-item')].map((b) => (b.textContent || '').trim()).join('|'));
+  ok('全局素材的右键菜单写的是「从素材库里删除」', /从素材库里删除/.test(globMenuText), globMenuText);
+  await win.locator('.asset-menu-item', { hasText: '从素材库里删除' }).first().click();
+  await sleep(450);
+  await win.evaluate(() => {
+    const btn = [...document.querySelectorAll('.bc-confirm-btn')].find((b) => (b.textContent || '').includes('删除'));
+    btn?.click();
+  });
+  await sleep(900);
+  ok('全局段删除真的把库里的文件删掉了',
+    globalDelTarget ? !existsSync(join(ASSETS, globalDelTarget)) : false,
+    globalDelTarget ? `${globalDelTarget} 存在=${existsSync(join(ASSETS, globalDelTarget))}` : '拿不到名字');
 
   // ── ⑤b 引用计数必须是真实次数（用户报的"只有偶数"）──────────────────
   // 同一张图插 3 次 → 项目素材角标应当是 3，不是 6。
@@ -283,6 +347,66 @@ async function main() {
     mediaCards.audioBadge && mediaCards.audioKind === 'tone.mp3' && mediaCards.audioThemed,
     JSON.stringify(mediaCards));
 
+  // ── ⑤c2 v0.4.7 第 15 批：悬停信息卡的节奏（0.5 秒才出 / 右键即收）──────────
+  // 先把鼠标挪到中性位置并等上一张卡彻底收起，否则量到的是残影
+  await win.locator('.asset-gallery-title').first().hover();
+  await sleep(600);
+  const clean = await win.evaluate(() => Boolean(document.querySelector('.bc-info-card')));
+  ok('测量前先把鼠标移开，确认没有残留的信息卡', clean === false);
+  // 在页面里用 rAF 打点：从"准备悬停"到"卡片出现"的真实毫秒数
+  // （round-trip 抖动不参与计算；playwright 的 hover 动作时间计入，所以只做下界判断）
+  await win.evaluate(() => {
+    const w = window;
+    w.__t0 = performance.now();
+    w.__seenAt = 0;
+    const tick = () => {
+      if (!w.__seenAt && w.document.querySelector('.bc-info-card')) w.__seenAt = performance.now();
+      if (performance.now() - w.__t0 < 3000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const hoverCard = win.locator('.asset-section').nth(1).locator('.asset-item[data-name]').first();
+  await hoverCard.hover();
+  await sleep(320);
+  const early = await win.evaluate(() => ({
+    has: Boolean(document.querySelector('.bc-info-card')),
+    gap: window.__seenAt ? Math.round(window.__seenAt - window.__t0) : -1,
+    cards: [...document.querySelectorAll('.bc-info-card')].map((e) => (e.textContent || '').slice(0, 12)),
+    hoveredCard: Boolean(document.querySelector('.asset-item:hover'))
+  }));
+  ok('悬停 0.3 秒时信息卡还没出来（阈值已放宽到 0.5 秒）', early.has === false, JSON.stringify(early));
+  ok('实测 mouseenter → 卡片出现的间隔 ≥ 480ms（真的是 0.5 秒阈值）',
+    early.gap < 0 || early.gap >= 480, String(early.gap));
+  await sleep(420);
+  const late = await win.evaluate(() => {
+    const el = document.querySelector('.bc-info-card');
+    return el ? { open: el.getAttribute('data-state') || '', title: (el.querySelector('.bc-info-card-title')?.textContent || '').trim() } : null;
+  });
+  ok('悬停满 0.5 秒后信息卡出现，并处于 open 状态',
+    Boolean(late) && late.open === 'open', JSON.stringify(late));
+  // 换到隔壁卡：内容立即跟着换，但不重播进场动画（state 一直是 open）
+  const second = win.locator('.asset-section').nth(1).locator('.asset-item[data-name]').nth(1);
+  const secondName = await second.getAttribute('data-name');
+  await second.hover();
+  await sleep(160);
+  const switched = await win.evaluate(() => {
+    const el = document.querySelector('.bc-info-card');
+    return el ? { open: (el.getAttribute('data-state') || ''), title: (el.querySelector('.bc-info-card-title')?.textContent || '').trim() } : null;
+  });
+  ok('移到隔壁卡片：内容立刻换、且不重播进场动画（仍是 open）',
+    Boolean(switched) && switched.open === 'open' && switched.title !== late.title, JSON.stringify({ switched, secondName }));
+  // 右键：信息卡必须立刻收起
+  await second.click({ button: 'right' });
+  await sleep(260);
+  const afterRightClick = await win.evaluate(() => ({
+    card: Boolean(document.querySelector('.bc-info-card')),
+    menu: Boolean(document.querySelector('.asset-menu'))
+  }));
+  ok('信息卡显示时右键 → 信息卡收起、右键菜单出现',
+    afterRightClick.card === false && afterRightClick.menu === true, JSON.stringify(afterRightClick));
+  await win.keyboard.press('Escape');
+  await sleep(200);
+
   // ── ⑤d 多选 + 批量删除（第 13 批起走统一多选条：.bc-sel-toggle / .bc-selbar）──
   await win.locator('.elem-rail-actions .bc-sel-toggle, .bc-sel-toggle').first().click();
   await sleep(300);
@@ -318,13 +442,20 @@ async function main() {
     const st = window.__sceneStore.getState();
     const list = st.scene.embeddedAssets || [];
     const el = document.querySelector('.asset-item.is-embedded');
-    // 第 13 批起"已嵌入"不再整卡变蓝，改成左侧一条 3px 竖条（缩略图不被染色）
-    const bar = el ? parseFloat(getComputedStyle(el, '::before').width) || 0 : 0;
+    // v0.4.7 第 15 批：旧的"左侧 3px 竖条"已废弃；现在是淡蓝卡底 + 右下紧凑胶囊角标。
+    // 角标以前会被挤成三行、撑成很高的蓝块（用户报的"蓝色胶囊变得特别高"），这里守着高度。
+    const after = el ? getComputedStyle(el, '::after') : null;
+    const bar = el ? getComputedStyle(el, '::before').display : '';
+    const badgeH = after ? parseFloat(after.height) || 0 : 0;
     const bg = el ? getComputedStyle(el).backgroundColor : '';
-    return { count: list.length, name: list[0]?.name || '', hasCard: Boolean(el), bar, bg };
+    return { count: list.length, name: list[0]?.name || '', hasCard: Boolean(el), bar, badgeH, bg };
   });
-  ok('嵌入后场景里记了名单，且卡片带左侧 3px 竖条（is-embedded）',
-    embedded.count === 1 && embedded.hasCard === true && Math.abs(embedded.bar - 3) < 0.6, JSON.stringify(embedded));
+  ok('嵌入后场景里记了名单，卡片带淡蓝底 + is-embedded',
+    embedded.count === 1 && embedded.hasCard === true, JSON.stringify(embedded));
+  ok('「已嵌入」角标是紧凑胶囊（高度 15px 左右，不再被挤成高蓝块）',
+    embedded.badgeH > 0 && embedded.badgeH <= 18, JSON.stringify({ badgeH: embedded.badgeH }));
+  // 旧版是「左侧 3px 竖条」；现在那条伪元素被 display:none 关掉（宽度仍会计算出来，所以看 display）
+  ok('已废弃的左侧 3px 竖条确实不画了', embedded.bar === 'none', String(embedded.bar));
 
   await win.locator('.asset-item.is-embedded').first().click({ button: 'right' });
   await sleep(350);

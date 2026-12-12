@@ -202,7 +202,9 @@ async function main() {
   });
   await sleep(1000);
   const assetBox = await win.evaluate(() => {
-    const el = document.querySelector('.asset-gallery .asset-item');
+    // ⚠ 必须挑**真素材卡**：第 15 批起空的「项目素材」段里有一张加号卡片
+    //   （`.asset-item.asset-add-card`，点了是导入对话框、右键没有菜单），它也带 .asset-item
+    const el = document.querySelector('.asset-gallery .asset-item[data-name]');
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };

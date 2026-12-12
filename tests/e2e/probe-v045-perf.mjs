@@ -109,12 +109,21 @@ async function main() {
   void vidPreload;
   await sleep(500);
   const vidPreload2 = await win.evaluate(() => {
-    const v = document.querySelector('.canvas video');
-    return { preload: v ? v.getAttribute('preload') : '', selectedCount: document.querySelectorAll('.canvas [data-bc-sel="1"]').length };
+    const st = window.__sceneStore.getState();
+    const vNode = (st.scene.root.children || []).find((c) => c.type === 'video');
+    const holder = vNode ? document.querySelector(`.canvas [data-bc-id="${vNode.id}"]`) : null;
+    return {
+      videos: document.querySelectorAll('.canvas video').length,
+      placeholder: holder && holder.classList.contains('bc-video-ph') ? 1 : 0,
+      selectedCount: document.querySelectorAll('.canvas [data-bc-sel="1"]').length
+    };
   });
-  check('C补6 未选中的视频不预载（避免多个视频一起吃 GPU）',
-    vidPreload2.preload === 'none',
-    `preload=${vidPreload2.preload} 选中数=${vidPreload2.selectedCount}`);
+  // v0.4.7 第 15 批（用户："没在播放的视频也在吃 GPU"）：口径从"未选中给 preload=none"
+  // 加严成"未选中根本不挂 <video>" —— preload 只管下载，Chromium 照样为每个可见的
+  // <video> 建解码链路 + 合成层。这里直接数 DOM 里的 video 数量。
+  check('C补6 未选中的视频根本不挂 <video>（改成静态占位，避免多个视频一起吃 GPU）',
+    vidPreload2.videos === 0 && vidPreload2.placeholder === 1,
+    `画布 video 数=${vidPreload2.videos} 占位=${vidPreload2.placeholder} 选中数=${vidPreload2.selectedCount}`);
 
   // 素材库：只渲染第一批，避免 60 张一次性铺开
   await win.evaluate(() => {

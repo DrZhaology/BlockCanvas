@@ -43,31 +43,77 @@ async function main() {
   check('元素面板有「视频」入口', panelLabels.includes('视频'), panelLabels.join('/'));
   check('元素面板有「音频」入口', panelLabels.includes('音频'), '');
 
-  // 插入 video + audio，并给它们 src
-  const made = await win.evaluate(() => {
+  // ── ① 视频：新插入的元素默认被选中 → 画布里必须挂真的 <video> ──────────
+  // v0.4.7 第 15 批（用户："画布上的视频把 GPU 吃满了，没在播放的视频也在吃"）：
+  // 口径从"每个视频都挂 <video>（未选中也不挂控制条）"改成"只有选中 / 播放锁 /
+  // 自动播放才挂"。所以下面按"选中 / 未选中"两个状态分别断言。
+  const videoId = await win.evaluate(() => {
     const st = window.__sceneStore.getState();
     const before = new Set((st.scene.root.children || []).map((c) => c.id));
     st.addElement('video');
     const s2 = window.__sceneStore.getState();
-    const kids = s2.scene.root.children || [];
-    const v = kids.find((c) => !before.has(c.id));
-    if (!v) return { ok: false };
+    const v = (s2.scene.root.children || []).find((c) => !before.has(c.id));
+    if (!v) return null;
     s2.updateAttr(v.id, 'src', 'https://example.com/clip.mp4');
     s2.updateAttr(v.id, 'loop', '1');
-    const st2 = window.__sceneStore.getState();
-    const before2 = new Set((st2.scene.root.children || []).map((c) => c.id));
-    st2.addElement('audio');
-    const s3 = window.__sceneStore.getState();
-    const kids3 = s3.scene.root.children || [];
-    const a = kids3.find((c) => !before2.has(c.id));
-    if (a) s3.updateAttr(a.id, 'src', 'https://example.com/tone.mp3');
-    return { ok: true, videoId: v.id, audioId: a ? a.id : null };
+    return v.id;
   });
-  console.log('插入:', JSON.stringify(made));
+  if (!videoId) { console.log('插入视频失败'); process.exit(1); }
+  await sleep(900);
+
+  const boxOf = (id) => win.evaluate((eid) => {
+    const el = document.querySelector(`.canvas [data-bc-id="${eid}"]`);
+    const r = el ? el.getBoundingClientRect() : null;
+    return {
+      tag: el ? el.tagName.toLowerCase() : '',
+      src: el ? el.getAttribute('src') || '' : '',
+      controls: el ? el.hasAttribute('controls') : null,
+      loop: el ? el.hasAttribute('loop') : null,
+      isPlaceholder: !!el && el.classList.contains('bc-video-ph'),
+      w: r ? Math.round(r.width) : 0,
+      h: r ? Math.round(r.height) : 0
+    };
+  }, id);
+
+  const selVideo = await boxOf(videoId);
+  console.log('选中态:', JSON.stringify(selVideo));
+  check('插入视频（默认选中）→ 画布里挂的是真的 <video> 且带 src',
+    selVideo.tag === 'video' && selVideo.src.includes('clip.mp4'),
+    `${selVideo.tag} src=${selVideo.src}`);
+  check('选中的视频带 loop 属性，并露出控制条（可就地预览）',
+    selVideo.loop === true && selVideo.controls === true,
+    `loop=${selVideo.loop} controls=${selVideo.controls}`);
+
+  // ── ② 选中别的元素 → 这个视频不再挂 <video>，但盒子还在、尺寸不变 ────────
+  await win.evaluate(() => window.__sceneStore.getState().selectElement(null));
+  await sleep(500);
+  const unselVideo = await boxOf(videoId);
+  const anyVideo = await win.evaluate(() => document.querySelectorAll('.canvas video').length);
+  console.log('未选中:', JSON.stringify({ unselVideo, anyVideo }));
+  check('未选中的视频**不再挂 <video>**（没在播的也不吃 GPU）',
+    unselVideo.tag !== 'video' && anyVideo === 0,
+    `tag=${unselVideo.tag} 画布 video 数=${anyVideo}`);
+  check('同位置的占位盒子还在（不是"元素消失"），尺寸与选中时一致（±2px）',
+    unselVideo.isPlaceholder === true
+      && Math.abs(unselVideo.w - selVideo.w) <= 2
+      && Math.abs(unselVideo.h - selVideo.h) <= 2,
+    `占位 ${unselVideo.w}×${unselVideo.h} vs 视频 ${selVideo.w}×${selVideo.h}`);
+
+  // ── ③ 音频照旧：外壳承载、点得中、真 audio 常挂 ─────────────────────────
+  const audioId = await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    const before = new Set((st.scene.root.children || []).map((c) => c.id));
+    st.addElement('audio');
+    const s2 = window.__sceneStore.getState();
+    const a = (s2.scene.root.children || []).find((c) => !before.has(c.id));
+    if (!a) return null;
+    s2.updateAttr(a.id, 'src', 'https://example.com/tone.mp3');
+    return a.id;
+  });
+  if (!audioId) { console.log('插入音频失败'); process.exit(1); }
   await sleep(900);
 
   const dom = await win.evaluate(() => {
-    const v = document.querySelector('.canvas video');
     const slot = document.querySelector('.canvas .bc-audio-slot');
     const inner = slot ? slot.querySelector('audio') : null;
     const pick = (el) => (el ? {
@@ -75,17 +121,10 @@ async function main() {
       controls: el.hasAttribute('controls'),
       loop: el.hasAttribute('loop')
     } : null);
-    return { video: pick(v), audio: pick(inner), hasSlot: !!slot };
+    return { audio: pick(inner), hasSlot: !!slot };
   });
   console.log('DOM:', JSON.stringify(dom));
 
-  check('canvas 里真的渲染出了 <video> 且带 src', !!dom.video && dom.video.src.includes('clip.mp4'),
-    dom.video ? dom.video.src : '没找到 video');
-  // v0.4.5 第 15 批：视频**未选中时不挂控制条**（否则控制条吃掉点击、也挡排版），
-  // 选中后才出现。loop 属性与选中无关，始终保留。
-  check('video 带 loop 属性，未选中时不出控制条（选中后才出）',
-    !!dom.video && dom.video.loop && dom.video.controls === false,
-    dom.video ? `controls=${dom.video.controls} loop=${dom.video.loop}` : '');
   // 音频：编辑器用 .bc-audio-slot 外壳承载（UA 规则让无 controls 的 <audio> 永远 display:none，
   // 而 <audio controls> 的 shadow DOM 又会吃掉点击 → 只能套外壳）
   check('canvas 里音频由 .bc-audio-slot 外壳承载（可点中）', dom.hasSlot === true, `hasSlot=${dom.hasSlot}`);
@@ -112,6 +151,60 @@ async function main() {
     deselected.hasSlot && deselected.isReal === false
       && deselected.innerAudio === true && deselected.audioHidden === true && deselected.h > 10,
     JSON.stringify(deselected));
+
+  // ── ④ 插两个视频、只选中其中一个 → 全页 <video> 只能有 1 个 ────────────────
+  // 这是用户抱怨的量化版本："画布上十个视频就是十条解码链路"。
+  const secondVideoId = await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    const before = new Set((st.scene.root.children || []).map((c) => c.id));
+    st.addElement('video');
+    const s2 = window.__sceneStore.getState();
+    const v = (s2.scene.root.children || []).find((c) => !before.has(c.id));
+    if (!v) return null;
+    s2.updateAttr(v.id, 'src', 'https://example.com/clip2.mp4');
+    // 只留它被选中（addElement 已经选中它），第一个视频保持未选中
+    return v.id;
+  });
+  await sleep(700);
+  const twoVideo = await win.evaluate(() => ({
+    videos: document.querySelectorAll('video').length,
+    canvasVideos: document.querySelectorAll('.canvas video').length,
+    placeholders: document.querySelectorAll('.canvas .bc-video-ph').length,
+    audioMounted: document.querySelectorAll('.canvas .bc-audio-slot audio').length
+  }));
+  check('两个视频只选中一个 → 全页 <video> 数量为 1（其余是占位块）',
+    twoVideo.videos === 1 && twoVideo.canvasVideos === 1 && twoVideo.placeholders >= 1,
+    JSON.stringify(twoVideo));
+  check('audio 不回归：未选中的 <audio> 依然挂在 DOM 里（只是被隐藏）',
+    twoVideo.audioMounted === 1, JSON.stringify(twoVideo));
+
+  // 换选第一个视频 → 挂载点跟着换（同时说明占位 <-> 真 video 是可逆的）
+  await win.evaluate((eid) => window.__sceneStore.getState().selectElement(eid), videoId);
+  await sleep(600);
+  const swapped = await win.evaluate((ids) => ({
+    canvasVideos: document.querySelectorAll('.canvas video').length,
+    first: document.querySelector(`.canvas [data-bc-id="${ids[0]}"]`)?.tagName.toLowerCase() || '',
+    second: document.querySelector(`.canvas [data-bc-id="${ids[1]}"]`)?.tagName.toLowerCase() || ''
+  }), [videoId, secondVideoId]);
+  check('换选另一个视频：真 <video> 跟着选中项走（数量仍是 1）',
+    swapped.canvasVideos === 1 && swapped.first === 'video' && swapped.second === 'div',
+    JSON.stringify(swapped));
+
+  // ── ⑤ 自动播放例外：没选中也要挂（它得真的播起来）────────────────────────
+  await win.evaluate((eid) => {
+    const st = window.__sceneStore.getState();
+    st.updateAttr(eid, 'autoplay', '1');
+    st.selectElement(null);
+  }, secondVideoId);
+  await sleep(700);
+  const autoMounted = await win.evaluate((ids) => ({
+    canvasVideos: document.querySelectorAll('.canvas video').length,
+    first: document.querySelector(`.canvas [data-bc-id="${ids[0]}"]`)?.tagName.toLowerCase() || '',
+    second: document.querySelector(`.canvas [data-bc-id="${ids[1]}"]`)?.tagName.toLowerCase() || ''
+  }), [videoId, secondVideoId]);
+  check('自动播放的视频即使没选中也会挂 <video>（不然画布上看不到在播）',
+    autoMounted.canvasVideos === 1 && autoMounted.second === 'video' && autoMounted.first === 'div',
+    JSON.stringify(autoMounted));
 
   // 图层树能标出这两个元素（说明类型系统认得它们）
   await win.locator('.tab-btn', { hasText: '图层' }).click();

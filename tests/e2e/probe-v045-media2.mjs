@@ -56,33 +56,45 @@ async function main() {
     const v = document.querySelector('.canvas video');
     const a = document.querySelector('.canvas audio');
     const slot = document.querySelector('.canvas .bc-audio-slot');
+    const st = window.__sceneStore.getState();
+    const vNode = (st.scene.root.children || []).find((c) => c.type === 'video');
+    const ph = vNode
+      ? document.querySelector(`.canvas [data-bc-id="${vNode.id}"]`)
+      : null;
     return {
-      videoControls: v ? v.hasAttribute('controls') : null,
+      videoPresent: !!v,
+      // v0.4.7 第 15 批：未选中的视频**不再挂 <video>**（preload="none" 也省不掉解码链路），
+      // 换成一块静态占位（.bc-video-ph，里面没有任何媒体元素）。
+      videoPlaceholder: !!ph && ph.classList.contains('bc-video-ph'),
+      placeholderTag: ph ? ph.tagName.toLowerCase() : '',
       // v0.4.5 第 15 批：音频在编辑器里由 `.bc-audio-slot` 外壳承载。
       // v0.4.7 第 14 批：未选中时 **audio 仍然挂在 DOM 里**（卸载会让播放进度归零 ——
       // 用户报的"放着放着就从头开始"），只是被 CSS 隐藏（display:none 不会暂停音频）。
       audioPresent: !!a,
       audioHidden: a ? getComputedStyle(a).display === 'none' : false,
       slotPresent: !!slot,
-      slotControls: slot ? !!slot.querySelector('audio[controls]') : null,
-      videoPreload: v ? v.getAttribute('preload') : null
+      slotControls: slot ? !!slot.querySelector('audio[controls]') : null
     };
   });
   check('C补8 未选中时音频仍然可见（渲染成 .bc-audio-slot 占位条，点它就选中）',
     unselected.slotPresent === true && unselected.audioPresent === true && unselected.audioHidden === true,
     JSON.stringify(unselected));
-  check('C补2 未选中时视频也保持可见（不挂控制条，但保留画面）',
-    unselected.videoControls === false, `video controls=${unselected.videoControls}`);
+  check('未选中的视频不挂 <video>，改成静态占位块（第 15 批：没在播的不吃 GPU）',
+    unselected.videoPresent === false && unselected.videoPlaceholder === true
+      && unselected.placeholderTag === 'div',
+    JSON.stringify(unselected));
   const visible = await win.evaluate(() => {
     const slot = document.querySelector('.canvas .bc-audio-slot');
-    const v = document.querySelector('.canvas video');
+    const st = window.__sceneStore.getState();
+    const vNode = (st.scene.root.children || []).find((c) => c.type === 'video');
+    const ph = vNode ? document.querySelector(`.canvas [data-bc-id="${vNode.id}"]`) : null;
     return {
       aH: slot ? Math.round(slot.getBoundingClientRect().height) : 0,
-      vH: v ? Math.round(v.getBoundingClientRect().height) : 0
+      vH: ph ? Math.round(ph.getBoundingClientRect().height) : 0
     };
   });
   check('C补2 未选中时媒体不是零高度/不可见（用户反馈"直接不显示了"）',
-    visible.aH > 0 && visible.vH > 0, `音频槽高 ${visible.aH}px · 视频高 ${visible.vH}px`);
+    visible.aH > 0 && visible.vH > 0, `音频槽高 ${visible.aH}px · 视频占位高 ${visible.vH}px`);
 
   // 选中后应该出现控件，可以就地试播
   await win.evaluate(() => {
@@ -100,19 +112,26 @@ async function main() {
 
   // v0.4.5 第 15 批：**音频点击必须能选中**（用户反复反馈"根本点不中"）。
   // 现在未选中时是 `.bc-audio-slot` 占位条 —— 直接点它的中心，必须真的选中。
-  const audioPick = await win.evaluate(() => {
+  // ⚠ v0.4.7 第 15 批：取消选中会让上面的视频从 <video> 换成占位块（盒子高度可能变），
+  //   所以必须先等重排落定**再量**坐标 —— 同一次 evaluate 里"先改状态再量"拿到的是旧布局。
+  const audioId = await win.evaluate(() => {
     const st = window.__sceneStore.getState();
     const a = (st.scene.root.children || []).find((c) => c.type === 'audio');
     st.selectElement(null);
+    return a?.id || null;
+  });
+  await sleep(450);
+  const audioBox = await win.evaluate(() => {
     const slot = document.querySelector('.canvas .bc-audio-slot');
     const r = slot ? slot.getBoundingClientRect() : null;
-    return { id: a?.id || null, box: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
+    return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
   });
-  if (audioPick.box) {
-    await win.mouse.click(audioPick.box.x + audioPick.box.w / 2, audioPick.box.y + audioPick.box.h / 2);
+  if (audioBox) {
+    await win.mouse.click(audioBox.x + audioBox.w / 2, audioBox.y + audioBox.h / 2);
     await sleep(450);
   }
   const audioSelected = await win.evaluate(() => window.__sceneStore.getState().scene.selectedId);
+  const audioPick = { id: audioId, box: audioBox };
   check('音频点一下就选中（不再"根本点不中"）',
     !!audioPick.id && audioSelected === audioPick.id,
     `期望 ${audioPick.id} 实际 ${audioSelected}`);

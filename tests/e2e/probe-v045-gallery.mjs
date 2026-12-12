@@ -82,8 +82,9 @@ async function main() {
     ui.imgOk ? `${ui.imgOk.src} loaded=${ui.imgOk.loaded}` : '没找到 img');
 
   // 点一下缩略图 → 应该插入一个 img 元素，src 指向该素材
+  // ⚠ 必须挑**真素材卡**（带 data-name）：第 15 批起空段的末尾有加号卡片，它也带 .asset-item
   await win.evaluate(() => {
-    const it = document.querySelector('.asset-item');
+    const it = document.querySelector('.asset-item[data-name]');
     if (it) it.click();
   });
   await sleep(800);

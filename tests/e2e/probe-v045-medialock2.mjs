@@ -140,6 +140,35 @@ async function main() {
   check('解锁后视频能重新播放（锁是可逆的）',
     unlocked.paused === false && unlocked.t > 0, JSON.stringify(unlocked));
 
+  // ── A2. 取消选中：不挂 <video> 了，但盒子必须还是同一个盒子 ──────────────
+  // v0.4.7 第 15 批（用户："没在播放的视频也在吃 GPU"）：非选中的视频换成静态占位块。
+  // 这条视频**已经读过元数据**（上面播过），占位块必须靠记下来的真实比例把盒子复刻成
+  // 320×180 —— 塌成 `<video>` 的默认 150px 高度就等于"选一下别的元素整页往上跳"。
+  const mountedBox = await win.evaluate((eid) => {
+    const el = document.querySelector(`.canvas [data-bc-id="${eid}"]`);
+    const r = el ? el.getBoundingClientRect() : null;
+    return { tag: el ? el.tagName.toLowerCase() : '', w: r ? Math.round(r.width) : 0, h: r ? Math.round(r.height) : 0 };
+  }, vid);
+  await win.evaluate(() => window.__sceneStore.getState().selectElement(null));
+  await sleep(600);
+  const phBox = await win.evaluate((eid) => {
+    const el = document.querySelector(`.canvas [data-bc-id="${eid}"]`);
+    const r = el ? el.getBoundingClientRect() : null;
+    return {
+      tag: el ? el.tagName.toLowerCase() : '',
+      isPh: !!el && el.classList.contains('bc-video-ph'),
+      videos: document.querySelectorAll('.canvas video').length,
+      w: r ? Math.round(r.width) : 0,
+      h: r ? Math.round(r.height) : 0
+    };
+  }, vid);
+  check('未选中 → 不再挂 <video>（画布上 0 个），换成静态占位块',
+    phBox.tag === 'div' && phBox.isPh === true && phBox.videos === 0,
+    JSON.stringify(phBox));
+  check('占位块保持视频的真实比例盒子（320×180，不是默认 150），尺寸差 ±2px',
+    Math.abs(phBox.w - mountedBox.w) <= 2 && Math.abs(phBox.h - mountedBox.h) <= 2 && phBox.h > 140,
+    `占位 ${phBox.w}×${phBox.h} vs 视频 ${mountedBox.w}×${mountedBox.h}`);
+
   // ==========================================================================
   // B. 音频：锁死后仍然"看得见"（不能变成一条空白）
   // ==========================================================================
