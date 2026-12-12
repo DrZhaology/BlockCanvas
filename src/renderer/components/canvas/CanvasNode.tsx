@@ -11,7 +11,7 @@ import { useShowBr } from '@lib/showBr';
 import { useVideoCodecGate, CodecBlockedNotice } from './videoCodecGate';
 import { Icon } from '../Icon';
 import { toRenderableSrc } from './mediaSrc';
-import { buildMediaPlayProps } from './mediaPlayProps';
+import { buildMediaPlayProps, shouldMountVideo, VideoPosterPlaceholder } from './mediaPlayProps';
 import { useAssetSrc, useResolvedAssetRefs } from '@lib/webAssets';
 import { useFixedLayer } from './fixedLayer';
 import { useTextTapMenu } from './useTextTapMenu';
@@ -300,7 +300,13 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
     (mediaProps as Record<string, unknown>).src = assetRenderSrc;
   }
 
-  const commonProps = {
+  /**
+   * 「盒子」属性：只和"这个元素在画布上的身份"有关（选中 / 拖动 / 类名 / 表格跨度）。
+   * 单独抽出来是因为视频占位块也要用它 —— 但**绝不能带媒体播放属性**
+   * （src / controls / autoPlay 铺到 div 上既有 React 告警，也等于把"这里曾是媒体"
+   *   这条线索留给浏览器去猜；占位块的要点正是"一个媒体元素都没有"）。
+   */
+  const boxProps = {
     'data-bc-id': node.id,
     'data-bc-locked': node.locked ? '1' : '0',
     // v0.4.6：fixed 元素钉在「画布内浏览器视口」上（见 lib/fixedViewport.ts）
@@ -329,9 +335,10 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
           rowSpan: Math.max(1, Number(node.attrs?.rowspan) || 1)
         }
       : {}),
-    ...(node.type === 'th' && node.attrs?.scope ? { scope: node.attrs.scope } : {}),
-    ...mediaProps
+    ...(node.type === 'th' && node.attrs?.scope ? { scope: node.attrs.scope } : {})
   } as const;
+
+  const commonProps = { ...boxProps, ...mediaProps } as const;
 
   // 统一点击逻辑：Ctrl=多选切换；Alt=选中父级；否则选中自己；locked 不可选
   const handleClick = (e: React.MouseEvent) => {
@@ -466,6 +473,31 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
         />
         {!showReal && <span className="bc-audio-ph" aria-hidden="true">♪ 音频</span>}
       </span>
+    );
+  }
+
+  /**
+   * v0.4.7 第 15 批（用户："画布上的视频把 GPU 吃满了，没在播放的视频也在吃"）：
+   * **非选中的视频根本不挂 <video>**，只画一块静态占位（尺寸/选中/拖动/双击照旧）。
+   *
+   * 为什么不是"继续挂 + preload=none"：preload 只管下载，不管解码链路和合成层 ——
+   * 每个可见的 <video> 在 Chromium 里都是一条独立的媒体管线，十几个就把核显压满。
+   * 判断条件在 mediaPlayProps.tsx（shouldMountVideo），与编码预检互不影响。
+   *
+   * ⚠ 位置：video 不在 SELF_CLOSING_TAGS（见文件头），必须排在"容器型 return"之前；
+   *   又要排在 codecBlocked **之前** —— 编码解不了的视频在未选中时连"仍要尝试播放"
+   *   都不该露出来（那个按钮按下去也没用：没选中就不会挂 <video>，点了等于骗人）。
+   */
+  if (node.type === 'video' && !shouldMountVideo(node, isSelected)) {
+    return (
+      <VideoPosterPlaceholder
+        nodeId={node.id}
+        commonProps={boxProps}
+        className={(boxProps as { className?: string }).className}
+        style={baseStyle}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+      />
     );
   }
 

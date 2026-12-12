@@ -15,6 +15,14 @@
 //   1. **一定要缓存**（模块级 Map）：40 个视频各解一次会卡死；命中缓存直接画。
 //   2. **失败要能退**：解码失败 / 格式不支持（HEVC 等）就显示图标，绝不让卡片空着。
 //   3. **不要在主线程做重活**：波形只取前 ~12 秒、64 个桶，视频只取一帧。
+//
+// v0.4.7 第 15 批（用户："画布上的视频吃满 GPU"查出来的第二处尖峰）：
+//   素材库一滚动就有几十张视频卡同时进视口，几十条 `<video preload="auto">` 一起解码
+//   = 第二处 GPU 尖峰。所以这里加了两道闸：
+//   ① **只有真的进了视口才排队**（IntersectionObserver，留 200px 预取余量），
+//      离屏/卸载立刻从队列里撤掉；
+//   ② **模块级串行队列，同时最多 1 个解码** —— 滚过去的那一批总共只花一条的代价。
+//   算过的照旧走缓存（不再解码），失败立刻落一个空结果（不留重试入口）。
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import type { GridAsset } from './AssetGrid';
@@ -22,7 +30,46 @@ import type { GridAsset } from './AssetGrid';
 const posterCache = new Map<string, string>();
 const peakCache = new Map<string, number[]>();
 
-/** 视频首帧 → dataURL（失败返回空串） */
+/**
+ * 解码队列：一次只跑一个。
+ *
+ * 为什么不是"每张卡限并发"而是"全局串行"：GPU/解码器是整机共享的资源，
+ * 两个视频各占一半看起来均摊了，实际只是把尖峰拉长；串行之后第一批首帧出来的
+ * 总时间反而更短（避免了互相抢解码器导致的整体降速）。
+ */
+type DecodeJob = { run: () => Promise<void>; cancelled: boolean };
+
+const decodeQueue: DecodeJob[] = [];
+let pumping = false;
+
+async function pumpDecodeQueue(): Promise<void> {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (decodeQueue.length > 0) {
+      const job = decodeQueue.shift() as DecodeJob;
+      if (job.cancelled) continue;
+      // 任务自己已经兜住所有异常；这里再包一层，免得一个坏的把整条队列卡死
+      try { await job.run(); } catch { /* 忽略 */ }
+    }
+  } finally {
+    pumping = false;
+  }
+}
+
+/** 排进队列，返回"撤销句柄"（卡片离屏 / 卸载时用：还没轮到的任务直接丢掉） */
+function enqueueDecode(run: () => Promise<void>): () => void {
+  const job: DecodeJob = { run, cancelled: false };
+  decodeQueue.push(job);
+  void pumpDecodeQueue();
+  return () => {
+    job.cancelled = true;
+    const i = decodeQueue.indexOf(job);
+    if (i >= 0) decodeQueue.splice(i, 1);
+  };
+}
+
+/** 视频首帧 → dataURL（失败返回空串；失败结果也进缓存，绝不重试） */
 async function grabPoster(url: string, name: string): Promise<string> {
   const hit = posterCache.get(name);
   if (hit !== undefined) return hit;
@@ -39,7 +86,9 @@ async function grabPoster(url: string, name: string): Promise<string> {
         v.load();
         resolve(out);
       };
-      const timer = window.setTimeout(() => done(''), 6000);
+      // 3 秒还没吐出首帧就当它不行了：本地素材正常是几十毫秒，慢的就是解不了，
+      // 拖下去只会占着队列让后面几十张卡排队（用户看到的是"素材库一片灰"）
+      const timer = window.setTimeout(() => done(''), 3000);
       v.onloadeddata = () => {
         try { v.currentTime = Math.min(0.1, (v.duration || 1) / 10); } catch { /* 忽略 */ }
       };
@@ -101,6 +150,8 @@ async function computePeaks(url: string, name: string): Promise<number[]> {
     peakCache.set(name, out);
     return out;
   } catch {
+    // 失败也落一个空结果：否则每次重新打开素材库都会再解一遍（"无限重试"就是卡顿的来源）
+    peakCache.set(name, []);
     return [];
   }
 }
@@ -110,28 +161,62 @@ export function AssetThumb({ item, compact }: { item: GridAsset; compact?: boole
   const [peaks, setPeaks] = useState<number[]>(() => peakCache.get(item.name) ?? []);
   const [loaded, setLoaded] = useState(item.kind !== 'video' && item.kind !== 'audio');
   const alive = useRef(true);
-
-  useEffect(() => () => { alive.current = false; }, []);
+  /** 卡片是否真的进了视口（没进视口连队都不排 —— 这是"滚动不尖峰"的前提） */
+  const [near, setNear] = useState(false);
+  /** 观测点：首帧/波形算出来之前，卡片里一定有个占位图标能当锚 */
+  const icoRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  // ① 先问"这张卡在不在视口里"。素材库一屏外还有几十张，没看到就不该解码。
+  useEffect(() => {
     if (item.missing || !item.url) return;
+    if (item.kind !== 'video' && item.kind !== 'audio') return;
+    // 缓存里已经有结果（''=之前算失败过）：不需要观测，也不需要队
+    if (posterCache.has(item.name) || peakCache.has(item.name)) return;
+    const el = icoRef.current;
+    // 拿不到锚点 / 内核没有 IntersectionObserver：退回"立刻排队"，宁可慢一点也别永远空着
+    if (!el || typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    const io = new IntersectionObserver((entries) => {
+      const last = entries[entries.length - 1];
+      if (last) setNear(last.isIntersecting);
+    }, { rootMargin: '200px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.name, item.url, item.kind, item.missing]);
+
+  // ② 进视口才排队；离屏/卸载就从队列里撤掉（还没开始的直接丢，不留足迹）
+  useEffect(() => {
+    if (!near) return;
+    if (item.missing || !item.url) { setLoaded(true); return; }
     let cancelled = false;
-    if (item.kind === 'video' && !posterCache.has(item.name)) {
-      void grabPoster(item.url, item.name).then((d) => {
+    let cancelJob: (() => void) | undefined;
+    if (item.kind === 'video') {
+      if (posterCache.has(item.name)) { setLoaded(true); return; }
+      cancelJob = enqueueDecode(async () => {
+        if (cancelled || !alive.current) return;
+        const d = await grabPoster(item.url, item.name);
         if (cancelled || !alive.current) return;
         setPoster(d);
         setLoaded(true);
       });
-    } else if (item.kind === 'audio' && !peakCache.has(item.name)) {
-      void computePeaks(item.url, item.name).then((p) => {
+    } else if (item.kind === 'audio') {
+      if (peakCache.has(item.name)) { setLoaded(true); return; }
+      cancelJob = enqueueDecode(async () => {
+        if (cancelled || !alive.current) return;
+        const p = await computePeaks(item.url, item.name);
         if (cancelled || !alive.current) return;
         setPeaks(p);
         setLoaded(true);
       });
     }
-    return () => { cancelled = true; };
+    return () => { cancelled = true; cancelJob?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.name, item.url, item.kind]);
+  }, [near, item.name, item.url, item.kind, item.missing]);
 
   if (item.kind === 'image' && !item.missing) {
     return (
@@ -154,7 +239,7 @@ export function AssetThumb({ item, compact }: { item: GridAsset; compact?: boole
       <>
         {poster
           ? <img className="asset-poster" src={poster} alt="" draggable={false} />
-          : <span className="asset-thumb-ico"><Icon name="video" size={20} /></span>}
+          : <span className="asset-thumb-ico" ref={icoRef}><Icon name="video" size={20} /></span>}
         {/* 播放按钮只是"这是视频"的标识，不触播放（用户明确要求） */}
         <span className="asset-play-badge" aria-hidden="true"><Icon name="play" size={11} /></span>
       </>
@@ -173,7 +258,7 @@ export function AssetThumb({ item, compact }: { item: GridAsset; compact?: boole
             </span>
           )
           : (
-            <span className="asset-thumb-ico">
+            <span className="asset-thumb-ico" ref={icoRef}>
               <Icon name="note" size={20} />
               {!loaded && <span className="asset-wave-skel" />}
             </span>

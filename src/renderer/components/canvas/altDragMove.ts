@@ -1,7 +1,7 @@
 // BlockCanvas · Alt 拖拽的"每一帧"和"松手时"（从 useAltDrag 里抽出来）
 //
 // 这里只做计算 + 写样式，状态全部由调用方（useAltDrag）通过 ctx 传进来。
-// 抽出来的理由：这一坨是画布里最长的一段（~500 行），单独放能让"每帧算什么"一眼看全。
+// 抽出来的理由：这一坨是画布里最长的一段，单独放能让"每帧算什么"一眼看全。
 //
 // 三条铁律（踩过坑，别改回去）：
 //   1. **client px → CSS px 必须 ÷ zoom**。`.canvas` 上有 scale(zoom)，鼠标走 100 屏幕像素，
@@ -13,6 +13,7 @@ import { findNode, useScene } from '@store/sceneStore';
 import { contentBoxOf } from './geometry';
 import { pickDropTarget, ALT_REPARENT_ENABLED, clearDropPreview } from './walls';
 import { measureFixedViewport } from '@lib/fixedViewport';
+import { videoRatioOf } from './videoRatio';
 import type { AltDragState, Bar } from './types';
 
 export type AltDragCtx = {
@@ -223,7 +224,6 @@ export function applyAltDragMove(d: AltDragState, ev: PointerEvent, ctx: AltDrag
     let ratioLocked = (node.type === 'img' && hasSrc) || (node.type === 'video' && hasSrc);
     /**
      * v0.4.6（用户反馈："视频的 Alt 调整宽度、高度和四个角的调整都基本坏了"）：
-     *
      * 视频在**元数据还没加载**时没有真实尺寸 —— `<video>` 的默认高度是 150px 的占位，
      * 拿它当 startH 去算比例，一拖就是"宽度对了、高度离谱"或者"直接缩成一条"。
      * 所以比例锁只在这两种情况成立：
@@ -232,9 +232,10 @@ export function applyAltDragMove(d: AltDragState, ev: PointerEvent, ctx: AltDrag
      * 不满足就**退化成自由缩放**（只改拖的那条边），宁可"没锁比例"也不要"乱跳"。
      */
     if (ratioLocked && node.type === 'video') {
-      const vel = document.querySelector(`.canvas [data-bc-id="${CSS.escape(d.id)}"]`) as HTMLVideoElement | null;
+      const vel = document.querySelector(`.canvas [data-bc-id="${CSS.escape(d.id)}"]`) as HTMLElement | null;
       const real = vel instanceof HTMLVideoElement ? vel.videoWidth > 0 : false;
-      if (!real) ratioLocked = false;
+      // 第 15 批：没选中的视频不再挂 <video>，DOM 里查不到真人元素 → 用记住的真实比例兜底
+      if (!real && !videoRatioOf(d.id)) ratioLocked = false;
     }
     if (ratioLocked && (d.startW < 24 || d.startH < 24)) ratioLocked = false;
     if (ratioLocked && d.startW > 0 && d.startH > 0 && (hasL || hasR)) {
@@ -313,7 +314,6 @@ export function applyAltDragMove(d: AltDragState, ev: PointerEvent, ctx: AltDrag
   const ay = targetTop - d.rect.top;
   /**
    * v0.4.5 第 15 批：**双边约束的轴改用"指针原始位移"**。
-   *
    * 原因：墙（bounds.minY 等）是按"单边锚定 + 固定尺寸"推出来的，
    * 对一个 top+bottom 撑出来的元素根本不成立（实测会把元素弹到 -320px 之外）。
    * 这类元素本来就正好卡在容器里，平移不会破坏布局，所以直接跟手最稳。
@@ -370,7 +370,6 @@ export function applyAltDragMove(d: AltDragState, ev: PointerEvent, ctx: AltDrag
         const dB = (cb.bottom - (targetTop + d.rect.height)) / zNow;
         /**
          * v0.4.5 第 15 批（用户反复反馈："position: fixed 要自动用两边作为定位基准，现在拖不动"）：
-         *
          * 真因：一个元素如果**两边都锚着**（`left+right` 或 `top+bottom`，且没写 width/height），
          * 它的尺寸是**由这两边撑出来的**。以前拖动只写一边、把对边清掉 →
          * 尺寸约束瞬间消失，盒子塌成内容宽度/0 高度（实测 849px 宽的元素一拖变 60px、

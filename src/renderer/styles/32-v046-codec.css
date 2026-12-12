@@ -116,3 +116,55 @@
   color: #7c2d12;
   background: rgba(245, 158, 11, 0.16);
 }
+
+/* ============================================================================
+   v0.4.7 第 15 批 · 「没在播放的视频」占位块（CanvasNode → VideoPosterPlaceholder）
+   ----------------------------------------------------------------------------
+   用户原话：「画布上的视频把 GPU 吃满了，没在播放的视频也在吃」。
+   preload="none" 只省下载、不省解码链路：Chromium 仍然会为每个可见的 <video>
+   建媒体链路 + 合成层，画布上十几个视频就等于十几条链路挂在核显上。
+   所以非选中的视频**根本不挂 <video>**（一个媒体元素都不建），只画这块静态占位。
+
+   这里的责任只有"长什么样"：尺寸 / 选中框 / 拖动 / 双击全部由 CanvasNode 传进来的
+   commonProps + baseStyle 负责（和 .bc-codec-blocked 同一套路，别在这里写死宽高）。
+   ========================================================================== */
+
+.canvas .bc-video-ph {
+  /* JS 会写成内联 display:inline-flex；这里留一份兜底（内联样式优先，写了也压不过用户自己的） */
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  /* 与 .canvas video:not([controls]) 同一个底色：换成占位块后观感不变 */
+  background-color: var(--surface-sunken, #0f172a);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: pointer;
+  /* 拖动元素时别把「视频」两个字一起选进去 */
+  user-select: none;
+}
+
+.canvas .bc-video-ph-ico {
+  display: block;
+  line-height: 0;
+  color: var(--text-3, #94a3b8);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.canvas .bc-video-ph-name {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-3, #94a3b8);
+  opacity: 0.75;
+  pointer-events: none;
+  /* 盒子被拖得很小时不要换行把盒子顶高 */
+  white-space: nowrap;
+}
+
+html[data-bc-dark] .canvas .bc-video-ph {
+  border-color: rgba(148, 163, 184, 0.22);
+}
