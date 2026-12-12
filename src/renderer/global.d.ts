@@ -88,8 +88,13 @@ declare global {
       onWinState?: (cb: (s: { maximized: boolean; fullscreen: boolean }) => void) => () => void;
       /** 系统强调色（"我设置的主题色"）—— 取不到返回 null，界面回退到 --accent */
       accentColor?: () => Promise<{ ok: boolean; color: string | null }>;
-      /** 自绘标题栏点「文件/编辑/视图/帮助/设置」→ 弹原生子菜单（x/y 相对窗口内容区） */
+      /** 旧通道：按 id 弹原生子菜单（v0.4.7 第 14 批菜单已改自绘 DOM，仅保留兼容） */
       menuPopup?: (id: string, x: number, y: number) => Promise<{ ok: boolean; error?: string }>;
+      /**
+       * v0.4.7 第 14 批：桌面端菜单里"只有主进程做得到"的条目。
+       * 命令白名单见 main/ipc/system.ts（zoom-in / fullscreen / devtools / reload / quit / open-*-dir…）。
+       */
+      menuCommand?: (cmd: string) => Promise<{ ok: boolean; error?: string; level?: number; fullscreen?: boolean }>;
       // 导出与网页管理
       exportHTML: (html: string, defaultName?: string) => Promise<{ ok: boolean; path?: string; error?: string; canceled?: boolean }>;
       exportHTMLWithProject: (html: string, scene: unknown, defaultName?: string, projectName?: string) => Promise<{ ok: boolean; htmlPath?: string; projectPath?: string; error?: string; canceled?: boolean }>;

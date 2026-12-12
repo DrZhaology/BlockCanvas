@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePresence } from '@lib/motion';
+import { useAssetSrc } from '@lib/webAssets';
 import { Icon } from '../Icon';
 
 export interface PreviewAsset {
@@ -119,6 +120,10 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
 
   if (!presence.mounted || !view) return null;
   const isVisual = view.kind === 'image' || view.kind === 'video';
+  // v0.4.7 第 14 批：网页端的素材 url 是 objectURL / 需要按内容解析 —— 统一过这一层。
+  // 桌面端是恒等函数，不改变行为。
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const playable = useAssetSrc(view.url) ?? view.url;
 
   return createPortal(
     <div
@@ -173,7 +178,7 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
             ref={imgRef}
             className={'asset-preview-img bc-mx-media' + (fit ? ' is-fit' : '')}
             data-state={presence.state}
-            src={view.url}
+            src={playable}
             alt={view.name}
             draggable={false}
             style={fit ? undefined : { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
@@ -183,7 +188,7 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
           <video
             className="asset-preview-video bc-mx-media"
             data-state={presence.state}
-            src={view.url}
+            src={playable}
             controls
             autoPlay
             loop
@@ -194,7 +199,9 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
           <div className="asset-preview-audio">
             <div className="asset-preview-audio-art"><Icon name="note" size={46} /></div>
             <div className="asset-preview-audio-name">{view.name}</div>
-            <audio src={view.url} controls autoPlay />
+            {/* v0.4.7 第 14 批：autoPlay 有声会被 Chromium 直接拦掉（表现就是"时长 0、放不出"），
+                改成 preload=metadata + 用户点播放；时长由浏览器读容器头得到。 */}
+            <audio src={playable} controls preload="metadata" />
           </div>
         )}
         {view.kind === 'other' && (

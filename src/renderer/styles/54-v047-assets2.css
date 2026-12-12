@@ -239,3 +239,140 @@ html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
 .asset-threshold-unit { color: var(--text-3, #94a3b8); font-size: 11.5px; letter-spacing: .02em; }
 
 html[data-bc-anim='off'] .bc-selbar { animation: none; }
+
+/* ============================================================================
+   v0.4.7 第 14 批 · 素材卡片与信息卡
+   ----------------------------------------------------------------------------
+   ① 网格列数由设置决定（底部默认 8 / 左侧默认 2），用 `--asset-cols` 撑满整行，
+      右侧不再永远留一块"塞不下下一张卡"的空白；
+   ② 卡片左下显示**文件名**（类型改由缩略图 + 主题色区分），放不下省略号；
+   ③ 视频=靛蓝、音频=青绿的主题色，一眼能分清；
+   ④ 已嵌入不再用"左侧蓝竖条"（用户说丑），改成淡蓝卡底 + 「已嵌入」角标；
+   ⑤ 末尾「＋」导入卡；
+   ⑥ 悬停信息卡（.bc-info-card）与元素面板讲解卡同一类外观。
+   ============================================================================ */
+
+.asset-gallery-grid[data-cols] {
+  grid-template-columns: repeat(var(--asset-cols, 8), minmax(0, 1fr));
+  justify-content: stretch;
+}
+/* 左侧布局里卡片是窄列，圆角/内边距收一点，别把文件名挤没 */
+.asset-gallery-grid.asset-cols-left .asset-item { padding: 4px; border-radius: 12px; }
+.asset-gallery-grid.asset-cols-bottom .asset-item { max-width: none; }
+
+/* ② 文件名 */
+.asset-meta { min-width: 0; }
+.asset-kind {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-2, #475569);
+}
+.asset-size { font-size: 10px; }
+
+/* ③ 媒体主题色：边框 + 缩略区底色（不动图片本身的颜色） */
+.asset-item.is-video { border-color: color-mix(in srgb, #6366f1 34%, var(--border, #e2e8f0)); }
+.asset-item.is-video .asset-thumb { background: color-mix(in srgb, #6366f1 10%, var(--panel-soft, #f1f5f9)); }
+.asset-item.is-video .asset-kind { color: #4f46e5; }
+.asset-item.is-audio { border-color: color-mix(in srgb, #0d9488 34%, var(--border, #e2e8f0)); }
+.asset-item.is-audio .asset-thumb { background: color-mix(in srgb, #0d9488 9%, var(--panel-soft, #f1f5f9)); }
+.asset-item.is-audio .asset-kind { color: #0f766e; }
+html[data-bc-dark] .asset-item.is-video { border-color: rgba(99, 102, 241, .55); }
+html[data-bc-dark] .asset-item.is-audio { border-color: rgba(13, 148, 136, .55); }
+
+/* ④ 已嵌入：淡蓝卡底（去掉左侧竖条） */
+.asset-item.is-embedded {
+  background: color-mix(in srgb, #2563eb 5%, var(--bg-panel, #fff));
+  border-color: color-mix(in srgb, #2563eb 30%, var(--border, #e2e8f0));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #2563eb 12%, transparent);
+}
+.asset-item.is-embedded::before { display: none; }
+.asset-item.is-embedded::after {
+  content: '已嵌入';
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #2563eb 88%, #fff);
+  color: #fff;
+  font-size: 9px;
+  line-height: 13px;
+  letter-spacing: .02em;
+  pointer-events: none;
+}
+html[data-bc-dark] .asset-item.is-embedded {
+  background: color-mix(in srgb, #3b82f6 14%, #1b2231);
+  border-color: rgba(59, 130, 246, .55);
+}
+
+/* ⑤ 末尾「＋」导入卡 */
+.asset-add-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-muted, #64748b) 34%, transparent);
+  background: transparent;
+  color: var(--text-muted, #64748b);
+}
+.asset-add-card:hover {
+  border-color: var(--accent, #1e88e5);
+  color: var(--accent, #1e88e5);
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+}
+.asset-add-card .asset-thumb {
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.asset-add-card .asset-kind { color: inherit; font-size: 10.5px; text-align: center; }
+
+/* ⑥ 悬停信息卡（素材 / 元素面板共用这一类） */
+.bc-info-card {
+  position: fixed;
+  z-index: 6400;
+  width: 264px;
+  padding: 9px 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-3, 14px);
+  background: var(--bg-panel, #fff);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .07);
+  pointer-events: none;
+  font-size: 11.5px;
+  color: var(--text-2, #475569);
+}
+html[data-bc-dark] .bc-info-card { background: #1b2231; border-color: #2a3444; color: #c8d3e2; }
+.bc-info-card-title {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  color: var(--text, #0f172a);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-bc-dark] .bc-info-card-title { color: #e8edf6; border-bottom-color: #2a3444; }
+.bc-info-card-row {
+  display: flex;
+  gap: 8px;
+  line-height: 1.65;
+}
+.bc-info-card-row b {
+  flex: 0 0 34px;
+  color: var(--text-muted, #64748b);
+  font-weight: 500;
+}
+.bc-info-card-row > :last-child {
+  min-width: 0;
+  word-break: break-all;
+}

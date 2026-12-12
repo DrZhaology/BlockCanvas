@@ -11,8 +11,12 @@
 //   于是每个引用都被数了两遍 —— 看到的永远是 2、4、6。
 //   现在按页走：当前页用 `scene.root`，其余页用各自的 `pages[i].root`，每棵树只数一次。
 //
-// 嵌入状态：`scene.embeddedAssets` 里有的素材，卡片换成蓝色（项目素材段里能一眼看出来）。
-import { useCallback, useEffect, useRef, useState } from 'react';
+// 第 14 批（用户："已嵌入的素材不会在项目素材里立刻显示，这是显示 BUG"）：
+//   项目素材段以前只列**被引用的**素材；而"嵌入"的语义是"先装进工程、还没插到页面"，
+//   于是刚嵌入的卡片根本不在列表里，用户以为没生效。现在 = 引用集合 ∪ 嵌入名单。
+//
+// 嵌入状态：`scene.embeddedAssets` 里有的素材，卡片用淡蓝底 + 「已嵌入」标识。
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScene } from '@store/sceneStore';
 import { activePageIdOf, collectPages } from '@shared/scenePages';
 import type { GridAsset } from './AssetGrid';
@@ -87,12 +91,6 @@ export function useAssetLibrary(): AssetLibraryState {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  // 嵌入状态（场景里记着，保存时按这个名单把字节写进工程容器）
-  const embeddedList = (scene as { embeddedAssets?: { name: string }[] }).embeddedAssets ?? [];
-  const embedded = new Set(embeddedList.map((e) => e.name));
-
-  const refs = scanAssetRefs(scene);
-  const byName = new Map(items.map((a) => [a.name, a]));
   /**
    * 顺序定格（用户要求）：「项目素材会把插入数量最多的放在前面，但在这个页面插入的时候，
    * 数量变多了不要直接刷新排到前面，下次进来时再变。」
@@ -100,23 +98,49 @@ export function useAssetLibrary(): AssetLibraryState {
    * 新出现的素材排在最后。组件卸载/重新进入 → ref 清空 → 按新次数重排。
    */
   const orderRef = useRef<string[] | null>(null);
-  const sorted = [...refs.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
-  const ordered = (() => {
+
+  const embeddedNames = useMemo(() => {
+    const list = (scene as { embeddedAssets?: { name: string }[] }).embeddedAssets ?? [];
+    return new Set(list.map((e) => e.name));
+  }, [scene]);
+
+  /**
+   * v0.4.7 第 14 批：`items` / `projectItems` 都用 useMemo 固定引用。
+   * 以前每次渲染都新建数组 → `AssetGrid` 的 FLIP effect 依赖 `[items]` 每次都跑，
+   * 拖面板宽度 / 窗口缩放时把每张卡按"旧位置−新位置"整段推开再滑回（"素材全部消失 / 抽搐"）。
+   */
+  const decoratedItems = useMemo(
+    () => items.map((a) => ({ ...a, embedded: embeddedNames.has(a.name) })),
+    [items, embeddedNames]
+  );
+
+  const state = useMemo(() => {
+    const refs = scanAssetRefs(scene);
+    const byName = new Map(items.map((a) => [a.name, a]));
+    const sorted = [...refs.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
     const prev = orderRef.current;
-    if (!prev || prev.length === 0) return sorted;
-    const rank = new Map(prev.map((n, i) => [n, i]));
-    return sorted.slice().sort((a, b) => {
-      const ra = rank.has(a[0]) ? rank.get(a[0])! : Number.MAX_SAFE_INTEGER;
-      const rb = rank.has(b[0]) ? rank.get(b[0])! : Number.MAX_SAFE_INTEGER;
-      if (ra !== rb) return ra - rb;
-      return (b[1] - a[1]) || a[0].localeCompare(b[0]);
-    });
-  })();
-  orderRef.current = ordered.map((x) => x[0]);
-  const projectItems: GridAsset[] = ordered
-    .map(([name, count]) => {
+    const ordered = (() => {
+      if (!prev || prev.length === 0) return sorted;
+      const rank = new Map(prev.map((n, i) => [n, i]));
+      return sorted.slice().sort((a, b) => {
+        const ra = rank.has(a[0]) ? rank.get(a[0])! : Number.MAX_SAFE_INTEGER;
+        const rb = rank.has(b[0]) ? rank.get(b[0])! : Number.MAX_SAFE_INTEGER;
+        if (ra !== rb) return ra - rb;
+        return (b[1] - a[1]) || a[0].localeCompare(b[0]);
+      });
+    })();
+    // 已嵌入但还没插到页面上的素材：追加在最后（否则"刚嵌入却看不见"）
+    const referenced = new Set(ordered.map(([n]) => n));
+    const extra = [...embeddedNames].filter((n) => !referenced.has(n))
+      .sort((a, b) => a.localeCompare(b))
+      .map((n) => [n, 0] as [string, number]);
+    const all = [...ordered, ...extra];
+    orderRef.current = all.map((x) => x[0]);
+
+    const projectItems: GridAsset[] = all.map(([name, count]) => {
       const hit = byName.get(name);
-      if (hit) return { ...hit, refs: count, embedded: embedded.has(name) };
+      if (hit) return { ...hit, refs: count, embedded: embeddedNames.has(name) };
+      // 引用了但库里没有 → 缺失卡片；嵌入名单里有但库里没了 → 仍然很可能是缺失
       return {
         name,
         url: '',
@@ -124,14 +148,20 @@ export function useAssetLibrary(): AssetLibraryState {
         kind: 'other' as const,
         missing: true,
         refs: count,
-        embedded: embedded.has(name)
+        embedded: embeddedNames.has(name)
       };
     });
 
+    return {
+      items: decoratedItems,
+      projectItems
+    };
+  }, [scene, embeddedNames, items, decoratedItems]);
+
   return {
-    items: items.map((a) => ({ ...a, embedded: embedded.has(a.name) })),
-    projectItems,
-    embedded,
+    items: state.items,
+    projectItems: state.projectItems,
+    embedded: embeddedNames,
     loading,
     reload
   };

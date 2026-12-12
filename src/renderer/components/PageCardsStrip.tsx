@@ -27,6 +27,8 @@ import type { SceneGraph } from '@lib/types';
 
 export function PageCardsStrip(props: {
   projectName: string;
+  /** 整个项目有没有未保存的修改（Ctrl+S 一次保存全部页面） */
+  dirty: boolean;
   onBack: () => void;
   onOpenInfo: () => void;
   /** 进入 / 退出动画档位（由 ProjectTabBar 的 Phase 状态机驱动） */
@@ -34,7 +36,7 @@ export function PageCardsStrip(props: {
   /** 进入前那张多页标签的左边位置（相对标签条内容区）—— 分裂 / 聚合的原点 */
   aggX: number;
 }) {
-  const { projectName, onBack, onOpenInfo, phase, aggX } = props;
+  const { projectName, dirty, onBack, onOpenInfo, phase, aggX } = props;
   const scene = useScene((s) => s.scene);
   const addPage = useScene((s) => s.addPage);
   const removePage = useScene((s) => s.removePage);
@@ -124,9 +126,16 @@ export function PageCardsStrip(props: {
     doDelete(pageId);
   };
 
-  /** 档位 → CSS 类名（CSS 用的是进行时态 is-bursting / is-fading，别写错） */
+  /**
+   * 档位 → CSS 类名（CSS 用的是进行时态 is-bursting / is-fading，别写错）。
+   *
+   * v0.4.7 第 14 批：ready 档**保留 is-bursting**。
+   * 以前 340ms 时把 is-bursting 换成 is-ready，而页面卡片的进场动画（240ms + 每张 40ms 延迟）
+   * 还没播完 → 动画被撤掉，卡片从半途啪地跳到终点；随后 `.tab-item` 的基础进场动画又接上，
+   * 整条卡片栏再淡入一次。用户看到的就是「进入后标签页闪烁很多下，像刷新」。
+   */
   const phaseClass = phase === 'burst' ? ' is-bursting'
-    : phase === 'ready' ? ' is-ready'
+    : phase === 'ready' ? ' is-bursting is-ready'
       : phase === 'fade' ? ' is-fading'
         : phase === 'merge' ? ' is-merging' : '';
 
@@ -153,6 +162,21 @@ export function PageCardsStrip(props: {
       >
         <Icon name="chevronLeft" size={13} />
         <span className="page-cards-back-text">返回</span>
+      </div>
+
+      {/* v0.4.7 第 14 批（用户：「进入了子标签栏，根本不知道保存状态，Ctrl+S 按了不知道有没有效果」）：
+          返回按钮旁常驻项目保存状态 —— 多页工程一次 Ctrl+S 保存的是**全部页面**（整个项目）。 */}
+      <div
+        className="page-cards-status"
+        data-dirty={dirty ? '1' : '0'}
+        title={dirty
+          ? `有未保存的修改：Ctrl+S 一次性保存整个项目的全部 ${pages.length} 页`
+          : `已保存到工程文件（Ctrl+S 会保存全部 ${pages.length} 页）`}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="page-cards-status-dot" aria-hidden="true" />
+        <span className="page-cards-status-text">{dirty ? '未保存' : '已保存'}</span>
       </div>
 
       <div className="page-cards-strip bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>

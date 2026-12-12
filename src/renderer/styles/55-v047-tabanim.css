@@ -49,6 +49,12 @@
  * ⚠ 进场动画的 fill 必须是 `backwards`（不是 `both`）：动画结束后若还保留
  *   `to { transform: none }`，它的优先级高于内联 style —— 拖动时写的 translateX 会被
  *   整个盖掉（这就是上一批"拖动看着能用、其实没跟手"的根因）。
+ *
+ * v0.4.7 第 14 批：**不再把进场动画挂在 `.tab-item` 这个公共类上**。
+ * 因为 `.page-card` 也带这个类，而相位类一换（burst→ready / rise→idle）动画属性就从
+ * 一个名字回落到另一个名字，浏览器按新动画**从 0 重播** —— 用户看到"闪烁很多下，像刷新"。
+ * 现在：只有"真正新开的标签"临时拿 `.is-entering` 播一次（见 ProjectTabBar），
+ * 页面卡片只由 `.page-cards.is-bursting` 那一档驱动。
  */
 .tab-item {
   position: relative;
@@ -58,14 +64,18 @@
               border-color var(--dur-base, 180ms) var(--ease-out, ease),
               opacity var(--dur-base, 180ms) var(--ease-out, ease),
               transform var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1));
-  animation: bcTabFloatIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) backwards;
-  will-change: transform;
 }
+.tab-strip > .tab-item.is-entering { animation: bcTabFloatIn 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) backwards; }
+/* 标签条本身的显隐用过渡（以前直接 opacity 0/1 硬切 → 退出中段整条突然出现） */
+.tab-strip { transition: opacity var(--dur-base, 180ms) var(--ease-out, ease); }
 
 @keyframes bcTabFloatIn {
   from { opacity: 0; transform: translateY(10px) scale(.97); }
   to { opacity: 1; transform: none; }
 }
+
+/* v0.4.7 第 14 批：基础进场动画已收窄到 `.tab-strip > .tab-item.is-entering`，
+   页面卡片只由 `.page-cards.is-bursting` 驱动 —— 这里不再需要额外的 animation:none 兜底。 */
 
 /* 关闭：往下退出 */
 .tab-item.is-closing {
@@ -196,8 +206,7 @@
 }
 /* 淡出 / 聚合两档里标签条先不可见；升回档才露出来 */
 .project-tab-bar.split-out-fade .tab-strip { opacity: 0; pointer-events: none; }
-.project-tab-bar.split-out-fade .tab-item { animation: none; }
-.project-tab-bar.split-out-merge .tab-item { animation: none; }
+.project-tab-bar.split-out-merge .tab-strip { opacity: 0; pointer-events: none; }
 .project-tab-bar.split-out-merge .tab-item:not(.active) { opacity: 0; }
 
 /* ③ 其他标签往上出现（从下升回原位，离当前标签越远越晚） */
@@ -205,6 +214,8 @@
   animation: bcTabRise 300ms cubic-bezier(.2, 0, 0, 1) both;
   animation-delay: calc(var(--rise-i, 0) * 26ms);
 }
+/* 当前那张标签在淡出档里跟着整条藏起来，升回档单独淡入（不参与"从下升回"） */
+.project-tab-bar.split-out-rise .tab-item.active { animation: bcFadeIn 180ms var(--ease-out, ease-out) both; }
 .project-tab-bar.split-out-rise .tab-strip-actions {
   animation: bcFadeIn 220ms var(--ease-out, ease-out) both;
   animation-delay: 60ms;

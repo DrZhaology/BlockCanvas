@@ -70,10 +70,20 @@ export function AssetGrid(props: {
   /** 嵌入/取消嵌入 */
   onEmbed?: (a: GridAsset) => void;
   onUnembed?: (a: GridAsset) => void;
+  /**
+   * v0.4.7 第 14 批：每行显示多少个素材（设置里可填，底部/左侧分开）。
+   * 不传 = 保持原来的 auto-fill。
+   */
+  cols?: number;
+  /** 末尾那个「＋」卡片（导入素材）；不传就不渲染 */
+  onAdd?: () => void;
+  addLabel?: string;
+  /** 挂到网格上的附加类（底部 / 左侧布局用） */
+  className?: string;
 }) {
   const {
     items, onInsert, onPreview, onDelete, loading, emptyText, emptyHint,
-    selected, onToggleSelect, leaving, onEmbed, onUnembed
+    selected, onToggleSelect, leaving, onEmbed, onUnembed, cols, onAdd, addLabel
   } = props;
   const [shown, setShown] = useState(PAGE);
   const [menu, setMenu] = useState<{ x: number; y: number; asset: GridAsset } | null>(null);
@@ -92,6 +102,45 @@ export function AssetGrid(props: {
   const menuLastRef = useRef<{ x: number; y: number; asset: GridAsset } | null>(null);
   if (menu) menuLastRef.current = menu;
   const menuView = menu ?? menuLastRef.current;
+
+  // ── v0.4.7 第 14 批：悬停信息卡（和元素面板的 hover 讲解卡同一类外观/节奏）──
+  const HOVER_DELAY = 260;
+  const [hover, setHover] = useState<{ a: GridAsset; x: number; y: number; below: boolean } | null>(null);
+  const hoverPresence = usePresence(Boolean(hover));
+  const hoverLastRef = useRef<{ a: GridAsset; x: number; y: number; below: boolean } | null>(null);
+  if (hover) hoverLastRef.current = hover;
+  const hoverView = hover ?? hoverLastRef.current;
+  const hoverTimer = useRef(0);
+  const hoverCloseTimer = useRef(0);
+
+  const showInfo = useCallback((a: GridAsset, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom > 150;
+    setHover({
+      a,
+      x: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 276)),
+      y: below ? r.bottom + 6 : r.top - 6,
+      below
+    });
+  }, []);
+
+  const enterCard = (a: GridAsset, e: React.MouseEvent) => {
+    window.clearTimeout(hoverCloseTimer.current);
+    window.clearTimeout(hoverTimer.current);
+    const el = e.currentTarget as HTMLElement;
+    // 已经有一张信息卡在场：换卡立即跟着换（用户要求"移到别的卡片也要对应显示"）
+    if (hoverView) { showInfo(a, el); return; }
+    hoverTimer.current = window.setTimeout(() => showInfo(a, el), HOVER_DELAY);
+  };
+  const leaveCard = () => {
+    window.clearTimeout(hoverTimer.current);
+    window.clearTimeout(hoverCloseTimer.current);
+    hoverCloseTimer.current = window.setTimeout(() => setHover(null), 220);
+  };
+  useEffect(() => () => {
+    window.clearTimeout(hoverTimer.current);
+    window.clearTimeout(hoverCloseTimer.current);
+  }, []);
 
   /** 菜单挂载后量真实尺寸，把溢出视口的部分拉回来（只修一次，不跟着鼠标抖） */
   useLayoutEffect(() => {
@@ -127,15 +176,23 @@ export function AssetGrid(props: {
 
   /**
    * FLIP：删除后让后面的卡片"补位"而不是硬跳。
-   * 每次布局后记录位置；下一次布局发现某张卡位置变了，就先反向位移再归零。
+   * v0.4.7 第 14 批：**栅格宽度变了就不做反位移**。
+   * 以前 items 每次渲染都是新数组（已在 useAssetLibrary 里修掉），再加上拖面板宽度时
+   * 列宽连续变化 220ms，FLIP 会把每张卡按"旧位置−新位置"整段推开再滑回 ——
+   * 用户看到的就是"素材全部消失 / 瞬间上下移动 / 抽搐"。
    */
+  const gridW = useRef(0);
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
+    const w = grid.getBoundingClientRect().width;
+    const resized = Math.abs(w - gridW.current) > 1;
+    gridW.current = w;
     const next = new Map<string, DOMRect>();
     for (const el of Array.from(grid.querySelectorAll<HTMLElement>('.asset-item[data-name]'))) {
       next.set(el.dataset.name || '', el.getBoundingClientRect());
     }
+    if (resized || gridW.current === 0) { prevRects.current = next; return; }
     for (const [name, rect] of next) {
       const prev = prevRects.current.get(name);
       if (!prev) continue;
@@ -146,7 +203,6 @@ export function AssetGrid(props: {
       if (!el) continue;
       el.style.transform = `translate(${dx}px, ${dy}px)`;
       el.classList.remove('is-flip');
-      // 下一帧开始过渡
       requestAnimationFrame(() => {
         el.classList.add('is-flip');
         el.style.transform = '';
@@ -202,8 +258,13 @@ export function AssetGrid(props: {
     .filter((x): x is GridAsset => Boolean(x));
 
   return (
-    <div className="asset-grid-wrap">
-      <div className="asset-gallery-grid" ref={gridRef}>
+    <div className={'asset-grid-wrap' + (props.className ? ' ' + props.className : '')}>
+      <div
+        className="asset-gallery-grid"
+        ref={gridRef}
+        style={cols ? ({ ['--asset-cols']: String(cols) } as React.CSSProperties) : undefined}
+        data-cols={cols || undefined}
+      >
         {items.slice(0, shown).map((a) => {
           const isSel = selSet.has(a.name);
           const selIndex = selected ? selected.indexOf(a.name) : -1;
@@ -212,10 +273,13 @@ export function AssetGrid(props: {
             <button
               key={a.name}
               data-name={a.name}
+              data-kind={a.kind}
               className={
                 'asset-item'
                 + (a.missing ? ' is-missing' : '')
                 + (a.embedded ? ' is-embedded' : '')
+                + (a.kind === 'video' ? ' is-video' : '')
+                + (a.kind === 'audio' ? ' is-audio' : '')
                 + (isSel ? ' is-selected' : '')
                 + (isLeaving ? ' is-leaving' : '')
               }
@@ -233,6 +297,8 @@ export function AssetGrid(props: {
                 if (onInsert) onInsert(a);
                 else onPreview(a);
               }}
+              onMouseEnter={(e) => enterCard(a, e)}
+              onMouseLeave={leaveCard}
               onContextMenu={(e) => {
                 e.preventDefault();
                 // 先按光标定位，尺寸等挂载后再量（不再写死 200×250）
@@ -248,12 +314,26 @@ export function AssetGrid(props: {
                 {isSel ? <span className="asset-sel-tick" title="第几个被选中">{selIndex + 1}</span> : null}
               </span>
               <span className="asset-meta">
-                <span className="asset-kind">{KIND_LABEL[a.kind] ?? '文件'}</span>
+                {/* v0.4.7 第 14 批（用户："左下角的图片/视频/音频改成显示文件名称"）：
+                    类型已经由缩略图 / 主题色区分，这里显示文件名，放不下用省略号。 */}
+                <span className="asset-kind" title={a.name}>{a.name}</span>
                 <span className="asset-size">{fmtSize(a.bytes)}</span>
               </span>
             </button>
           );
         })}
+        {onAdd && (
+          <button
+            type="button"
+            className="asset-item asset-add-card"
+            onClick={onAdd}
+            title={addLabel ?? '导入素材到这里'}
+            aria-label={addLabel ?? '导入素材'}
+          >
+            <span className="asset-thumb"><Icon name="plus" size={22} /></span>
+            <span className="asset-meta"><span className="asset-kind">导入素材…</span></span>
+          </button>
+        )}
       </div>
 
       {shown < items.length && (
@@ -261,6 +341,32 @@ export function AssetGrid(props: {
           <div ref={sentinelRef} className="asset-sentinel" />
           <button className="asset-loadmore" onClick={more}>继续加载（还有 {items.length - shown} 个）</button>
         </>
+      )}
+
+      {/* v0.4.7 第 14 批：悬停信息卡（统一的 .bc-info-card，与元素面板讲解卡同一类）。
+          进/出场都走 .bc-mx-pop + usePresence；换卡时内容立即跟着换。 */}
+      {hoverPresence.mounted && hoverView && createPortal(
+        <div
+          className="bc-info-card bc-mx-pop"
+          data-state={hoverPresence.state}
+          style={{
+            left: hoverView.x,
+            top: hoverView.y,
+            ...(hoverView.below ? {} : { transform: 'translateY(-100%)' })
+          }}
+          role="tooltip"
+        >
+          <div className="bc-info-card-title" title={hoverView.a.name}>{hoverView.a.name}</div>
+          <div className="bc-info-card-row"><b>类型</b>{KIND_LABEL[hoverView.a.kind] ?? '文件'}</div>
+          <div className="bc-info-card-row"><b>大小</b>{fmtSize(hoverView.a.bytes) || '未知'}</div>
+          <div className="bc-info-card-row"><b>位置</b>{hoverView.a.missing ? '素材库里已找不到这个文件' : `素材库 data/cache/assets/${hoverView.a.name}`}</div>
+          {typeof hoverView.a.refs === 'number' && (
+            <div className="bc-info-card-row"><b>引用</b>{hoverView.a.refs > 0 ? `当前工程 ${hoverView.a.refs} 处` : '还没插到页面'}</div>
+          )}
+          <div className="bc-info-card-row"><b>状态</b>{hoverView.a.embedded ? '已嵌入工程文件' : '仅在素材库里'}</div>
+          {hoverView.a.mtime && <div className="bc-info-card-row"><b>导入</b>{new Date(hoverView.a.mtime).toLocaleString()}</div>}
+        </div>,
+        document.body
       )}
 
       {menuPresence.mounted && menuView && createPortal(
@@ -275,25 +381,27 @@ export function AssetGrid(props: {
             右键点的是"多选集合里的一个"时，菜单顶部加一组批量操作（用户要求：多选要包含
             右键菜单的全部功能）。单张的操作仍然保留，避免"想删这一张却被迫全删"。
           */}
-          {selItems.length > 1 && selSet.has(menuView.asset.name) && (
+          {selItems.length > 0 && selSet.has(menuView.asset.name) && (
             <>
-              <div className="asset-menu-title">对选中的 {selItems.length} 个</div>
-              {props.onInsertSelected && (
+              <div className="asset-menu-title">
+                {selItems.length > 1 ? `对选中的 ${selItems.length} 个` : '对当前的这一项'}
+              </div>
+              {selItems.length > 1 && props.onInsertSelected && (
                 <button className="asset-menu-item" onClick={() => { setMenu(null); props.onInsertSelected?.(selItems); }}>
                   <Icon name="plus" size={13} /> 全部插入画布
                 </button>
               )}
-              {props.onEmbedSelected && (
+              {selItems.length > 1 && props.onEmbedSelected && (
                 <button className="asset-menu-item is-embed" onClick={() => { setMenu(null); props.onEmbedSelected?.(selItems); }}>
                   <Icon name="download" size={13} /> 全部嵌入项目
                 </button>
               )}
-              {props.onUnembedSelected && (
+              {selItems.length > 1 && props.onUnembedSelected && (
                 <button className="asset-menu-item is-embed" onClick={() => { setMenu(null); props.onUnembedSelected?.(selItems); }}>
                   <Icon name="lockOpen" size={13} /> 全部取消嵌入
                 </button>
               )}
-              {props.onDeleteSelected && (
+              {selItems.length > 1 && props.onDeleteSelected && (
                 <button className="asset-menu-item is-danger" onClick={() => { setMenu(null); props.onDeleteSelected?.(selItems); }}>
                   <Icon name="trash" size={13} /> 删除这 {selItems.length} 个
                 </button>

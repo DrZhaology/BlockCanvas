@@ -20,7 +20,8 @@ import { RailPortal } from '@lib/panelRail';
 import { useAssetLibrary } from './assets/useAssetLibrary';
 import { clearAssetReferences, deleteAssetFromLibrary, insertAssetToCanvas } from '@lib/assetOps';
 import { useScene } from '@store/sceneStore';
-import { readCompressThresholdMB } from '@lib/assetPrefs';
+import { readCompressThresholdMB, readAssetCols } from '@lib/assetPrefs';
+import { usePanelLayout } from '@lib/panelLayout';
 
 /** 视频超过这个体积只提示不压缩（用户口述：100MB） */
 const VIDEO_WARN_BYTES = 100 * 1024 * 1024;
@@ -38,6 +39,35 @@ export function AssetGallery() {
   const [selectMode, setSelectMode] = useState(false);
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const leaveTimer = useRef(0);
+  /** v0.4.7 第 14 批：网格列数（底部/左侧分开设置；随布局切换与设置页改动即时更新） */
+  const [layout] = usePanelLayout();
+  const [cols, setCols] = useState(() => readAssetCols(layout));
+
+  useEffect(() => {
+    setCols(readAssetCols(layout));
+    const onCols = () => setCols(readAssetCols(layout));
+    window.addEventListener('bc:asset-cols-changed', onCols);
+    return () => window.removeEventListener('bc:asset-cols-changed', onCols);
+  }, [layout]);
+
+  /**
+   * v0.4.7 第 14 批（用户：「全局的取消全选加入快捷键，Esc 就是退出」）：
+   * 多选状态下按 Esc = 取消全选并退出多选（没开多选时 Esc 不拦，留给外层弹层）。
+   */
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      e.stopPropagation();
+      exitSelect();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+    // exitSelect 在下方声明（函数体运行时才求值，不会 TDZ）；这里只按开关重挂
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectMode]);
 
   useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
@@ -85,15 +115,36 @@ export function AssetGallery() {
     showToast(ok ? `已复制 ${list.length} 个素材名到剪贴板` : '复制失败：剪贴板不可用', ok ? 'ok' : 'err');
   }, []);
 
-  const importFiles = async () => {
+  /**
+   * 导入素材。
+   * v0.4.7 第 14 批（用户：「左侧菜单的导入素材，都不能选择导入到项目素材还是全局素材」）：
+   *   · global  = 只收进素材库（所有工程都能用）；
+   *   · project = 收进素材库 **并立即嵌入当前工程**（项目素材段马上能看到、跟着工程走）。
+   */
+  const importFiles = async (mode: 'global' | 'project' = 'global') => {
     if (busy) return;
     setBusy(true);
     try {
       const r = await window.bc.importAssets();
       if (r?.canceled) return;
       if (!r?.ok) { showToast('导入失败', 'err'); return; }
+      const added = (r.items ?? []) as { name?: string; bytes?: number }[];
       await reload();
-      showToast(`已导入 ${r.items?.length || 0} 个素材`);
+      if (mode === 'project' && added.length > 0) {
+        const now = useScene.getState().scene.embeddedAssets ?? [];
+        const names = new Set(now.map((x) => x.name));
+        const next = [...now];
+        for (const it of added) {
+          const nm = String(it?.name ?? '');
+          if (!nm || names.has(nm)) continue;
+          next.push({ name: nm, src: `assets/${nm}`, bytes: Number(it.bytes) || 0, compressed: false, originalPath: '' });
+          names.add(nm);
+        }
+        useScene.getState().setEmbeddedAssets(next);
+      }
+      showToast(mode === 'project'
+        ? `已导入 ${added.length} 个素材并嵌入当前工程`
+        : `已导入 ${added.length} 个素材到素材库`);
     } finally {
       setBusy(false);
     }
@@ -193,7 +244,21 @@ export function AssetGallery() {
     }
 
     if (a.kind === 'video' && (a.bytes ?? 0) > VIDEO_WARN_BYTES) {
-      showToast(`这个视频有 ${fmtMB(a.bytes)}，嵌入后工程会比较大`, 'info');
+      // v0.4.7 第 14 批（用户：「视频嵌入加上全屏弹窗提示，因为视频特别大」）：
+      // 大视频一旦嵌入，工程文件会跟着膨胀（几 GB 的视频会让 .bcproj 打不开/传不动）。
+      // 这里必须是一个"可取消"的确认框，而不是一条过后就忘的 toast。
+      const ok = await appConfirm({
+        title: '要把这个视频嵌进工程文件吗？',
+        body:
+          `「${a.name}」有 ${fmtMB(a.bytes)}。\n\n` +
+          '嵌入后这段视频会**整份复制进工程文件**，工程体积会明显变大（发给别人、备份、云盘同步都会更慢）。\n' +
+          '不嵌入也能正常插入和播放 —— 只是工程换机器/换目录时，那份视频要一起带着。\n\n' +
+          '确定 = 仍然嵌入　取消 = 只插入不嵌入',
+        okText: '仍然嵌入',
+        cancelText: '不嵌入',
+        danger: true
+      });
+      if (!ok) return;
     }
 
     // 用**最新**的场景状态追加（压缩那步是异步的，之前拿的 list 可能已经过期）
@@ -203,9 +268,9 @@ export function AssetGallery() {
       name: targetName, src: `assets/${targetName}`, bytes: targetBytes,
       compressed: compressedFlag, originalPath: ''
     }]);
-    // 压缩产物是新素材：刷新一次列表，蓝色的"已嵌入"卡片才会立刻出现（之前的 bug 就是没刷）
-    if (compressedFlag) await reload();
-    else showToast('已嵌入工程文件：迁移或发给别人时它一定在');
+    // 压缩产物 / 新嵌入的名字都要立刻出现在「项目素材」里（列表数据源已改成 refs ∪ embedded）
+    await reload();
+    showToast('已记入工程：随下次保存写入 .bcproj（Ctrl+S 现在就会写）');
   };
 
   const unembedOne = async (a: GridAsset) => {
@@ -281,8 +346,13 @@ export function AssetGallery() {
                 title="多选：开启后点卡片按顺序勾选，可批量插入、嵌入或删除"
               />
             )}
-            <button className="btn-mini asset-import-btn" onClick={() => void importFiles()} disabled={busy}>
-              {busy ? '导入中…' : '导入素材…'}
+            <button className="btn-mini asset-import-btn" onClick={() => void importFiles('project')} disabled={busy}
+              title="导入本机文件并嵌入当前工程（项目素材里马上能看到，工程换机器也不会丢）">
+              导入到项目
+            </button>
+            <button className="btn-mini asset-import-btn" onClick={() => void importFiles('global')} disabled={busy}
+              title="只收进素材库（所有工程都能用，不自动嵌入当前工程）">
+              导入到全局
             </button>
           </RailPortal>
         </div>
@@ -300,6 +370,13 @@ export function AssetGallery() {
             <>
               <button className="bc-sel-btn is-primary" onClick={() => insertSelected(selItems)} disabled={selItems.length === 0}>
                 <Icon name="plus" size={12} /> 插入选中
+              </button>
+              {/* v0.4.7 第 14 批（用户："多选的时候上方的多选栏的操作不全，例如全部嵌入项目文件"） */}
+              <button className="bc-sel-btn" onClick={() => void embedSelected(selItems)} disabled={selItems.length === 0}>
+                <Icon name="download" size={12} /> 全部嵌入项目
+              </button>
+              <button className="bc-sel-btn" onClick={() => void unembedSelected(selItems)} disabled={selItems.length === 0}>
+                <Icon name="lockOpen" size={12} /> 取消嵌入
               </button>
               <button
                 className="bc-sel-btn"
@@ -324,6 +401,10 @@ export function AssetGallery() {
               items={projectItems}
               loading={loading}
               resetKey="project"
+              cols={cols}
+              className={'asset-cols-' + layout}
+              onAdd={() => void importFiles('project')}
+              addLabel="导入素材并嵌入当前工程"
               onInsert={insert}
               onPreview={setPreview}
               onDelete={removeOne}
@@ -356,6 +437,10 @@ export function AssetGallery() {
               items={items}
               loading={loading}
               resetKey="global"
+              cols={cols}
+              className={'asset-cols-' + layout}
+              onAdd={() => void importFiles('global')}
+              addLabel="导入素材到素材库"
               onInsert={insert}
               onPreview={setPreview}
               onDelete={removeOne}

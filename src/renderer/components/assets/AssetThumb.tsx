@@ -30,7 +30,8 @@ async function grabPoster(url: string, name: string): Promise<string> {
     const data = await new Promise<string>((resolve) => {
       const v = document.createElement('video');
       v.muted = true;
-      v.preload = 'metadata';
+      // 抓帧必须 seek；`metadata` 模式下 loadeddata 不保证触发，直接给 auto
+      v.preload = 'auto';
       v.crossOrigin = 'anonymous';
       v.src = url;
       const done = (out: string) => {

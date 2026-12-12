@@ -245,18 +245,24 @@ async function main() {
     const find = (n) => tiles.find((t) => t.getAttribute('data-name') === n);
     const v = find('clip.mp4');
     const a = find('tone.mp3');
+    // v0.4.7 第 14 批：视频=靛蓝、音频=青绿两条主题色（边框与文本色都跟主题走）
+    const kindColor = (el) => getComputedStyle(el.querySelector('.asset-kind')).color;
     return {
       videoBadge: Boolean(v?.querySelector('.asset-play-badge')),
       videoKind: (v?.querySelector('.asset-kind')?.textContent || '').trim(),
       audioBadge: Boolean(a?.querySelector('.asset-play-badge.is-audio')),
       audioKind: (a?.querySelector('.asset-kind')?.textContent || '').trim(),
-      audioWave: Boolean(a?.querySelector('.asset-wave'))
+      audioWave: Boolean(a?.querySelector('.asset-wave')),
+      videoThemed: Boolean(v?.classList.contains('is-video')) && kindColor(v) !== kindColor(a),
+      audioThemed: Boolean(a?.classList.contains('is-audio'))
     };
   });
-  ok('视频卡片有播放角标、类型写「视频」',
-    mediaCards.videoBadge && mediaCards.videoKind === '视频', JSON.stringify(mediaCards));
-  ok('音频卡片有音频角标、类型写「音频」',
-    mediaCards.audioBadge && mediaCards.audioKind === '音频', JSON.stringify(mediaCards));
+  ok('视频卡片有播放角标、左下写文件名、卡片带视频主题色',
+    mediaCards.videoBadge && mediaCards.videoKind === 'clip.mp4' && mediaCards.videoThemed,
+    JSON.stringify(mediaCards));
+  ok('音频卡片有音频角标、左下写文件名、卡片带音频主题色',
+    mediaCards.audioBadge && mediaCards.audioKind === 'tone.mp3' && mediaCards.audioThemed,
+    JSON.stringify(mediaCards));
 
   // ── ⑤d 多选 + 批量删除（第 13 批起走统一多选条：.bc-sel-toggle / .bc-selbar）──
   await win.locator('.elem-rail-actions .bc-sel-toggle, .bc-sel-toggle').first().click();

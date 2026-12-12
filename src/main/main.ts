@@ -376,11 +376,15 @@ registerExtensionIpc();
 registerSystemIpc();
 registerMediaIpc();
 
-/** bc-img 协议要按扩展名给 Content-Type（视频缺它会被 Chromium 当二进制拒绝播放） */
+/** bc-img 协议要按扩展名给 Content-Type（媒体缺它会被 Chromium 当二进制拒绝播放） */
 const MEDIA_MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
   webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
-  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', ogg: 'video/ogg', mov: 'video/quicktime'
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', ogg: 'video/ogg', mov: 'video/quicktime',
+  // v0.4.7 第 14 批：音频以前全落在 application/octet-stream → <audio> 直接拒绝加载
+  // （用户报"预览里完全无法播放、时长显示 0"）。浏览器只认 audio/* 这几个类型。
+  mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4',
+  aac: 'audio/aac', opus: 'audio/ogg', weba: 'audio/webm'
 };
 function mediaMimeOf(p: string): string {
   const ext = (p.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1]) ?? '';
@@ -430,17 +434,46 @@ app.whenReady().then(() => {
         }
         const cached = resolveCachedAsset(decodeURIComponent(url.pathname));
         if (!cached) return new Response(null, { status: 404 });
+        const mime = mediaMimeOf(cached);
+        const cors = {
+          'Content-Type': mime,
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'public, max-age=31536000, immutable'
+        };
+        /**
+         * v0.4.7 第 14 批：**容器内素材也要支持 Range**。
+         *
+         * 以前这里无论有没有 Range 都返回 200 + 整份字节，却声明了 `Accept-Ranges: bytes`。
+         * 图片不在乎；但 `<video>` / `<audio>` 的播放器会先发 `Range: bytes=0-` 等 206，
+         * 拿不到 206 就认为"服务器不支持分段" → 视频黑屏/空、音频时长 0 —— 用户报的
+         * 「素材库插入视频是空的」「音频预览完全无法播放、时间显示 0」都是这一条。
+         */
+        const range = request.headers.get('Range');
+        if (range) {
+          const st = statSync(cached);
+          const m = /bytes=(\d*)-(\d*)/.exec(range);
+          let start = m && m[1] ? parseInt(m[1], 10) : 0;
+          let end = m && m[2] ? parseInt(m[2], 10) : st.size - 1;
+          if (!Number.isFinite(start) || start < 0) start = 0;
+          if (!Number.isFinite(end) || end >= st.size) end = st.size - 1;
+          if (start > end) {
+            return new Response(null, { status: 416, headers: { ...cors, 'Content-Range': `bytes */${st.size}` } });
+          }
+          const len = end - start + 1;
+          const part = Buffer.alloc(len);
+          const fd = openSync(cached, 'r');
+          try { readSync(fd, part, 0, len, start); } finally { closeSync(fd); }
+          return new Response(part as any, {
+            status: 206,
+            headers: { ...cors, 'Content-Length': String(len), 'Content-Range': `bytes ${start}-${end}/${st.size}` }
+          });
+        }
         const buf = readFileSync(cached);
         return new Response(buf, {
           status: 200,
-          headers: {
-            'Content-Type': mediaMimeOf(cached),
-            'Content-Length': String(buf.length),
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
-            'Accept-Ranges': 'bytes',
-            'Cache-Control': 'public, max-age=31536000, immutable'
-          }
+          headers: { ...cors, 'Content-Length': String(buf.length) }
         });
       }
       let rawPath = decodeURIComponent(url.pathname.replace(/^\/file\//i, '').replace(/^\//, ''));

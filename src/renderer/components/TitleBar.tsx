@@ -1,37 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import logoUrl from '@renderer/assets/logo.svg';
-import { WEB_MENU_GROUPS, fireWebMenu } from '@lib/webMenu';
+import { menuGroupsFor, type MenuGroupView } from '@lib/webMenu';
+import { usePresence } from '@lib/motion';
 
 // ============================================================================
-// BlockCanvas · 自绘窗口标题栏（v0.4.6）
+// BlockCanvas · 自绘窗口标题栏（v0.4.6，v0.4.7 第 14 批重做菜单）
 // ----------------------------------------------------------------------------
 // 用户原话：
-//   「窗口是整个上边都是我设置的主题色，我想要窗口描边的主题色，而且现在窗口上方
-//     三个按钮很小，不好看。你可以把文件、编辑、视图哪些按钮都放到最上面自己写的窗口栏。」
+//   「窗口是整个上边都是我设置的主题色……把文件、编辑、视图哪些按钮都放到最上面自己写的窗口栏。」
+//   v0.4.7 第 14 批：「要求鼠标浮在上面就会显示菜单，不要点击了。同时菜单的关闭动画没有，做一下。」
 //
-// 所以这版：
-//   · 主进程 `frame:false` → 系统那条"整条强调色"的标题栏消失；
-//   · 这条栏自己做：左边是产品名与菜单（文件/编辑/视图/帮助/设置），右边是三个窗口按钮；
-//   · **主题色只做描边**（1px 环形），不铺满整条 —— 这正是他要的"描边"而不是"整条涂色"；
-//   · 主题色取系统强调色（Windows 设置 → 个性化 → 颜色），取不到就退回程序自己的 --accent。
+// 所以这一版：
+//   · 菜单**全部自绘**（桌面端与网页版同一套）。以前桌面端弹的是 Windows 原生菜单 ——
+//     它没有"悬停展开"接口，也没有关闭动画，样式还跟不上程序主题；这两条要求在原生菜单里
+//     根本做不到，只能自己画。
+//   · 悬停展开：鼠标停在某个菜单上约 80ms 就展开；已经在菜单里时移到隔壁**立刻切换**；
+//     离开菜单条与弹层后约 180ms 收起（留出从按钮移到弹层的移动时间）。
+//   · 关闭动画：复用 lib/motion.ts 的 usePresence + `.bc-mx-pop`（淡出+缩放），
+//     **不是**"啪一下消失"。
+//   · 键盘仍走得通：←/→ 横移、↓/Enter/空格 展开、Esc 收起、弹层内 ↑/↓ + Enter 选择。
 //
-// 三个容易踩的点（都写在这里免得下次重犯）：
-//   1. `-webkit-app-region: drag` 的区域**会吞掉点击** —— 所以每个按钮必须显式 `no-drag`，
-//      否则"点了没反应"。
-//   2. 原生菜单弹出时窗口会失焦，收回时触发 focus → 用这个来清掉按钮的"打开中"状态，
-//      比猜一个 setTimeout 靠谱。
+// 四个容易踩的点（都写在这里免得下次重犯）：
+//   1. `-webkit-app-region: drag` 的区域**会吞掉点击/悬停** —— 菜单与按钮必须显式 `no-drag`。
+//   2. 弹层必须 `createPortal(..., document.body)`：标题栏是 `-webkit-app-region: drag` 的
+//      层叠上下文，留在里面会被裁剪/错位（同样的坑在右键菜单上踩过）。
 //   3. 网页版（`dist-web/index.html`）没有窗口概念：`bc.winControl` 不存在，
-//      这时整条栏不渲染（浏览器自己的标签栏就是标题栏），只在 `data-bc-host=browser` 时隐藏。
+//      三个窗口按钮不渲染（浏览器自己有）。
+//   4. 菜单"关闭"要等动画播完，但**再次展开必须取消出场** —— 这是 usePresence 的职责。
 // ============================================================================
 
-const MENUS: Array<{ id: string; label: string }> = [
-  { id: 'file', label: '文件' },
-  { id: 'edit', label: '编辑' },
-  { id: 'view', label: '视图' },
-  { id: 'help', label: '帮助' },
-  { id: 'settings', label: '设置' }
-];
+const MENUS = menuGroupsFor('desktop').map((g) => ({ id: g.id, label: g.label }));
+const MENU_VIEW_DESKTOP: MenuGroupView[] = menuGroupsFor('desktop');
+const MENU_VIEW_WEB: MenuGroupView[] = menuGroupsFor('web');
+
+/** 悬停多久才展开（太短会在菜单条上划一下就连开好几个，太长又显得迟钝） */
+const HOVER_OPEN_MS = 80;
+/** 离开菜单区后多久收起（要够鼠标从按钮挪到弹层上） */
+const HOVER_CLOSE_MS = 180;
 
 /** 窗口按钮的图形：用 1px 直线画，跟着 DPI 走，比字符稳 */
 function GlyphMin() {
@@ -54,13 +60,31 @@ function GlyphClose() {
 
 export function TitleBar() {
   const host = typeof window !== 'undefined' ? window.bc : undefined;
-  // 网页版没有窗口控件 → 不渲染（保留一个 0 高度的占位，布局代码不用分叉）
+  // 网页版没有窗口控件 → 不渲染窗口按钮（保留一个 0 高度的占位，布局代码不用分叉）
   const hasWin = Boolean(host?.winControl);
   const [maximized, setMaximized] = useState(false);
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
-  /** 网页版的 DOM 菜单（桌面端走原生菜单，这里恒为 null） */
-  const [webMenu, setWebMenu] = useState<{ id: string; left: number; top: number } | null>(null);
-  const webGroup = webMenu ? WEB_MENU_GROUPS.find((g) => g.id === webMenu.id) ?? null : null;
+  /** 当前展开的菜单 id（null = 收起）。展开与收起都走这一个状态。 */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  /** 弹层里键盘高亮到第几条（-1 = 没有高亮） */
+  const [activeIdx, setActiveIdx] = useState(-1);
+
+  const view = hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB;
+  const group = openId ? view.find((g) => g.id === openId) ?? null : null;
+  const presence = usePresence(Boolean(group));
+  /**
+   * 出场动画期间的"最后一份内容"。
+   * 为什么要留一份：`openId` 一清空 `group` 就是 null，若渲染条件写成 `group && …`，
+   * 弹层会在关闭那一刻**立刻消失**，`presence` 保留下来的挂载期根本没有内容可播 ——
+   * 这正是"关闭没有动画"的根因（第一版就踩了）。
+   */
+  const [shown, setShown] = useState<MenuGroupView | null>(null);
+  useEffect(() => { if (group) setShown(group); }, [group]);
+
+  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const openTimer = useRef(0);
+  const closeTimer = useRef(0);
 
   // 系统强调色 → 只给"描边"用
   useEffect(() => {
@@ -82,24 +106,54 @@ export function TitleBar() {
     return () => { alive = false; off?.(); };
   }, [hasWin, host]);
 
-  // 原生菜单关掉后窗口重新获得焦点 → 清掉"打开中"
-  useEffect(() => {
-    const onFocus = () => setOpenMenu(null);
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+  const clearTimers = useCallback(() => {
+    window.clearTimeout(openTimer.current);
+    window.clearTimeout(closeTimer.current);
   }, []);
 
-  // 网页版 DOM 菜单：点外面 / Esc 关掉（桌面端原生菜单由系统处理，不走这里）
+  /** 真正展开某个菜单（用按钮的实测矩形定位，弹层贴左、必要时向左夹取） */
+  const openMenu = useCallback((id: string) => {
+    clearTimers();
+    const idx = MENUS.findIndex((m) => m.id === id);
+    const btn = idx >= 0 ? btnRefs.current[idx] : null;
+    const r = btn?.getBoundingClientRect();
+    setPos({ left: r ? Math.round(r.left) : 8, top: r ? Math.round(r.bottom + 2) : 40 });
+    setActiveIdx(-1);
+    setOpenId(id);
+  }, [clearTimers]);
+
+  const closeMenu = useCallback(() => {
+    clearTimers();
+    setActiveIdx(-1);
+    setOpenId(null);
+  }, [clearTimers]);
+
+  /** 悬停到某个菜单：没展开时延迟一点；已经开着**立刻**切到隔壁 */
+  const hoverMenu = (id: string) => {
+    window.clearTimeout(closeTimer.current);
+    if (openId === id) return;
+    if (openId) { openMenu(id); return; }
+    window.clearTimeout(openTimer.current);
+    openTimer.current = window.setTimeout(() => openMenu(id), HOVER_OPEN_MS);
+  };
+
+  /** 鼠标离开菜单条 / 弹层：留一个延迟再收，给"挪到弹层上"留时间 */
+  const scheduleClose = () => {
+    window.clearTimeout(openTimer.current);
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => closeMenu(), HOVER_CLOSE_MS);
+  };
+
+  /** 点外面 / Esc 关掉（捕获阶段，避免被别的 mousedown 处理者先 stopPropagation） */
   useEffect(() => {
-    if (!webMenu) return;
+    if (!group) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest('.web-menu-pop') || t?.closest('.bc-titlebar-menu')) return;
-      setWebMenu(null);
-      setOpenMenu(null);
+      if (t?.closest('.bc-titlebar-menu-btn') || t?.closest('.web-menu-pop')) return;
+      closeMenu();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setWebMenu(null); setOpenMenu(null); }
+      if (e.key === 'Escape') { closeMenu(); }
     };
     document.addEventListener('mousedown', onDown, true);
     document.addEventListener('keydown', onKey, true);
@@ -107,55 +161,64 @@ export function TitleBar() {
       document.removeEventListener('mousedown', onDown, true);
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [webMenu]);
+  }, [group, closeMenu]);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
 
   /**
-   * v0.4.6 竖屏重做（用户原话）：
-   *   「网页版需要让 Windows 桌面端最上方自己写的窗口的左侧 Logo 和按钮一直上去，
-   *     右侧的 3 个窗口按钮网页版不需要。手机端完全不需要最上方的窗口栏。」
-   *
-   * 所以这里不再整条返回 null：
-   *   · 桌面端（有 winControl）：Logo + 菜单 + 拖动区 + 三个窗口按钮（原样）；
-   *   · 网页版（无 winControl）：**只留左端 Logo 与产品名**，去掉菜单（网页版没有原生菜单可弹）
-   *     和三个窗口按钮（浏览器自己有），并去掉拖动区（没有窗口可拖）。
-   * 竖屏整条栏的隐藏交给 App（不渲染）+ CSS（.app[data-shell='stack'] .bc-titlebar）。
+   * 弹层定位的第二道保险：菜单宽度随条目文字变化，光按最小值估会溢出右侧。
+   * 挂载后量一次真实宽度，超了就向左推（layoutEffect 在绘制前跑，不会闪一下）。
    */
-  const webOnly = !hasWin;
+  useLayoutEffect(() => {
+    if (!group) return;
+    const el = popRef.current;
+    if (!el) return;
+    const w = el.getBoundingClientRect().width;
+    const maxLeft = Math.max(8, window.innerWidth - w - 8);
+    if (pos.left > maxLeft) setPos((p) => ({ ...p, left: maxLeft }));
+  }, [group, pos.left]);
 
-  /**
-   * 网页版：菜单**也要有，而且必须和桌面端长得一模一样**（用户原话：
-   * 「网页版上方写的不对，我说的哪些按钮首先和桌面版的样式不对，并且还多增的一条，
-   *   看桌面版的重做，要求一模一样」）。
-   *
-   * 桌面端菜单是主进程的原生菜单（`bc.menuPopup` 弹出，坐标贴按钮）；
-   * 网页版没有原生菜单 → 这里用同一份条目（lib/webMenu.ts）画一个 DOM 弹层，
-   * 位置同样贴着按钮下面。两条栏合并成**同一条** `bc-titlebar`：
-   * 以前网页版额外画过一条 `.web-menubar`，结果顶部出现两行（Logo 行 + 菜单行），
-   * 那才是"多增的一条"。
-   */
-  
+  /** 弹层条目的可点集合（分隔线不算） */
+  const selectable = (group?.actions ?? [])
+    .map((a, i) => (a.sep || a.disabled ? -1 : i))
+    .filter((i) => i >= 0);
 
-
-  const popup = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    if (host?.menuPopup) {
-      setOpenMenu(id);
-      // x/y 用窗口内容区坐标（无边框窗口下 = 视口坐标），让菜单正好贴在按钮下方
-      void host.menuPopup(id, r.left, r.bottom + 2);
-      return;
-    }
-    // 网页版：DOM 弹层
-    setWebMenu((cur) => (cur?.id === id ? null : { id, left: Math.round(r.left), top: Math.round(r.bottom + 2) }));
-    setOpenMenu((cur) => (cur === id ? null : id));
+  const fire = (idx: number) => {
+    const a = group?.actions[idx];
+    if (!a || a.disabled) return;
+    closeMenu();
+    // 先收菜单再执行：保存/导出这类动作会立刻弹窗，菜单压在下面会很难看
+    a.fire();
   };
 
-  /**
-   * v0.4.7 · 菜单的键盘走查（用户："上方的菜单做好，交互设计好"）
-   *
-   * 一条真正的菜单栏必须能用键盘走完：←/→ 在菜单之间横移、↓ / Enter / 空格 打开、
-   * Esc 收起、Tab 能落到菜单上。以前只有鼠标点击，键盘用户在这条自绘标题栏上寸步难行。
-   */
-  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onPopKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!group) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (selectable.length === 0) return;
+      const cur = selectable.indexOf(activeIdx);
+      const dir = e.key === 'ArrowDown' ? 1 : -1;
+      const next = cur < 0 ? (dir > 0 ? 0 : selectable.length - 1) : (cur + dir + selectable.length) % selectable.length;
+      setActiveIdx(selectable[next]);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (activeIdx >= 0) fire(activeIdx);
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      // 在菜单之间横移（Windows 上真正习惯这个）
+      e.preventDefault();
+      const cur = MENUS.findIndex((m) => m.id === group.id);
+      const next = (cur + (e.key === 'ArrowRight' ? 1 : MENUS.length - 1)) % MENUS.length;
+      const id = MENUS[next].id;
+      openMenu(id);
+      btnRefs.current[next]?.focus();
+    }
+  };
+
   const onMenuKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number, id: string) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -165,71 +228,67 @@ export function TitleBar() {
     }
     if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      popup(e as unknown as React.MouseEvent<HTMLButtonElement>, id);
+      openMenu(id);
       return;
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      setOpenMenu(null);
+      closeMenu();
     }
   };
 
   return (
-    <div className="bc-titlebar" data-maximized={maximized ? '1' : '0'} data-web-only={webOnly ? '1' : undefined}>
+    <div className="bc-titlebar" data-maximized={maximized ? '1' : '0'} data-web-only={!hasWin ? '1' : undefined}>
       <div className="bc-titlebar-lead">
         <img className="bc-titlebar-logo" src={logoUrl} alt="" draggable={false} />
         <span className="bc-titlebar-name">BlockCanvas</span>
       </div>
 
-      {/* 菜单：桌面端弹原生菜单，网页版弹 DOM 弹层（同一条栏，样式一致） */}
-      <nav className="bc-titlebar-menu" role="menubar" aria-label="主菜单">
+      {/* 菜单：桌面端与网页版同一套自绘弹层（悬停展开 / 关闭动画 / 快捷键提示一致） */}
+      <nav className="bc-titlebar-menu" role="menubar" aria-label="主菜单" onMouseLeave={scheduleClose}>
         {MENUS.map((m, i) => (
           <button
             key={m.id}
             ref={(el) => { btnRefs.current[i] = el; }}
-            className={'bc-titlebar-menu-btn' + (openMenu === m.id ? ' is-open' : '')}
+            className={'bc-titlebar-menu-btn' + (openId === m.id ? ' is-open' : '')}
             role="menuitem"
             aria-haspopup="menu"
-            aria-expanded={openMenu === m.id}
-            onClick={(e) => popup(e, m.id)}
+            aria-expanded={openId === m.id}
+            onClick={() => { if (openId === m.id) closeMenu(); else openMenu(m.id); }}
             onKeyDown={(e) => onMenuKeyDown(e, i, m.id)}
-            onMouseEnter={() => setOpenMenu(null)}
+            onMouseEnter={() => hoverMenu(m.id)}
+            onFocus={() => { if (openId) openMenu(m.id); }}
           >{m.label}</button>
         ))}
       </nav>
 
-      {webOnly && webGroup && webMenu && createPortal(
+      {shown && presence.mounted && createPortal(
         <div
+          ref={popRef}
           className="web-menu-pop bc-mx-pop"
-          data-state="open"
-          style={{ left: webMenu.left, top: webMenu.top }}
+          data-state={presence.state}
+          style={{ left: pos.left, top: pos.top }}
           role="menu"
+          aria-label={shown.label}
           onMouseDown={(e) => e.stopPropagation()}
+          onMouseEnter={() => { window.clearTimeout(closeTimer.current); }}
+          onMouseLeave={scheduleClose}
+          onKeyDown={onPopKeyDown}
+          tabIndex={-1}
         >
-          {/*
-            v0.4.7 第 13 批（用户原话：「网页版顶栏菜单需与桌面端一致，含快捷键提示
-            （现有「编辑」菜单缺快捷键）」）：每条右侧补上快捷键提示。
-            要解决的是"网页版看起来比桌面端少东西"—— 原生菜单里 accelerator 占一列，
-            网页版以前只有标签，条目一多就显得空。
-            · 没有 keys 的条目不渲染占位（flex 布局下自然贴左，不会出现半截空列）；
-            · 置灰项用 aria-disabled + 点击拦截，**不用 <button disabled>** ——
-              原生 disabled 在 Chromium 里经常连 title 提示都不给，用户就看不到原因了。
-          */}
-          {webGroup.items.map((it, k) => (
+          {shown.actions.map((it, k) => (
             it.sep ? <div key={'sep' + k} className="web-menu-sep" /> : (
               <button
                 key={it.label}
                 type="button"
                 role="menuitem"
-                className={'web-menu-item' + (it.disabled ? ' is-disabled' : '')}
+                className={'web-menu-item'
+                  + (it.disabled ? ' is-disabled' : '')
+                  + (activeIdx === k ? ' is-active' : '')}
                 aria-disabled={it.disabled ? 'true' : undefined}
                 title={it.hint || undefined}
-                onClick={() => {
-                  if (it.disabled) return;
-                  setWebMenu(null);
-                  setOpenMenu(null);
-                  fireWebMenu(it);
-                }}
+                onMouseEnter={() => setActiveIdx(it.disabled ? -1 : k)}
+                onClick={() => fire(k)}
               >
                 <span className="web-menu-label">{it.label}</span>
                 {it.keys && <span className="web-menu-keys">{it.keys}</span>}
@@ -241,13 +300,12 @@ export function TitleBar() {
       )}
 
       {/* 拖动区：把剩余空白全吃掉，双击由系统负责最大化/还原（网页版没有窗口，不放） */}
-      {!webOnly && (
+      {hasWin && (
         <div className="bc-titlebar-drag" onDoubleClick={() => void host!.winControl?.('maximize-toggle')} />
       )}
-      {/* 网页版：顶部到最上、左端贴边（用户：「左侧 Logo 和按钮一直上去」） */}
-      {webOnly && <div className="bc-titlebar-spacer" />}
+      {!hasWin && <div className="bc-titlebar-spacer" />}
 
-      {!webOnly && (
+      {hasWin && (
         <div className="bc-titlebar-win">
         <button className="bc-win-btn" title="最小化" aria-label="最小化" onClick={() => void host!.winControl?.('minimize')}>
           <GlyphMin />

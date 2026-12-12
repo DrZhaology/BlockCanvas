@@ -171,9 +171,20 @@ async function main() {
     s1.badgePages === 'single', `badge=${s1.badgePages}`);
   check('单页标识平时不显形（opacity 0，hover 才出现）',
     s1.badgeOpacity === 0, `opacity=${s1.badgeOpacity}`);
-  const floatAnim = await win.evaluate(animNames);
-  check('每个标签恒有"浮入"动画（bcTabFloatIn）',
-    floatAnim.tabAnim.includes('bcTabFloatIn'), `anim=${floatAnim.tabAnim} mode=${floatAnim.animMode}`);
+  const floatAnim = await win.evaluate(() => {
+    const tab = document.querySelector('.tab-strip .tab-item');
+    if (!tab) return null;
+    const plain = getComputedStyle(tab).animationName;
+    // v0.4.7 第 14 批：浮入动画收窄到「真正新开的标签」(.is-entering)。
+    // 以前挂在 .tab-item 公共类上，页面卡片也带着这个类 → 相位一变就从 0 重播（"闪烁很多下"）。
+    tab.classList.add('is-entering');
+    const entering = getComputedStyle(tab).animationName;
+    tab.classList.remove('is-entering');
+    return { plain, entering };
+  });
+  check('浮入动画只给"新开的标签"（.is-entering），普通标签不再常挂',
+    Boolean(floatAnim) && floatAnim.plain === 'none' && floatAnim.entering.includes('bcTabFloatIn'),
+    `plain=${floatAnim?.plain} entering=${floatAnim?.entering}`);
 
   // ── ② 第二个标签（用标签条里的新建按钮）+ 单页 → 多页 ────────────────────
   await win.locator('.tab-add-inline').click();

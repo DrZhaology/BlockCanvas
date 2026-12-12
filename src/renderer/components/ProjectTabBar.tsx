@@ -219,6 +219,24 @@ export function ProjectTabBar() {
 
   // 标签条是否已经放不下（出现横向滚动）——放不下时标签不再强行平分宽度
   const [overflow, setOverflow] = useState(false);
+  /**
+   * v0.4.7 第 14 批：只有**真正新开**的标签播一次浮入。
+   * 以前把 `animation: bcTabFloatIn` 直接挂在 `.tab-item` 公共类上，页面卡片也带着这个类，
+   * 相位类一换动画属性就从一个名字回落到另一个名字 → 浏览器从 0 重播 →
+   * 用户看到"进入多页后整条标签闪烁很多下，像刷新"。
+   */
+  const [enteringIds, setEnteringIds] = useState<Set<string>>(new Set());
+  const prevIdsRef = useRef<string[]>(tabs.map((t) => t.id));
+  useEffect(() => {
+    const prev = new Set(prevIdsRef.current);
+    const nextIds = tabs.map((t) => t.id);
+    prevIdsRef.current = nextIds;
+    const added = nextIds.filter((id) => !prev.has(id));
+    if (added.length === 0) return;
+    setEnteringIds(new Set(added));
+    const timer = window.setTimeout(() => setEnteringIds(new Set()), 320);
+    return () => window.clearTimeout(timer);
+  }, [tabs]);
   useEffect(() => {
     const el = stripRef.current;
     if (!el) { setOverflow(false); return; }
@@ -323,6 +341,7 @@ export function ProjectTabBar() {
                   + (tab.isDirty ? ' is-dirty' : '')
                   + (tab.kind === 'snapshot' ? ' is-snapshot' : '')
                   + (closingId === tab.id ? ' is-closing' : '')
+                  + (enteringIds.has(tab.id) ? ' is-entering' : '')
                   + (drag?.id === tab.id ? ' is-dragging' : '')
                   + (drag?.settling && drag.id === tab.id ? ' is-settling' : '')
                   + (drag && drag.id !== tab.id ? ' is-shifting' : '')}
@@ -416,6 +435,7 @@ export function ProjectTabBar() {
       {showCards && activeTabObj && (
         <PageCardsStrip
           projectName={activeTabObj.name}
+          dirty={Boolean(activeTabObj.isDirty)}
           aggX={aggX}
           phase={phase === 'in-burst' ? 'burst' : phase === 'in-ready' ? 'ready' : phase === 'out-fade' ? 'fade' : phase === 'out-merge' ? 'merge' : null}
           onBack={() => setTabsBarFor(activeTabId)}

@@ -15,10 +15,11 @@
 import { app, BrowserWindow, ipcMain, shell, systemPreferences } from 'electron';
 import { join, dirname, relative } from 'node:path';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, readdirSync, unlinkSync, statSync } from 'node:fs';
-import { readAppConfig, writeAppConfig } from '../userData';
+import { readAppConfig, writeAppConfig, dataRoot } from '../userData';
 import { previewDir, toWebPath } from '../paths';
 import { DEFAULT_PREVIEW_KEEP } from '../storage';
 import { popupMenu } from '../menu';
+import { extRoot } from './extensions';
 import { showOpenDialog } from './context';
 import { associationStatus, registerFileAssociations, unregisterFileAssociations } from '../assoc';
 import { takePendingOsOpen } from '../osOpen';
@@ -130,12 +131,52 @@ export function registerSystemIpc(): void {
     return { ok: false, color: null };
   });
 
-  /** 自绘标题栏点「文件 / 编辑 / …」→ 在该坐标弹原生子菜单 */
+  /** 旧通道：自绘标题栏按 id 弹原生子菜单（v0.4.7 第 14 批起菜单改自绘，保留兼容） */
   ipcMain.handle('menu:popup', (evt, id: string, x: number, y: number) => {
     const w = winOf(evt);
     if (!w) return { ok: false };
     try {
       return { ok: popupMenu(w, String(id), Number(x) || 0, Number(y) || 0) };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  });
+
+  /**
+   * v0.4.7 第 14 批：菜单改自绘 DOM 之后，"桌面端才做得到"的条目（缩放 / 开发者工具 /
+   * 全屏 / 重新加载 / 退出 / 打开数据目录）不再由原生菜单的 role 触发，改走这一条 IPC。
+   *
+   * 为什么必须白名单：渲染层一旦能把任意字符串送进主进程执行动作，一个被注入的脚本
+   * 就能 `app.quit()` 或打开任意目录。这里只认下面这些固定命令，别的一律拒绝。
+   */
+  const MENU_COMMANDS = new Set([
+    'zoom-in', 'zoom-out', 'zoom-reset',
+    'fullscreen', 'devtools', 'reload', 'quit',
+    'open-data-dir', 'open-ext-dir', 'open-projects-dir'
+  ]);
+  ipcMain.handle('menu:command', async (evt, cmd: string) => {
+    const c = String(cmd || '');
+    if (!MENU_COMMANDS.has(c)) return { ok: false, error: '未知菜单命令' };
+    const w = winOf(evt);
+    const wc = w?.webContents;
+    try {
+      if (c === 'quit') { app.quit(); return { ok: true }; }
+      if (c === 'fullscreen') {
+        if (!w) return { ok: false };
+        w.setFullScreen(!w.isFullScreen());
+        return { ok: true, fullscreen: w.isFullScreen() };
+      }
+      if (c === 'open-data-dir') return { ok: !(await shell.openPath(dataRoot())) };
+      if (c === 'open-ext-dir') return { ok: !(await shell.openPath(extRoot())) };
+      if (c === 'open-projects-dir') return { ok: !(await shell.openPath(join(dataRoot(), 'projects'))) };
+      if (!wc) return { ok: false };
+      if (c === 'reload') { wc.reload(); return { ok: true }; }
+      if (c === 'devtools') { wc.toggleDevTools(); return { ok: true }; }
+      // 缩放：和原生 role 一样按 0.5 一档走，并夹在 Chromium 的合法区间里
+      const cur = wc.getZoomLevel();
+      const next = c === 'zoom-reset' ? 0 : c === 'zoom-in' ? cur + 0.5 : cur - 0.5;
+      wc.setZoomLevel(Math.max(-8, Math.min(8, next)));
+      return { ok: true, level: wc.getZoomLevel() };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }

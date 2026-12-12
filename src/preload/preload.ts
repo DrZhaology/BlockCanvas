@@ -274,5 +274,10 @@ contextBridge.exposeInMainWorld('bc', {
     return () => ipcRenderer.removeListener('bc:win-state', listener);
   },
   accentColor: () => ipcRenderer.invoke('win:accent'),
-  menuPopup: (id: string, x: number, y: number) => ipcRenderer.invoke('menu:popup', id, x, y)
+  menuPopup: (id: string, x: number, y: number) => ipcRenderer.invoke('menu:popup', id, x, y),
+  /**
+   * v0.4.7 第 14 批：菜单改自绘 DOM 后，桌面端独有的动作（缩放/开发者工具/全屏/重载/退出/
+   * 打开数据目录）走这一条。命令名由主进程白名单校验，渲染层发不了任意动作。
+   */
+  menuCommand: (cmd: string) => ipcRenderer.invoke('menu:command', cmd)
 });

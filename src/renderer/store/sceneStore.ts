@@ -1415,11 +1415,18 @@ export const useScene = create<SceneStore>((set, get) => ({
 
   /**
    * 嵌入工程文件的素材名单（v0.4.7 第 9 批）。
-   * 这里**不走 beginStyleEdit**（那是给"连续改样式"合并撤销用的），
-   * 单独一次 set 就已经是一条撤销记录：用户按一次 Ctrl+Z 就能撤回嵌入。
+   *
+   * v0.4.7 第 14 批修正（用户："图片嵌入，不知道有没有保存，看着像保存了，素材文件大小没变"）：
+   * 这里以前是**裸 set**，两个后果——
+   *   ① 不进撤销栈：所谓"按一次 Ctrl+Z 能撤回嵌入"根本不成立；
+   *   ② 不触发 dirty：sceneStore.subscribe 只把 root/globalCss/quickCss/bodyExtra/viewportHeight
+   *      与撤销栈条数当"内容修改"，`embeddedAssets` 变了也不算 → 标签不亮圆点、会话草稿不落盘，
+   *      用户以为已经保存，关掉程序就没了（重启后"嵌入白做了"就是这么来的）。
+   * 现在和别的编辑一样 pushPast 一次，并在订阅里把 embeddedAssets 列为内容修改。
    */
   setEmbeddedAssets: (list) => set((st) => ({
-    scene: { ...st.scene, embeddedAssets: list }
+    scene: { ...st.scene, embeddedAssets: list },
+    history: pushPast(st.history, st.scene)
   }))
 }));
 
@@ -1457,6 +1464,8 @@ if (typeof window !== 'undefined') {
       prev.quickCss !== state.scene.quickCss ||
       prev.bodyExtra !== state.scene.bodyExtra ||
       prev.viewportHeight !== state.scene.viewportHeight ||
+      // v0.4.7 第 14 批：嵌入名单也是工程内容（以前漏了 → 嵌入后标签不亮、看着像已保存）
+      prev.embeddedAssets !== state.scene.embeddedAssets ||
       curPastLen > lastPastLen;
 
     lastPastLen = curPastLen;

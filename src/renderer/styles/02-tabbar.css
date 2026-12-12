@@ -158,12 +158,16 @@
 .tab-item.is-dirty .tab-close-btn {
   display: none;
 }
-/* 未保存时 hover 该标签：圆点隐藏，关闭叉浮现 */
-.tab-item.is-dirty:hover .tab-dirty-dot {
+/* v0.4.7 第 14 批（用户：「小圆点还是表示是否保存过的状态……之前是鼠标浮在标签页卡片上的
+   时候小圆点消失了变成叉，改成鼠标直接放在小圆点上才变成叉」）：
+   只有指针进到**指示槽（圆点本身）**才换成关闭叉；浮在卡片别处一律保持圆点。 */
+.tab-item.is-dirty .tab-indicator-slot:hover .tab-dirty-dot {
   display: none;
 }
-.tab-item.is-dirty:hover .tab-close-btn {
+.tab-item.is-dirty .tab-indicator-slot:hover .tab-close-btn {
   display: inline-flex;
-  opacity: 0.8;
+  opacity: 0.9;
 }
+/* 已保存的标签：叉常显，指针进到指示槽才全亮 */
+.tab-indicator-slot:hover .tab-close-btn { opacity: 1; }
 

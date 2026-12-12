@@ -14,6 +14,7 @@ import { app, ipcMain } from 'electron';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { dataRoot } from '../userData';
+import { resolveCachedAsset } from '../assets';
 import { isAbsolutePathAny } from '../paths';
 import { probeCodec, codecAdvice } from '../codecProbe';
 
@@ -31,7 +32,17 @@ export function registerMediaIpc(): void {
    */
   ipcMain.handle('media:probe-codec', (_evt, filePath: string) => {
     try {
-      const raw = decodeURIComponent(String(filePath ?? '')).replace(/^bc-img:\/\/file\//i, '');
+      const decoded = decodeURIComponent(String(filePath ?? ''));
+      /**
+       * v0.4.7 第 14 批：素材库插入的视频写的是 `bc-img://asset/<名字>`。
+       * 以前只剥 `bc-img://file/`，asset 前缀原样留下 → 永远找不到文件 → 探测结果恒为
+       * unknown（HEVC 素材于是真的白屏，而不是弹「编码不支持」）。这里两种前缀都认。
+       */
+      let raw = decoded.replace(/^bc-img:\/\/(file|asset)\//i, '');
+      if (/^bc-img:\/\/asset\//i.test(decoded)) {
+        const hit = resolveCachedAsset(raw);
+        if (hit) raw = hit;
+      }
       let p = raw;
       if (!isAbsolutePathAny(p)) {
         const clean = p.replace(/^\.?\/+/, '');

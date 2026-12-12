@@ -102,3 +102,81 @@ html[data-vtslide] .fluent-settings-page .set-detail {
 .fluent-action-btn:disabled { opacity: .5; cursor: default; }
 html[data-bc-dark] .fluent-hint { color: #a8b4c6; }
 html[data-bc-dark] .fluent-action-btn { background: #1b2231; border-color: #2a3444; color: #4c9ff0; }
+
+/* ============================================================================
+   v0.4.7 第 14 批 · 设置页里"通用小按钮"的统一外观
+   ----------------------------------------------------------------------------
+   用户原话：「设置中这个设置项还是很原始的，没有像别的按钮一样的样式。」
+   （配图 = 竖屏验收那颗卡片里四个按钮）
+   根因：`.fluent-btn` 这个类**从来没有基础样式** —— 只有竖屏验收那条
+   `.portrait-accept-ctrl .fluent-btn` 改了高度和字号，底色/边框/悬停全是浏览器 UA 默认，
+   所以夹在一堆 Fluent 卡片里像"上个世纪的按钮"。
+   这里补上基线，与 `.fluent-action-btn` 同一套语言（白底、8/10px 圆角、悬停主题色描边）。
+   ============================================================================ */
+.fluent-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border, #dfe4ec);
+  border-radius: 10px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2937);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out, ease),
+              border-color 140ms var(--ease-out, ease),
+              color 140ms var(--ease-out, ease),
+              transform 140ms var(--ease-out, ease);
+}
+.fluent-btn:hover:not(:disabled) {
+  border-color: var(--accent, #1e88e5);
+  color: var(--accent, #1e88e5);
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+}
+.fluent-btn:active:not(:disabled) { transform: translateY(1px); }
+.fluent-btn:focus-visible { outline: 2px solid var(--accent, #1e88e5); outline-offset: 2px; }
+.fluent-btn:disabled { opacity: .5; cursor: default; }
+/* 次要动作（恢复默认 / 取消）：虚线边，不跟主按钮抢注意力 */
+.fluent-btn.is-ghost {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  font-weight: 500;
+}
+.fluent-btn.is-ghost:hover:not(:disabled) {
+  color: var(--accent, #1e88e5);
+  border-color: var(--accent, #1e88e5);
+  background: transparent;
+}
+
+/* 竖屏验收：三个真机尺寸排一行、恢复单独一行靠右（以前堆成一坨像没排版） */
+.portrait-accept-ctrl {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 6px 8px;
+  align-items: center;
+  justify-content: end;
+  max-width: 380px;
+}
+.portrait-accept-ctrl .fluent-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.portrait-accept-ctrl .fluent-btn.is-ghost {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+html[data-bc-dark] .fluent-btn { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
+html[data-bc-dark] .fluent-btn:hover:not(:disabled) { background: rgba(76, 159, 240, .14); border-color: #4c9ff0; color: #4c9ff0; }
+html[data-bc-dark] .fluent-btn.is-ghost { background: transparent; color: #9fb0c4; }

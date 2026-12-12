@@ -452,14 +452,19 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
         style={baseStyle}
         onClick={handleClick}
       >
-        {showReal ? (
-          <audio
-            {...(mediaProps as Record<string, unknown>)}
-            style={{ display: 'block', width: '100%' }}
-          />
-        ) : (
-          <span className="bc-audio-ph" aria-hidden="true">♪ 音频</span>
-        )}
+        {/*
+          v0.4.7 第 14 批（用户："音频能播放，但是放着放着就从头开始了"）：
+          真正的 <audio> **永远挂着**，选中与否只切外壳外观。
+          以前是 `showReal ? <audio/> : <占位>` —— 选中别的元素时这个 <audio> 被卸载，
+          再点回来就是新元素、playback 从 0 开始，看起来就是"无故从头播"。
+          display:none 不会停止音频播放，所以未选中时用 CSS 藏起来即可。
+        */}
+        <audio
+          {...(mediaProps as Record<string, unknown>)}
+          className="bc-audio-real"
+          style={showReal ? { display: 'block', width: '100%' } : undefined}
+        />
+        {!showReal && <span className="bc-audio-ph" aria-hidden="true">♪ 音频</span>}
       </span>
     );
   }

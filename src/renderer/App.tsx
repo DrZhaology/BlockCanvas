@@ -19,6 +19,7 @@ import { ShortcutsModal } from '@comp/ShortcutsModal';
 import { PositionSwitchHost } from '@lib/posSwitch';
 import { useScene, findNode } from '@store/sceneStore';
 import { useTabStore, isSnapshotTab } from '@store/tabStore';
+import { pageCount } from '@shared/scenePages';
 import { useUpdateBusy } from '@store/updateStore';
 import { useTasks, subscribeTasks } from '@store/taskStore';
 import { refreshPlugins } from '@lib/pluginHost';
@@ -731,13 +732,31 @@ export default function App() {
       if (!curTab) return;
       const curScene = useScene.getState().scene;
       const hist = useScene.getState().history;
-
+      /**
+       * v0.4.7 第 14 批（用户：「多页面项目……保存快捷键按了不知道有没有效果」）：
+       * 多页工程一次 Ctrl+S 保存的是**整个项目**（scene.pages 全部页会由主进程 toStoredScene
+       * 写进同一个文件），所以保存成功要明确回执，并把页数说出来。
+       */
+      const pn = pageCount(curScene);
+      const okTip = pn > 1 ? `已保存整个项目（共 ${pn} 页）` : '已保存工程文件';
       if (curTab.filePath) {
         const res = await window.bc.saveProject({ name: curTab.name, scene: curScene, history: { past: hist.past, future: hist.future } }, false, curTab.filePath);
-        if (res.ok) { useTabStore.getState().setTabSaved(curTab.id, curTab.filePath, curTab.name); autoSaveLastRef.current = Date.now(); }
+        if (res.ok) {
+          useTabStore.getState().setTabSaved(curTab.id, curTab.filePath, curTab.name);
+          autoSaveLastRef.current = Date.now();
+          showToast(okTip);
+        } else {
+          showToast('保存失败：' + (res.error || '未知原因'), 'err');
+        }
       } else {
         const res = await window.bc.saveProject({ name: curTab.name, scene: curScene, history: { past: hist.past, future: hist.future } }, true);
-        if (res.ok && res.path) { useTabStore.getState().setTabSaved(curTab.id, res.path, res.name); autoSaveLastRef.current = Date.now(); }
+        if (res.ok && res.path) {
+          useTabStore.getState().setTabSaved(curTab.id, res.path, res.name);
+          autoSaveLastRef.current = Date.now();
+          showToast(okTip);
+        } else if (!res.canceled) {
+          showToast('保存失败：' + (res.error || '未知原因'), 'err');
+        }
       }
     };
 

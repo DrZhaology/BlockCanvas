@@ -1243,10 +1243,10 @@
   cursor: pointer;
   text-align: left;
   transition: border-color 0.15s ease, transform 0.12s ease;
-  /* v0.4.5 性能：屏幕外的卡片不排版、不解码、不绘制。
-     50 张 4K 图全渲染会吃掉 2~3GB 内存，这一条是主要的止血手段。 */
-  content-visibility: auto;
-  contain-intrinsic-size: 92px 96px;
+  /* v0.4.7 第 14 批：删掉 `content-visibility: auto` + `contain-intrinsic-size`。
+     它本来是给"50 张 4K 图"止血的，但固定占位尺寸 92×96 与真实卡片高度不一致：
+     拖面板宽度时栅格总高算错、滚动位置被夹，用户看到"素材全部消失 / 抽搐"。
+     卡片数量是几十的量级，缩略图已经走 256px 缓存，删掉收益远大于代价。 */
 }
 /* ============================================================================
    24. 用户反馈批次（v0.4.5 第四批）

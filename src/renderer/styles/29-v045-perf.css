@@ -631,6 +631,19 @@ html[data-bc-dark] .help-doc mark.hc-hit {
   /* 两个板块高度不同时会出现滚动条槽位抖动，稳定住 */
   scrollbar-gutter: stable;
 }
+/* v0.4.7 第 14 批（用户："下方面板放到左边时，只有模板那一页能用，其他两个全坏了"）：
+   `flex:1 1 0 + overflow:hidden` 这条撑满链**只在底部布局成立**（父级有确定高度）。
+   左侧布局里 `.element-panel` 是普通块盒、高度 auto → 子项 basis 0 被压成 0 高再被裁掉，
+   于是"元素 / 素材"空白，只有模板（内容自然高）还能看见。
+   这里把左侧布局恢复成"外层 .panel 滚动、内容自然高"的老行为。 */
+.workspace[data-layout='left'] .element-panel > .elem-tab-anim,
+.workspace[data-layout='left'] .element-panel > .elem-tab-anim > .asset-gallery,
+.workspace[data-layout='left'] .element-panel > .elem-tab-anim > .elem-main-wrap {
+  flex: none;
+  min-height: auto;
+  height: auto;
+  overflow: visible;
+}
 /* 素材库根节点自己也要能撑满（它不在 .elem-main-wrap 里） */
 .element-panel > .elem-tab-anim > .asset-gallery {
   flex: 1 1 0;

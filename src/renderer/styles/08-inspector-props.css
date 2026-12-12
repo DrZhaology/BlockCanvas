@@ -19,11 +19,14 @@
 
 /* 元素面板主容器：上面是目标提示与继承开关，下面是网格分类 */
 .elem-main-wrap {
-  flex: 1 1 0;
   min-width: 0;
-  height: 100%;
   display: flex;
   flex-direction: column;
+}
+/* 撑满链只在底部布局成立（左侧布局父高不确定，basis 0 会被压扁 —— 见 29-v045-perf.css） */
+.workspace[data-layout='bottom'] .elem-main-wrap {
+  flex: 1 1 0;
+  height: 100%;
   overflow: hidden;
 }
 .elem-top-bar {

@@ -76,6 +76,25 @@ const main = async () => {
   });
   check('悬停有高亮', hovered.hover && hovered.bg !== first.bg, `${first.bg} -> ${hovered.bg}`);
 
+  // ── v0.4.7 第 14 批：悬停就展开 + 关闭有动画 ──
+  const hoverOpen = await win.evaluate(() => {
+    const pop = document.querySelector('.web-menu-pop');
+    return { pop: !!pop, state: pop?.getAttribute('data-state') || '', open: document.querySelectorAll('.bc-titlebar-menu-btn.is-open').length };
+  });
+  check('悬停即展开菜单（不需要点击）', hoverOpen.pop && hoverOpen.open === 1, `pop=${hoverOpen.pop} open=${hoverOpen.open}`);
+
+  // 鼠标移开 → 先等"离开宽限"（180ms）过去，再进入 closing（动画期间节点还在），最后卸载
+  await win.mouse.move(700, 500);
+  await sleep(260);
+  const closing = await win.evaluate(() => {
+    const pop = document.querySelector('.web-menu-pop');
+    return { pop: !!pop, state: pop?.getAttribute('data-state') || '' };
+  });
+  await sleep(450);
+  const gone = await win.evaluate(() => !!document.querySelector('.web-menu-pop'));
+  check('菜单关闭有出场动画（closing 而非瞬间消失）', closing.pop && closing.state === 'closing', `state=${closing.state}`);
+  check('关闭动画结束后弹层卸载', gone === false, `mounted=${gone}`);
+
   // 键盘：Tab 落到菜单 → → 横移 → Enter 打开 → Esc 收起
   await win.evaluate(() => document.querySelector('.bc-titlebar-menu-btn').focus());
   const focused = await win.evaluate(() => document.activeElement?.classList.contains('bc-titlebar-menu-btn'));
@@ -89,6 +108,8 @@ const main = async () => {
   });
   check('←/→ 能在菜单之间横移', moved === 1, `activeIndex=${moved}`);
 
+  await win.keyboard.press('Escape');
+  await sleep(300);
   await win.evaluate(() => document.querySelectorAll('.bc-titlebar-menu-btn')[0].focus());
   await win.keyboard.press('Enter');
   await sleep(400);
