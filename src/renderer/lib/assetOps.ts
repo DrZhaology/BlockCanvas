@@ -54,16 +54,17 @@ export async function deleteAssetFromLibrary(name: string): Promise<{ ok: boolea
   }
 }
 
-type WalkNode = { id: string; attrs?: Record<string, string>; children?: WalkNode[] };
-
 /**
- * 把引用这个素材的元素 src 清空（保留元素与尺寸）。
- * 走正常编辑接口 → 入撤销栈，误删可 Ctrl+Z 回来。
+ * 把引用这个素材的元素 src 清空（保留元素与尺寸），**所有页**都清。
+ *
+ * v0.4.7 第 15 批（用户："丢失的素材一直留着删不掉"）：
+ *   以前只走 `scene.root` —— 多页工程里别的页留着死链，而且被删的素材在「项目素材」里
+ *   永远数得出来却删不掉。现在交给 store 的 `clearAttrEverywhere`，一次改完所有页、
+ *   只压一条撤销检查点（误删可 Ctrl+Z 回来）。
  */
 export function clearAssetReferences(assetName: string): number {
   const st = useScene.getState();
-  const targets: string[] = [];
-  const hits = (src: string) => {
+  const hit = (src: string) => {
     if (!/^bc-img:\/\/asset\//i.test(src)) return false;
     let n = src.slice('bc-img://asset/'.length);
     const cut = n.search(/[?#]/);
@@ -71,15 +72,24 @@ export function clearAssetReferences(assetName: string): number {
     try { n = decodeURIComponent(n); } catch { /* 名字里本来就没有转义字符 */ }
     return n === assetName;
   };
-  const walk = (n: WalkNode) => {
-    const src = n.attrs?.src;
-    if (typeof src === 'string' && hits(src)) targets.push(n.id);
-    for (const c of n.children ?? []) walk(c);
-  };
-  walk(st.scene.root as unknown as WalkNode);
-  if (targets.length === 0) return 0;
-  st.beginStyleEdit();
-  for (const id of targets) st.updateAttr(id, 'src', '');
-  st.endStyleEdit();
-  return targets.length;
+  return st.clearAttrEverywhere('src', hit);
+}
+
+/**
+ * 把一个素材**从当前工程里移除**（v0.4.7 第 15 批：项目素材与全局素材彻底分离）。
+ *
+ * 语义（用户拍板：「删项目素材不能影响全局素材」）：
+ *   · 清掉所有页里对它的引用（变成空白，可撤销）；
+ *   · 从 `scene.embeddedAssets` 里去掉（下次保存时容器里就不带这份字节了）；
+ *   · **不碰**素材库里的文件 —— 那份是全局素材，别的工程还要用。
+ * 返回清掉的引用数，供界面提示。
+ */
+export function removeAssetFromProject(assetName: string): number {
+  const st = useScene.getState();
+  const cleared = clearAssetReferences(assetName);
+  const list = st.scene.embeddedAssets ?? [];
+  if (list.some((x) => x.name === assetName)) {
+    st.setEmbeddedAssets(list.filter((x) => x.name !== assetName));
+  }
+  return cleared;
 }

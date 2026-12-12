@@ -1158,8 +1158,11 @@
 
 /* —— C1：素材页在左侧窄栏 / 底部布局下都要居中 —— */
 .asset-gallery-empty { text-align: center; }
-.asset-gallery-grid { justify-items: center; }
-.asset-item { width: 100%; max-width: 120px; }
+/* v0.4.7 第 15 批（用户：「固定列数时宽屏右边留很大空白，卡片和缩略图应该跟着变大铺满」
+   「左侧面板 2 列拉宽也留空白」）：原来这里给卡片写死 `max-width: 120px` 并居中，
+   列再宽卡片也只有 120px —— 空白就是这么来的。列宽由栅格决定，卡片一律撑满自己那一格。 */
+.asset-gallery-grid { justify-items: stretch; }
+.asset-item { width: 100%; }
 
 /* —— C补18：属性卡片退场要"完全滑出"而不是中途淡掉 ——
    以前只位移 64px 再收高度，看着像卡了一下。改成先整块滑到容器外，再收高度。 */
@@ -1199,11 +1202,17 @@
      显式一行 minmax(0,1fr)，行高才真的等于盒子高度，img 的 height:100% 也才对得上。 */
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
-  height: 62px;
+  /* v0.4.7 第 15 批（用户："缩略图要跟着变大"）：以前写死 62px，卡片变宽缩略图不变，
+     宽卡上下留两条空白。改成按卡片宽等比（4:3），并封顶 118px —— 底栏不至于被缩略图吃满。 */
+  aspect-ratio: 4 / 3;
+  height: auto;
+  max-height: 118px;
   border-radius: 9px;
   overflow: hidden;
   background: var(--panel-soft);
 }
+/* 左侧布局的卡片更窄更"竖"（2 列），缩略图可以给高一点 */
+.workspace[data-layout='left'] .asset-thumb { max-height: 148px; }
 .asset-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .asset-thumb-ico { color: var(--text-muted); }
 .asset-meta {

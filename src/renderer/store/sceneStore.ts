@@ -18,7 +18,8 @@ import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor, createEmptyRoot
 // v0.4.7：多页工程的页表逻辑（主进程读写工程文件时用的是同一份实现）
 import {
   addPage as addPagePure, removePage as removePagePure, renamePage as renamePagePure, reorderPage as reorderPagePure,
-  activatePage as activatePagePure, pageCount as pageCountPure, type PagedSceneLike
+  activatePage as activatePagePure, pageCount as pageCountPure, collectPages as collectPagesPure,
+  activePageIdOf as activePageIdOfPure, isSinglePage as isSinglePagePure, type PagedSceneLike
 } from '@shared/scenePages';
 
 /**
@@ -171,6 +172,14 @@ export interface SceneStore {
    * 新树的 id 由调用方负责（tableOps 里已保证沿用旧 id，避免选中态丢失）。
    */
   replaceSubtree: (id: string, next: SceneElement) => void;
+
+  /**
+   * v0.4.7 第 15 批：把**所有页**里 `attrs[key]` 命中 `match` 的元素清掉这个属性，返回命中数。
+   * 用途：删素材前清引用。为什么不用渲染层的 `updateAttr` 循环 ——
+   * 它只认 `scene.root`（当前页），多页工程里别的页会留下一条死链；
+   * 页表在 store 里，只有这里能一次改完所有页并只压一条撤销检查点。
+   */
+  clearAttrEverywhere: (key: string, match: (value: string) => boolean) => number;
 
   // 历史
   commit: () => void;
@@ -1225,6 +1234,38 @@ export const useScene = create<SceneStore>((set, get) => ({
       parent.children[idx] = next;
       return { scene, history: pushPast(st.history, st.scene) };
     });
+  },
+
+  clearAttrEverywhere: (key, match) => {
+    let hits = 0;
+    set((st) => {
+      const clearTree = (root: SceneElement): SceneElement => {
+        const tree = deepClone(root);
+        const walk = (n: SceneElement) => {
+          const v = n.attrs?.[key];
+          if (typeof v === 'string' && match(v) && n.attrs) {
+            delete n.attrs[key];
+            hits += 1;
+          }
+          for (const c of n.children ?? []) walk(c);
+        };
+        walk(tree);
+        return tree;
+      };
+      const paged = asPaged(st.scene);
+      const single = isSinglePagePure(paged);
+      const activeId = activePageIdOfPure(paged);
+      const pages = collectPagesPure(paged).map((p) => ({ ...p, root: clearTree(p.root) }));
+      if (hits === 0) return st;
+      // 当前页那棵树就是 scene.root（权威副本），其余页写回 pages[i].root；
+      // 单页工程不写 pages 字段（否则保存时会凭空多出页表，文件形状就变了）。
+      const activeRoot = pages.find((p) => p.id === activeId)!.root;
+      const scene = single
+        ? { ...st.scene, root: activeRoot }
+        : { ...st.scene, root: activeRoot, pages };
+      return { scene, history: pushPast(st.history, st.scene) };
+    });
+    return hits;
   },
 
   toggleHidden: (id) => {

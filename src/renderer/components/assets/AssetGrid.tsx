@@ -19,6 +19,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Icon } from '../Icon';
 import { usePresence } from '@lib/motion';
+import { HOVER_OPEN_MS, HOVER_CLOSE_MS } from '@lib/hoverPop';
 import type { PreviewAsset } from './AssetLightbox';
 import { AssetThumb } from './AssetThumb';
 
@@ -31,7 +32,17 @@ export interface GridAsset extends PreviewAsset {
   missing?: boolean;
   /** 已经嵌进工程文件（卡片用蓝色区分） */
   embedded?: boolean;
+  /**
+   * v0.4.7 第 15 批（用户："素材的名称完全没有按照文件名来显示，貌似是一串生成的 UUID"）：
+   * 磁盘名必须是内容哈希（去重 + 引用稳定），所以另存一份**原始文件名**给人看。
+   */
+  originalName?: string;
+  /** 显示名 = 原始文件名，同名不同内容用「名字 (2)」区分；旧素材回落成 name */
+  displayName?: string;
 }
+
+/** 卡片上给人看的名字（磁盘哈希名只用于内部 key） */
+const nameOf = (a: GridAsset) => a.displayName || a.originalName || a.name;
 
 const PAGE = 36;
 
@@ -78,12 +89,14 @@ export function AssetGrid(props: {
   /** 末尾那个「＋」卡片（导入素材）；不传就不渲染 */
   onAdd?: () => void;
   addLabel?: string;
+  /** v0.4.7 第 15 批：右键"删除"这一项的文案（项目素材段是"从工程里移除"，语义不同） */
+  deleteLabel?: string;
   /** 挂到网格上的附加类（底部 / 左侧布局用） */
   className?: string;
 }) {
   const {
     items, onInsert, onPreview, onDelete, loading, emptyText, emptyHint,
-    selected, onToggleSelect, leaving, onEmbed, onUnembed, cols, onAdd, addLabel
+    selected, onToggleSelect, leaving, onEmbed, onUnembed, cols, onAdd, addLabel, deleteLabel
   } = props;
   const [shown, setShown] = useState(PAGE);
   const [menu, setMenu] = useState<{ x: number; y: number; asset: GridAsset } | null>(null);
@@ -104,7 +117,9 @@ export function AssetGrid(props: {
   const menuView = menu ?? menuLastRef.current;
 
   // ── v0.4.7 第 14 批：悬停信息卡（和元素面板的 hover 讲解卡同一类外观/节奏）──
-  const HOVER_DELAY = 260;
+  // 第 15 批（用户：「悬停信息卡要有进出动画，延迟改成 0.5 秒；已经显示出来后移到另一张卡上
+  // 切换内容不要重播进场动画；显示的时候右键要把信息卡收起来」）：
+  // 节奏改成与全程序统一的 HOVER_OPEN_MS / HOVER_CLOSE_MS，不再自造 260/220 两个数。
   const [hover, setHover] = useState<{ a: GridAsset; x: number; y: number; below: boolean } | null>(null);
   const hoverPresence = usePresence(Boolean(hover));
   const hoverLastRef = useRef<{ a: GridAsset; x: number; y: number; below: boolean } | null>(null);
@@ -127,15 +142,26 @@ export function AssetGrid(props: {
   const enterCard = (a: GridAsset, e: React.MouseEvent) => {
     window.clearTimeout(hoverCloseTimer.current);
     window.clearTimeout(hoverTimer.current);
+    // 右键菜单开着时不要再冒出来（用户：右键要把信息卡收起来）
+    if (menu) return;
     const el = e.currentTarget as HTMLElement;
-    // 已经有一张信息卡在场：换卡立即跟着换（用户要求"移到别的卡片也要对应显示"）
-    if (hoverView) { showInfo(a, el); return; }
-    hoverTimer.current = window.setTimeout(() => showInfo(a, el), HOVER_DELAY);
+    // 已经有一张信息卡在场：换卡立即跟着换（用户要求"移到别的卡片也要对应显示"），
+    // 而且**不重播进场动画** —— presence 状态一直是 open，只换内容。
+    // ⚠ 判据必须是 `hover`（当前真的开着），不能用 `hoverView`：那是"最后一份内容"，
+    //   卡片收起后它仍然非空 —— 用它判断会让第二次以后的悬停全都跳过 0.5 秒延迟。
+    if (hover) { showInfo(a, el); return; }
+    hoverTimer.current = window.setTimeout(() => showInfo(a, el), HOVER_OPEN_MS);
+  };
+  /** 立即收起（右键 / 离开网格都走这里；离开留一点宽限，右键不留） */
+  const closeInfoNow = () => {
+    window.clearTimeout(hoverTimer.current);
+    window.clearTimeout(hoverCloseTimer.current);
+    setHover(null);
   };
   const leaveCard = () => {
     window.clearTimeout(hoverTimer.current);
     window.clearTimeout(hoverCloseTimer.current);
-    hoverCloseTimer.current = window.setTimeout(() => setHover(null), 220);
+    hoverCloseTimer.current = window.setTimeout(() => setHover(null), HOVER_CLOSE_MS);
   };
   useEffect(() => () => {
     window.clearTimeout(hoverTimer.current);
@@ -241,12 +267,40 @@ export function AssetGrid(props: {
     );
   }
 
+  /**
+   * v0.4.7 第 15 批（用户："空的工程/全局素材段要有一个单独的加号卡片，点了就往这一段导入"）：
+   * 空态以前**提前 return**，把末尾那张「＋」卡片一起跳过了 —— 于是空工程根本没有导入入口。
+   * 现在空态也走进正常网格（只有加号卡片 + 一行说明），加号卡片才是导入的入口。
+   */
   if (items.length === 0) {
-    // 用户：「提示高度小一点，否则下面的全局素材都看不到」
     return (
-      <div className="asset-empty-mini">
-        <Icon name="image" size={14} />
-        <span>{emptyText ?? '这里还没有素材。'}{emptyHint ? <span className="asset-empty-hint">{emptyHint}</span> : null}</span>
+      <div className={'asset-grid-wrap' + (props.className ? ' ' + props.className : '')}>
+        <div
+          className="asset-gallery-grid"
+          style={cols ? ({ ['--asset-cols']: String(cols) } as React.CSSProperties) : undefined}
+          data-cols={cols || undefined}
+        >
+          {onAdd && (
+            <button
+              type="button"
+              className="asset-item asset-add-card is-empty-slot"
+              onClick={onAdd}
+              title={addLabel ?? '导入素材到这里'}
+              aria-label={addLabel ?? '导入素材'}
+            >
+              <span className="asset-thumb"><Icon name="plus" size={22} /></span>
+              <span className="asset-meta"><span className="asset-kind">导入素材…</span></span>
+            </button>
+          )}
+        </div>
+        {/* 说明放网格下方：用户要求「提示高度小一点，否则下面的全局素材都看不到」 */}
+        <div className="asset-empty-mini">
+          <Icon name="image" size={14} />
+          <span>
+            {emptyText ?? '这里还没有素材。'}
+            {emptyHint ? <span className="asset-empty-hint">{emptyHint}</span> : null}
+          </span>
+        </div>
       </div>
     );
   }
@@ -301,11 +355,14 @@ export function AssetGrid(props: {
               onMouseLeave={leaveCard}
               onContextMenu={(e) => {
                 e.preventDefault();
+                // 第 15 批（用户："信息卡显示的时候右键，要把信息卡收起来"）：
+                // 两者都是浮层，叠在一起会互相抢视线，右键即收。
+                closeInfoNow();
                 // 先按光标定位，尺寸等挂载后再量（不再写死 200×250）
                 setMenuFix(null);
                 setMenu({ x: e.clientX, y: e.clientY, asset: a });
               }}
-              title={`${a.name}${a.bytes ? '\n' + fmtSize(a.bytes) : ''}${a.refs ? `\n当前工程引用 ${a.refs} 处` : ''}${a.embedded ? '\n已嵌入工程文件' : ''}\n左键插入 · 右键更多`}
+              title={`${nameOf(a)}${a.bytes ? '\n' + fmtSize(a.bytes) : ''}${a.refs ? `\n当前工程引用 ${a.refs} 处` : ''}${a.embedded ? '\n已嵌入工程文件' : ''}\n左键插入 · 右键更多`}
             >
               <span className="asset-thumb">
                 <AssetThumb item={a} />
@@ -316,7 +373,7 @@ export function AssetGrid(props: {
               <span className="asset-meta">
                 {/* v0.4.7 第 14 批（用户："左下角的图片/视频/音频改成显示文件名称"）：
                     类型已经由缩略图 / 主题色区分，这里显示文件名，放不下用省略号。 */}
-                <span className="asset-kind" title={a.name}>{a.name}</span>
+                <span className="asset-kind" title={nameOf(a)}>{nameOf(a)}</span>
                 <span className="asset-size">{fmtSize(a.bytes)}</span>
               </span>
             </button>
@@ -356,10 +413,14 @@ export function AssetGrid(props: {
           }}
           role="tooltip"
         >
-          <div className="bc-info-card-title" title={hoverView.a.name}>{hoverView.a.name}</div>
+          <div className="bc-info-card-title" title={nameOf(hoverView.a)}>{nameOf(hoverView.a)}</div>
           <div className="bc-info-card-row"><b>类型</b>{KIND_LABEL[hoverView.a.kind] ?? '文件'}</div>
           <div className="bc-info-card-row"><b>大小</b>{fmtSize(hoverView.a.bytes) || '未知'}</div>
-          <div className="bc-info-card-row"><b>位置</b>{hoverView.a.missing ? '素材库里已找不到这个文件' : `素材库 data/cache/assets/${hoverView.a.name}`}</div>
+          <div className="bc-info-card-row"><b>状态</b>
+            {hoverView.a.missing
+              ? '文件已不在素材库里'
+              : (hoverView.a.embedded ? '已嵌入工程文件' : '仅在素材库里')}
+          </div>
           {typeof hoverView.a.refs === 'number' && (
             <div className="bc-info-card-row"><b>引用</b>{hoverView.a.refs > 0 ? `当前工程 ${hoverView.a.refs} 处` : '还没插到页面'}</div>
           )}
@@ -436,7 +497,7 @@ export function AssetGrid(props: {
               className="asset-menu-item is-danger"
               onClick={() => { const a = menuView.asset; setMenu(null); onDelete(a); }}
             >
-              <Icon name="trash" size={13} /> 删除素材
+              <Icon name="trash" size={13} /> {deleteLabel ?? '删除素材'}
             </button>
           )}
         </div>,

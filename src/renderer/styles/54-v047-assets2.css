@@ -255,10 +255,23 @@ html[data-bc-anim='off'] .bc-selbar { animation: none; }
 .asset-gallery-grid[data-cols] {
   grid-template-columns: repeat(var(--asset-cols, 8), minmax(0, 1fr));
   justify-content: stretch;
+  /* v0.4.7 第 15 批：卡片一律撑满自己那一格（不要再被居中 + 写死宽度限制住） */
+  justify-items: stretch;
 }
 /* 左侧布局里卡片是窄列，圆角/内边距收一点，别把文件名挤没 */
 .asset-gallery-grid.asset-cols-left .asset-item { padding: 4px; border-radius: 12px; }
 .asset-gallery-grid.asset-cols-bottom .asset-item { max-width: none; }
+
+/* v0.4.7 第 15 批：左栏最窄宽度下也要能用 —— 溢出链一路 `min-width:0`，
+   文件名/尺寸靠省略号收，绝不让卡片把容器撑出横向滚动条。 */
+.asset-gallery,
+.asset-grid-wrap,
+.asset-gallery-grid,
+.asset-grid-wrap.asset-cols-left,
+.asset-grid-wrap.asset-cols-bottom { min-width: 0; }
+.asset-gallery-grid .asset-item { min-width: 0; }
+.asset-meta { min-width: 0; overflow: hidden; }
+.asset-item .asset-size { flex: 0 0 auto; }
 
 /* ② 文件名 */
 .asset-meta { min-width: 0; }
@@ -292,17 +305,28 @@ html[data-bc-dark] .asset-item.is-audio { border-color: rgba(13, 148, 136, .55);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #2563eb 12%, transparent);
 }
 .asset-item.is-embedded::before { display: none; }
+/* v0.4.7 第 15 批（用户："已嵌入的角标样式坏了，蓝色胶囊变得特别高"）：
+   根因是这条伪元素只有 `left/bottom` 定位、没有固定高度也没有 `nowrap` ——
+   卡片一窄（左栏 2 列时约 100px），「已嵌入」三个字被挤成三行，
+   绝对定位的盒子按三行撑高，看起来就是一个很高的蓝色胶囊。
+   现在：定高 + 不换行 + 最大宽度夹住（超宽省略），跟卡片宽度无关。 */
 .asset-item.is-embedded::after {
   content: '已嵌入';
   position: absolute;
   left: 4px;
   bottom: 4px;
-  padding: 0 5px;
+  display: block;
+  max-width: calc(100% - 8px);
+  padding: 0 6px;
   border-radius: 999px;
   background: color-mix(in srgb, #2563eb 88%, #fff);
   color: #fff;
   font-size: 9px;
-  line-height: 13px;
+  line-height: 15px;
+  height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   letter-spacing: .02em;
   pointer-events: none;
 }
@@ -334,6 +358,13 @@ html[data-bc-dark] .asset-item.is-embedded {
   background: transparent;
 }
 .asset-add-card .asset-kind { color: inherit; font-size: 10.5px; text-align: center; }
+/* v0.4.7 第 15 批：空段里那张唯一的加号卡片（没有缩略图内容，但仍占一格） */
+.asset-add-card.is-empty-slot { min-height: 92px; }
+.asset-add-card.is-empty-slot .asset-thumb {
+  aspect-ratio: auto;
+  height: 46px;
+  max-height: 46px;
+}
 
 /* ⑥ 悬停信息卡（素材 / 元素面板共用这一类） */
 .bc-info-card {

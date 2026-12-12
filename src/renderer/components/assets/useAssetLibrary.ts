@@ -69,6 +69,8 @@ export function useAssetLibrary(): AssetLibraryState {
   const scene = useScene((s) => s.scene);
   const [items, setItems] = useState<GridAsset[]>([]);
   const [loading, setLoading] = useState(true);
+  /** 磁盘名 → 显示名（素材文件丢失后，缺失卡片还能显示当初的文件名） */
+  const nameMemo = useRef<Map<string, string>>(new Map());
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -76,12 +78,21 @@ export function useAssetLibrary(): AssetLibraryState {
       const list = await window.bc.listAssets();
       setItems((Array.isArray(list) ? list : []).map((a) => ({
         name: a.name,
+        // v0.4.7 第 15 批：卡片上显示**原始文件名**，磁盘哈希名只当 key 用
+        originalName: a.originalName || a.name,
+        displayName: a.displayName || a.originalName || a.name,
         url: a.url,
         thumbUrl: a.thumbUrl ?? null,
         bytes: a.bytes,
         mtime: a.mtime,
         kind: a.kind
       })));
+      // 记一份「磁盘名 → 显示名」：素材文件被人从磁盘删掉后，缺失卡片仍能显示当初的文件名
+      // （否则用户看到的就是一串哈希，根本认不出丢的是哪张图）。
+      const memo = nameMemo.current;
+      for (const a of Array.isArray(list) ? list : []) {
+        memo.set(a.name, a.displayName || a.originalName || a.name);
+      }
     } catch {
       setItems([]);
     } finally {
@@ -141,6 +152,7 @@ export function useAssetLibrary(): AssetLibraryState {
       const hit = byName.get(name);
       if (hit) return { ...hit, refs: count, embedded: embeddedNames.has(name) };
       // 引用了但库里没有 → 缺失卡片；嵌入名单里有但库里没了 → 仍然很可能是缺失
+      const remembered = nameMemo.current.get(name);
       return {
         name,
         url: '',
@@ -148,7 +160,8 @@ export function useAssetLibrary(): AssetLibraryState {
         kind: 'other' as const,
         missing: true,
         refs: count,
-        embedded: embeddedNames.has(name)
+        embedded: embeddedNames.has(name),
+        ...(remembered ? { originalName: remembered, displayName: remembered } : {})
       };
     });
 
