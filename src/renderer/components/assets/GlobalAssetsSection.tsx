@@ -16,7 +16,7 @@ import { AssetLightbox } from './AssetLightbox';
 import { SelectionBar, SelectToggle } from './SelectionBar';
 import { useAssetLibrary } from './useAssetLibrary';
 import { clearAssetReferences, deleteAssetFromLibrary } from '@lib/assetOps';
-import { DEFAULT_COMPRESS_MB, readCompressThresholdMB, writeCompressThresholdMB } from '@lib/assetPrefs';
+import { DEFAULT_COMPRESS_MB, readCompressThresholdMB, writeCompressThresholdMB, readAssetCols, writeAssetCols, assetColsRange } from '@lib/assetPrefs';
 
 const fmtSize = (n: number) => {
   const b = Number(n) || 0;
@@ -35,6 +35,9 @@ export function GlobalAssetsSection() {
   const [selected, setSelected] = useState<string[]>([]);
   const [selectMode, setSelectMode] = useState(false);
   const [threshold, setThreshold] = useState(() => String(readCompressThresholdMB()));
+  // v0.4.7 第 14 批：底部 / 左侧的每行素材数分开设置（数字输入，不要选择框）
+  const [colsBottom, setColsBottom] = useState(() => String(readAssetCols('bottom')));
+  const [colsLeft, setColsLeft] = useState(() => String(readAssetCols('left')));
 
   const toggleSelect = useCallback((name: string) => {
     // 用户第 13 批的规范：手动清到 0 个 → 自动退出多选
@@ -157,6 +160,57 @@ export function GlobalAssetsSection() {
             onClick={() => { setThreshold(String(DEFAULT_COMPRESS_MB)); writeCompressThresholdMB(DEFAULT_COMPRESS_MB); }}
             title="恢复默认 0.5 MB"
           >恢复默认</button>
+        </div>
+      </div>
+
+      <div className="fluent-card">
+        <div className="fluent-card-icon"><Icon name="layout" /></div>
+        <div className="fluent-card-info">
+          <div className="fluent-card-title">素材每行显示多少个</div>
+          <div className="fluent-card-desc">
+            底部面板与左侧面板分开设置，直接填数字（不是选择框）。列数会撑满整行，
+            右侧不再留一块塞不下下一张卡片的空白。
+          </div>
+        </div>
+        <div className="fluent-card-ctrl asset-threshold-ctrl">
+          <label className="asset-threshold-field" title={`底部布局：${assetColsRange('bottom')[0]}~${assetColsRange('bottom')[1]} 个`}>
+            <span className="asset-threshold-unit">底部</span>
+            <input
+              className="asset-threshold-input"
+              type="number"
+              min={assetColsRange('bottom')[0]}
+              max={assetColsRange('bottom')[1]}
+              step="1"
+              aria-label="底部素材每行显示多少个"
+              value={colsBottom}
+              onChange={(e) => setColsBottom(e.target.value)}
+              onBlur={() => {
+                const n = writeAssetCols('bottom', Number(colsBottom));
+                setColsBottom(String(n));
+                showToast(`底部素材每行 ${n} 个`);
+              }}
+            />
+            <span className="asset-threshold-unit">个</span>
+          </label>
+          <label className="asset-threshold-field" title={`左侧布局：${assetColsRange('left')[0]}~${assetColsRange('left')[1]} 个`}>
+            <span className="asset-threshold-unit">左侧</span>
+            <input
+              className="asset-threshold-input"
+              type="number"
+              min={assetColsRange('left')[0]}
+              max={assetColsRange('left')[1]}
+              step="1"
+              aria-label="左侧素材每行显示多少个"
+              value={colsLeft}
+              onChange={(e) => setColsLeft(e.target.value)}
+              onBlur={() => {
+                const n = writeAssetCols('left', Number(colsLeft));
+                setColsLeft(String(n));
+                showToast(`左侧素材每行 ${n} 个`);
+              }}
+            />
+            <span className="asset-threshold-unit">个</span>
+          </label>
         </div>
       </div>
 
