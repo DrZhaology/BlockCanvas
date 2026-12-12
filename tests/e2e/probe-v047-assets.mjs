@@ -86,6 +86,25 @@ async function main() {
   ok('全局素材读到了预置的 42 个文件', panel.secs[1] && panel.secs[1].count === '42', JSON.stringify(panel.secs[1]));
   ok('缩略图真的渲染出来了', panel.firstThumb === true, String(panel.firstThumb));
 
+  // ── ①b v0.4.7 第 14 批：网格按设置列数铺满，右侧不留"塞不下下一张卡"的空白 ──
+  const gridFill = await win.evaluate(() => {
+    const grid = document.querySelector('.asset-section:nth-of-type(2) .asset-gallery-grid')
+      || document.querySelector('.asset-gallery-grid');
+    if (!grid) return null;
+    const cs = getComputedStyle(grid);
+    const tracks = cs.gridTemplateColumns.split(' ').filter(Boolean).map((v) => parseFloat(v) || 0);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const used = tracks.reduce((n, w) => n + w, 0) + gap * Math.max(0, tracks.length - 1);
+    return {
+      cols: tracks.length,
+      width: Math.round(grid.getBoundingClientRect().width),
+      leftover: Math.round(grid.getBoundingClientRect().width - used)
+    };
+  });
+  ok('底部素材网格列数 = 设置值（默认 8 列）', gridFill?.cols === 8, JSON.stringify(gridFill));
+  ok('8 列正好铺满整行（右侧没有剩余空白）',
+    Boolean(gridFill) && Math.abs(gridFill.leftover) <= 2, JSON.stringify(gridFill));
+
   // ── ② 无限滚动：首屏只挂 36 个，滚一下就追加 ───────────────────────
   const firstBatch = panel.items;
   ok('首屏按批次加载（没有一次性把 42 个全挂上）', firstBatch >= 36 && firstBatch < 42, String(firstBatch));

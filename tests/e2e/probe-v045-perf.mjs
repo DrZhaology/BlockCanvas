@@ -138,8 +138,11 @@ async function main() {
   check('C补6 素材库分批渲染（60 个素材不会一次全挂上 DOM）',
     gallery.items > 0 && gallery.items <= 40 && gallery.hasMore,
     `渲染 ${gallery.items} 个，可继续加载=${gallery.hasMore}`);
-  check('C补6 素材缩略图懒加载 + 视口外不排版',
-    gallery.imgs > 0 && gallery.lazyImgs === gallery.imgs && gallery.cv === 'auto',
+  // v0.4.7 第 14 批：`content-visibility: auto` + 固定 contain-intrinsic-size 被删了 ——
+  // 它的占位尺寸与真实卡片高度不一致，拖面板宽度时栅格总高算错、素材"消失/抽搐"。
+  // 懒加载仍然靠 <img loading="lazy"> + 256px 缩略图缓存。
+  check('C补6 素材缩略图懒加载（不再用 content-visibility 固定占位）',
+    gallery.imgs > 0 && gallery.lazyImgs === gallery.imgs && gallery.cv !== 'auto',
     `lazy ${gallery.lazyImgs}/${gallery.imgs}，content-visibility=${gallery.cv}`);
 
   // ---------- C补11：选中不再闪烁 ----------

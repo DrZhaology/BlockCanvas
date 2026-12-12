@@ -92,20 +92,25 @@ async function main() {
   check('刚插入的音频是选中态 → 外壳里露出真 audio 且带 src',
     !!dom.audio && dom.audio.controls && dom.audio.src.includes('tone.mp3'),
     JSON.stringify(dom.audio));
-  // 取消选中 → 外壳退回"♪ 音频"占位条（不挂真 audio，点击才不会被控件吃掉）
+  // 取消选中 → 外壳退回"♪ 音频"占位条。
+  // v0.4.7 第 14 批（用户："放着放着就从头开始"）：真实的 <audio> **不再卸载**，
+  // 改成常挂 + CSS 隐藏 —— 卸载会让播放进度归零。所以这里断言"元素还在、但不可见"。
   await win.evaluate(() => window.__sceneStore.getState().selectElement(null));
   await sleep(450);
   const deselected = await win.evaluate(() => {
     const slot = document.querySelector('.canvas .bc-audio-slot');
+    const au = slot?.querySelector('audio');
     return {
       hasSlot: !!slot,
       isReal: !!slot && slot.classList.contains('is-real'),
-      innerAudio: !!slot?.querySelector('audio'),
+      innerAudio: !!au,
+      audioHidden: au ? getComputedStyle(au).display === 'none' : false,
       h: slot ? Math.round(slot.getBoundingClientRect().height) : 0
     };
   });
-  check('未选中时外壳只显示占位条（不挂真 audio），且仍然可见可点',
-    deselected.hasSlot && deselected.isReal === false && deselected.innerAudio === false && deselected.h > 10,
+  check('未选中时外壳显示占位条；audio 仍挂在 DOM 里但被隐藏（保住播放进度）',
+    deselected.hasSlot && deselected.isReal === false
+      && deselected.innerAudio === true && deselected.audioHidden === true && deselected.h > 10,
     JSON.stringify(deselected));
 
   // 图层树能标出这两个元素（说明类型系统认得它们）

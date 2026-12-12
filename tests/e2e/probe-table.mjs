@@ -82,15 +82,15 @@ async function main() {
 
   const read = () => win.evaluate(READ_TABLE);
 
-  // ============ 0. 元素面板 hover 讲解卡：0.5s（原来 1 秒，体感太慢） ============
+  // ============ 0. 元素面板 hover 讲解卡：0.26s（v0.4.7 第 14 批把阈值放宽了） ============
   const eb0 = win.locator('.element-panel .element-btn').first();
   await eb0.hover();
-  await sleep(260);
-  ok('元素按钮悬停未满 0.5s 不弹讲解卡',
+  await sleep(150);
+  ok('元素按钮悬停未满 0.26s 不弹讲解卡',
     (await win.locator('.ele-tip').count()) === 0,
     `tip=${await win.locator('.ele-tip').count()}`);
   await sleep(500);
-  ok('元素按钮悬停 0.5s 后浮出讲解卡', (await win.locator('.ele-tip').count()) === 1);
+  ok('元素按钮悬停 0.26s 后浮出讲解卡', (await win.locator('.ele-tip').count()) === 1);
   await win.mouse.move(4, 4);
   await sleep(300);
 

@@ -1035,12 +1035,15 @@
   align-content: start;
   width: 100%;
 }
-/* 底部布局：面板是横条，素材网格应该横向铺满（而不是缩成一列） */
-.workspace[data-layout='bottom'] .asset-gallery-grid {
+/* 底部布局：面板是横条，素材网格应该横向铺满（而不是缩成一列）。
+   v0.4.7 第 14 批：只在**没有显式列数**时生效。设置里一旦给了 --asset-cols，
+   就交给 54-v047-assets2.css 的 `repeat(var(--asset-cols), minmax(0,1fr))` 撑满，
+   否则这条 auto-fill（特异性更高）会把列数覆盖回 5 列、右边留一大块空白。 */
+.workspace[data-layout='bottom'] .asset-gallery-grid:not([data-cols]) {
   grid-template-columns: repeat(auto-fill, minmax(96px, 112px));
   justify-content: start;
 }
-.workspace[data-layout='bottom'] .asset-item { max-width: 112px; }
+.workspace[data-layout='bottom'] .asset-gallery-grid:not([data-cols]) .asset-item { max-width: 112px; }
 .asset-item {
   display: flex;
   flex-direction: column;

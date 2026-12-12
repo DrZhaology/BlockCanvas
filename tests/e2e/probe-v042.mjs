@@ -382,6 +382,10 @@ async function main() {
     const tab = win.locator('.project-tab-bar .tab-item.active').first();
     await tab.hover({ timeout: 4000 }).catch(() => {});
     await sleep(150);
+    // v0.4.7 第 14 批：未保存标签的 × 只在指针进到指示槽（圆点本身）时才出现，
+    // 浮在卡片别处保持圆点 —— 所以这里必须先 hover 槽位，再点关闭叉。
+    await tab.locator('.tab-indicator-slot').hover({ timeout: 4000 }).catch(() => {});
+    await sleep(120);
     await tab.locator('.tab-close-btn').click({ timeout: 4000 }).catch(() => {});
   };
   // v0.4.6：关闭标签的二次确认从 native confirm 换成应用内确认卡

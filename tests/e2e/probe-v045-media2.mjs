@@ -58,16 +58,18 @@ async function main() {
     const slot = document.querySelector('.canvas .bc-audio-slot');
     return {
       videoControls: v ? v.hasAttribute('controls') : null,
-      // v0.4.5 第 15 批：音频在编辑器里由 `.bc-audio-slot` 外壳承载，
-      // 未选中时**不渲染 <audio>**（UA 规则让它 display:none，且原生控件会吃掉点击）
+      // v0.4.5 第 15 批：音频在编辑器里由 `.bc-audio-slot` 外壳承载。
+      // v0.4.7 第 14 批：未选中时 **audio 仍然挂在 DOM 里**（卸载会让播放进度归零 ——
+      // 用户报的"放着放着就从头开始"），只是被 CSS 隐藏（display:none 不会暂停音频）。
       audioPresent: !!a,
+      audioHidden: a ? getComputedStyle(a).display === 'none' : false,
       slotPresent: !!slot,
       slotControls: slot ? !!slot.querySelector('audio[controls]') : null,
       videoPreload: v ? v.getAttribute('preload') : null
     };
   });
   check('C补8 未选中时音频仍然可见（渲染成 .bc-audio-slot 占位条，点它就选中）',
-    unselected.slotPresent === true && unselected.audioPresent === false,
+    unselected.slotPresent === true && unselected.audioPresent === true && unselected.audioHidden === true,
     JSON.stringify(unselected));
   check('C补2 未选中时视频也保持可见（不挂控制条，但保留画面）',
     unselected.videoControls === false, `video controls=${unselected.videoControls}`);
