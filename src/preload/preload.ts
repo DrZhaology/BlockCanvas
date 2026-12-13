@@ -14,16 +14,37 @@ contextBridge.exposeInMainWorld('bc', {
    */
   quietLaunch: process.env['BC_NO_FOCUS'] === '1',
 
+  /**
+   * v0.4.7 第 18 批：是不是"无人值守导出"（探针用的两个自动化出口）。
+   *
+   * 渲染层需要知道这件事：导出前那句「要不要导出素材文件」是三选一弹窗，
+   * 无人值守时没人点它 → 探针会一直卡在等 `.bc-confirm`。
+   * 所以自动化出口一旦设了，就直接用工程里记住的素材策略，不弹这个问。
+   */
+  autoExport: Boolean(process.env['BC_AUTO_EXPORT_PATH'] || process.env['BC_AUTO_EXPORT_DIR']),
+
   // 导出与网页管理
   exportHTML: (html: string, defaultName?: string) =>
     ipcRenderer.invoke('export:html', html, defaultName),
   exportHTMLWithProject: (html: string, scene: unknown, defaultName?: string, projectName?: string) =>
     ipcRenderer.invoke('export:html-with-project', html, scene, defaultName, projectName),
-  /** v0.4.5：导出为网站文件夹（index.html + assets/，按导出位置重算相对路径；是一条任务） */
-  exportSite: (payload: { html: string; scene: unknown; projectName?: string; projectPath?: string; pages?: { path: string; html: string }[] }) =>
+  /**
+   * v0.4.5：导出为网站文件夹（按导出位置重算相对路径；是一条任务）。
+   * v0.4.7 第 18 批：payload 多了 `site`（网站结构：素材目录/是否按类型分/要不要带素材）
+   * 与 `clean`（覆盖旧导出）。页面 `path` 现在允许子目录。
+   */
+  exportSite: (payload: {
+    html: string; scene: unknown; projectName?: string; projectPath?: string;
+    pages?: { id?: string; path: string; html: string }[];
+    site?: Partial<import('../shared/siteMap').SiteConfig>;
+    clean?: boolean;
+  }) =>
     ipcRenderer.invoke('export:site', payload),
   /** v0.4.5：这个工程上次导出到哪（按钮/提示上显示用） */
   exportLastDir: (key: string) => ipcRenderer.invoke('export:last-dir', key),
+  /** v0.4.7 第 18 批：只选一个文件夹（网站结构面板的「绑定文件夹」，不触发导出） */
+  pickExportDir: (opts?: { title?: string; defaultPath?: string }) =>
+    ipcRenderer.invoke('export:pick-dir', opts),
   previewOpen: (html: string) =>
     ipcRenderer.invoke('preview:open', html),
 

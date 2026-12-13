@@ -16,13 +16,13 @@
 //   直接取消出场、遮罩原地留着只换内容。所以连续弹窗时**遮罩从头到尾只有一层**。
 // ============================================================================
 import { useEffect, useRef, useState } from 'react';
-import { onConfirmRequest, type ConfirmOptions } from '@lib/appConfirm';
+import { onConfirmRequest, type ConfirmOptions, type ConfirmChoice } from '@lib/appConfirm';
 import { usePresence } from '@lib/motion';
 import { useOverlayScrim } from '@lib/overlay';
 
 interface PendingConfirm extends ConfirmOptions {
   id: number;
-  resolve: (v: boolean) => void;
+  resolve: (v: ConfirmChoice) => void;
 }
 
 export function ConfirmHost() {
@@ -35,7 +35,7 @@ export function ConfirmHost() {
     setQueue((q) => (q.some((x) => x.id === req.id) ? q : [...q, { ...req, resolve }]));
   }), []);
 
-  const finish = (v: boolean) => {
+  const finish = (v: ConfirmChoice) => {
     if (!cur) return;
     cur.resolve(v);
     setQueue((q) => q.filter((x) => x.id !== cur.id));
@@ -52,7 +52,7 @@ export function ConfirmHost() {
         e.stopPropagation();
         setQueue((q) => {
           const head = q[0];
-          if (head) head.resolve(false);
+          if (head) head.resolve('cancel');
           return q.slice(1);
         });
       }
@@ -90,13 +90,20 @@ export function ConfirmHost() {
             ref={primaryRef}
             type="button"
             className={'bc-confirm-btn ' + (view.danger ? 'is-danger' : 'is-primary')}
-            onClick={() => finish(true)}
+            onClick={() => finish('ok')}
             disabled={!cur}
           >
             {view.okText || '确定'}
           </button>
+          {/* 第三颗按钮（v0.4.7 第 18 批）：只有 appChoose() 传了 altText 才会出现。
+              放在主键与取消之间 —— "另一条出路"夹在"确认"和"取消"中间最不容易误点。 */}
+          {view.altText && (
+            <button type="button" className="bc-confirm-btn" onClick={() => finish('alt')} disabled={!cur}>
+              {view.altText}
+            </button>
+          )}
           {!single && (
-            <button type="button" className="bc-confirm-btn" onClick={() => finish(false)} disabled={!cur}>
+            <button type="button" className="bc-confirm-btn" onClick={() => finish('cancel')} disabled={!cur}>
               {view.cancelText || '取消'}
             </button>
           )}

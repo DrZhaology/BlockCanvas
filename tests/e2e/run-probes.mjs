@@ -134,7 +134,9 @@ const PROBES = [
   'probe-v047-assoc',
   // v0.4.7 第 17 批：手机端适配契约（页栏开关 / 三板块按钮位置 / 素材三列 / 模板单列 /
   // 会话页当前页焦点 + 新建页动画 / 返回首页）
-  'probe-v047-pt17'
+  'probe-v047-pt17',
+  // v0.4.7 第 18 批：网站结构（页面/素材目录结构 + a 标签相对链接 + 导出文件夹 + 覆盖清理）
+  'probe-v047-site'
 ];
 
 const args = process.argv.slice(2);

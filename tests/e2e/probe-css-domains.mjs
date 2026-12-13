@@ -219,11 +219,14 @@ function main() {
   //     约 -1.0KB 已抵扣）→ 实测 765.9KB。上限随之上调到 770KB（余量 4.1KB），
   //     同时本轮把 36/52/07 里约 1.3KB 的冗余注释压掉 —— 抬数字只给了 5KB，其余靠自己瘦身。
   //   · 第 17 批：新增 59（手机端适配全套：页栏/面板/会话卡片/口袋按钮，11.4KB，其中注释约 3KB）
-  //     → 实测 778.4KB。上限调到 786KB（只给 8KB，余量 7.6KB）：下一轮要动样式先看这里，
-  //     能复用 .elem-*/.sess-*/.page-* 就别再造一套。
+  //     → 实测 778.4KB。上限调到 786KB（只给 8KB，余量 7.6KB）。
+  //   · 第 18 批：新增 60（网站结构面板 + 入口按钮 + 手机端原型，10.0KB，其中注释约 2.6KB）
+  //     → 实测 788.4KB。上限调到 792KB（只给 6KB）。
+  //     ⚠ 下一轮动样式前先看这里：面板类样式优先复用 `.bc-sitemap-*` 的骨架，
+  //     别再为"另一个弹窗"复制一遍遮罩/头部/底部三段。
   const total = files.reduce((n, f) => n + readFileSync(join(CSS_DIR, f)).length, 0);
-  check('样式总量在合理范围（< 786KB，防重复堆叠）',
-    total < 786 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
+  check('样式总量在合理范围（< 792KB，防重复堆叠）',
+    total < 792 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
 
   console.log(`\n===== ${pass}/${pass + fail} 通过 =====`);
   if (fail) process.exitCode = 1;

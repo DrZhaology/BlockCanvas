@@ -179,6 +179,20 @@ export function PageCardsStrip(props: {
         <span className="page-cards-status-text">{dirty ? '未保存' : '已保存'}</span>
       </div>
 
+      {/* v0.4.7 第 18 批（用户：「在多页面项目的标签页的未保存那个显示状态的地方新增一个按钮，
+          网站结构」）：紧挨保存状态放一颗入口，打开统一的"网站结构"面板。
+          只有多页项目才有这条卡片栏，所以不需要额外判断。 */}
+      <button
+        className="page-cards-site"
+        type="button"
+        title="网站结构：每个页面导出成哪个文件夹、素材放在哪个目录"
+        aria-label="网站结构"
+        onClick={() => window.dispatchEvent(new CustomEvent('bc:open-sitemap'))}
+      >
+        <Icon name="folderTree" size={13} />
+        <span>网站结构</span>
+      </button>
+
       <div className="page-cards-strip bc-hscroll" role="tablist" aria-label="页面" ref={listRef}>
         {pages.map((p, idx) => {
           const isActive = p.id === activeId;

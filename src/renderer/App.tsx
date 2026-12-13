@@ -48,6 +48,8 @@ import { TabCloseGuard } from '@comp/TabCloseGuard';
 import { ConfirmHost } from '@comp/ConfirmHost';
 import { OverlayScrim } from '@comp/OverlayScrim';
 import { BackupModal } from '@comp/BackupModal';
+// v0.4.7 第 18 批：网站结构（页面与素材放进导出文件夹的哪里）+ 导出到文件夹
+import { SiteMapModal } from '@comp/SiteMapModal';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
@@ -417,6 +419,19 @@ export default function App() {
   }, [switchView]);
   const [showAbout, setShowAbout] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  /**
+   * 「网站结构」面板（v0.4.7 第 18 批）。
+   *
+   * 入口不挂在每个页面上（用户：「不要给每个多页面项目的标签页新增一些功能，这样配置很麻烦」）：
+   * 只有一处 —— 多页项目的卡片栏里那颗「网站结构」。它通过 `bc:open-sitemap`
+   * 事件把面板叫出来（与 `bc:new-page` / `bc:open-backup` 同一套跨组件通路）。
+   */
+  const [sitemapOpen, setSitemapOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setSitemapOpen(true);
+    window.addEventListener('bc:open-sitemap', onOpen);
+    return () => window.removeEventListener('bc:open-sitemap', onOpen);
+  }, []);
   const [pocketExpanded, setPocketExpanded] = useState(() => {
     try {
       return localStorage.getItem('bc-elem-tab') === 'templates' && localStorage.getItem('bc-pocket-expanded') === 'true';
@@ -1281,6 +1296,8 @@ export default function App() {
       <ConfirmHost />
       {/* v0.4.7 第 13 批：导入 .bcbak 改成全局弹窗（设置页 / 菜单 / 双击文件都走它） */}
       <BackupModal />
+      {/* v0.4.7 第 18 批：网站结构面板（多页项目的页面/素材 → 导出文件夹结构） */}
+      <SiteMapModal open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}
       <LoadingScreen />

@@ -1,0 +1,294 @@
+/* ============================================================================
+   BlockCanvas · v0.4.7 第 18 批：网站结构面板 + 导出到文件夹
+   ----------------------------------------------------------------------------
+   用户口述：「做一个类似文件资源管理器的，然后可以设置各个页面放在具体文件夹的哪个结构。
+   注意设置完了这个结构后续用 a 标签来关联页面的话，相对位置不要错了。
+   同时素材库的文件也能控制放在哪个文件夹。」
+
+   面板形态（同一份 DOM，两种外壳）：
+     · 宽屏（split）= 居中对话框 `.bc-sitemap`：树 + 顶部素材目录 + 底部绑定/导出；
+     · 手机（stack）= 全屏抽屉 `.bc-sitemap.is-pt`：整屏、底部按钮贴住安全区
+       （这一版是**原型**，等用户回来定 UI 终稿）。
+   动画复用 52 号分片的 `.bc-mx-scrim` / `.bc-mx-dialog`（只加类、不写新的进出场）。
+   ============================================================================ */
+
+/* ---------- 入口按钮：多页卡片栏里的「网站结构」（紧挨保存状态） ---------- */
+.page-cards-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  margin-left: 8px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 999px;
+  background: var(--surface-2, #fff);
+  color: var(--text-2, #475569);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              background-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.page-cards-site:hover {
+  border-color: var(--accent, #1e88e5);
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+  color: var(--accent, #1e88e5);
+}
+.page-cards-site:active { transform: scale(.97); }
+html[data-bc-dark] .page-cards-site { background: #1b2231; border-color: #2a3444; color: #a8b4c6; }
+html[data-bc-dark] .page-cards-site:hover { color: #4c9ff0; border-color: #3b82f6; background: rgba(76, 159, 240, .12); }
+
+/* ---------- 遮罩 / 对话框骨架 ---------- */
+.bc-sitemap-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 6500; /* 与页面卡片 6500 / 备份面板同档；确认框 9998 永远在上 */
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.bc-sitemap {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 94vw);
+  max-height: min(660px, 88vh);
+  min-height: 380px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-5, 24px);
+  background: var(--bg-panel, #fff);
+  box-shadow: 0 24px 60px rgba(8, 12, 20, .3);
+  overflow: hidden;
+}
+
+/* ---------- 头部 ---------- */
+.bc-sitemap-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 14px 16px 12px 18px;
+  border-bottom: 1px solid var(--line, #e5e7eb);
+}
+.bc-sitemap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text, #1f2937);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.bc-sitemap-title svg { color: var(--accent, #1e88e5); }
+.bc-sitemap-project {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2, #475569);
+  font-size: 12px;
+}
+.bc-sitemap-count { color: var(--text-3, #94a3b8); font-size: 11.5px; }
+.bc-sitemap-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3, #94a3b8);
+  cursor: pointer;
+}
+.bc-sitemap-x:hover { background: var(--hover, rgba(15, 23, 42, .06)); color: var(--danger, #dc2626); }
+
+/* ---------- 素材目录条 ---------- */
+.bc-sitemap-dirbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  flex: 0 0 auto;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line, #e5e7eb);
+  background: var(--surface-1, #f8fafc);
+}
+.bc-sitemap-field { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2, #475569); }
+.bc-sitemap-input {
+  height: 26px;
+  min-width: 120px;
+  padding: 0 9px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2937);
+  font: inherit;
+  font-size: 12px;
+}
+.bc-sitemap-input:focus { border-color: var(--accent, #1e88e5); outline: none; }
+.bc-sitemap-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2, #475569); cursor: pointer; }
+.bc-sitemap-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent, #1e88e5); }
+.bc-sitemap-hint { color: var(--text-3, #94a3b8); font-size: 11.5px; }
+
+/* ---------- 树 ---------- */
+.bc-sitemap-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+}
+.bc-sitemap-rows.is-anim .bc-sitemap-row {
+  /* 每一行错峰淡入（用户要求新 UI 必须有动画）。时长/c缓动走 token，
+     关掉动画时 29 号分片的全局规则会把它压成瞬间。 */
+  animation: bcSitemapRowIn var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)) backwards;
+  animation-delay: calc(var(--i, 0) * 14ms);
+}
+@keyframes bcSitemapRowIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.bc-sitemap-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text, #1f2937);
+}
+.bc-sitemap-row:hover { background: var(--hover, rgba(15, 23, 42, .05)); }
+.bc-sitemap-row.is-dir { color: var(--text-2, #475569); font-weight: 600; min-height: 26px; }
+.bc-sitemap-row.is-asset { color: var(--text-2, #475569); }
+.bc-sitemap-row.is-editing { background: var(--hover-accent, rgba(30, 136, 229, .08)); }
+.bc-sitemap-ico { display: inline-flex; flex: 0 0 auto; color: var(--text-3, #94a3b8); }
+.bc-sitemap-row.is-dir .bc-sitemap-ico { color: #f0a020; }
+.bc-sitemap-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 路径是一颗"看起来像文字、其实是按钮"的块：点它才进入编辑（鼠标用户更顺手） */
+.bc-sitemap-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3, #94a3b8);
+  font-family: var(--bc-font-mono, monospace);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: text;
+}
+.bc-sitemap-path:hover { border-color: var(--border, #e2e8f0); background: var(--bg-panel, #fff); color: var(--accent, #1e88e5); }
+.bc-sitemap-path.is-static { cursor: default; pointer-events: none; }
+.bc-sitemap-input.is-row { flex: 1 1 auto; height: 24px; font-family: var(--bc-font-mono, monospace); font-size: 11.5px; }
+.bc-sitemap-empty { padding: 24px; text-align: center; color: var(--text-3, #94a3b8); font-size: 12.5px; }
+
+/* ---------- 体检条 ---------- */
+.bc-sitemap-problems {
+  flex: 0 0 auto;
+  max-height: 92px;
+  overflow-y: auto;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line, #e5e7eb);
+  background: var(--surface-1, #f8fafc);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.bc-sitemap-problems .is-error { color: var(--danger, #dc2626); }
+.bc-sitemap-problems .is-warn { color: #b45309; }
+
+/* ---------- 底部：绑定 + 导出 ---------- */
+.bc-sitemap-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line, #e5e7eb);
+}
+.bc-sitemap-bind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--text-3, #94a3b8);
+  font-size: 11.5px;
+}
+.bc-sitemap-bind-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-sitemap-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.bc-sitemap-btn {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 999px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2937);
+  font: inherit;
+  font-size: 12.5px;
+  /* 按钮文字**不许换行**：手机端底部那排按钮曾经被挤成"选择文 / 件夹"两行（截图复核发现） */
+  white-space: nowrap;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              background-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.bc-sitemap-btn:hover { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.bc-sitemap-btn.is-ghost { height: 26px; padding: 0 10px; font-size: 11.5px; }
+.bc-sitemap-btn.is-primary {
+  border-color: var(--accent, #1e88e5);
+  background: var(--accent, #1e88e5);
+  color: #fff;
+  font-weight: 600;
+}
+.bc-sitemap-btn.is-primary:hover { filter: brightness(1.05); color: #fff; }
+.bc-sitemap-btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+
+/* ---------- 手机端原型（stack）：整屏抽屉，按钮贴底 ---------- */
+.bc-sitemap.is-pt {
+  width: 100vw;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.bc-sitemap-scrim.is-pt-scrim { padding: 0; }
+.bc-sitemap.is-pt .bc-sitemap-head { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+.bc-sitemap.is-pt .bc-sitemap-foot {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  flex-wrap: wrap;
+}
+.bc-sitemap.is-pt .bc-sitemap-bind { flex: 1 1 100%; }
+.bc-sitemap.is-pt .bc-sitemap-actions { flex: 1 1 100%; justify-content: flex-end; }
+.bc-sitemap.is-pt .bc-sitemap-row { min-height: 38px; font-size: 13px; }
+.bc-sitemap.is-pt .bc-sitemap-btn { height: 38px; padding: 0 18px; font-size: 13px; }
+
+/* 深色：面板底/边框跟着语义变量走（等语义层落地后可删这两条） */
+html[data-bc-dark] .bc-sitemap { background: #151b28; border-color: #2a3444; }
+html[data-bc-dark] .bc-sitemap-dirbar,
+html[data-bc-dark] .bc-sitemap-problems { background: #131926; border-color: #26303f; }
+html[data-bc-dark] .bc-sitemap-head,
+html[data-bc-dark] .bc-sitemap-foot { border-color: #26303f; }
+html[data-bc-dark] .bc-sitemap-row:hover { background: rgba(255, 255, 255, .06); }
+html[data-bc-dark] .bc-sitemap-input { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
+html[data-bc-dark] .bc-sitemap-btn { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
+html[data-bc-dark] .bc-sitemap-btn.is-primary { background: #1e88e5; border-color: #1e88e5; color: #fff; }

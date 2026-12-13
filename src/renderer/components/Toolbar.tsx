@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useMemo, Fragment } from 'react';
 import { useScene } from '@store/sceneStore';
 import { exportHTML, type ExportResult } from '@lib/exporter';
-import { useTabStore } from '@store/tabStore';
 import type { SceneElement } from '@lib/types';
 import {
   useToolbar, dockOf, getSortedItems,
@@ -16,7 +15,8 @@ import { AnchoredPanel } from './AnchoredPanel';
 import { PortraitToolbar } from './portrait/PortraitToolbar';
 import { TaskButton } from './TaskButton';
 import { appAlert } from '@lib/appConfirm';
-import { pageCount, collectPages } from '@shared/scenePages';
+// v0.4.7 第 18 批：导出的统一入口（网站结构面板与工具栏共用同一条流程）
+import { exportSiteFolder } from '@lib/siteExport';
 import { Icon, resolveIconName, type IconName } from './Icon';
 
 // BlockCanvas · 顶部工具栏（全按钮自由池 + 二级工具组）
@@ -155,60 +155,14 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   const exportNow = async () => {
     /**
-     * v0.4.5 第 15 批：导出改为**选一个文件夹**（而不是选单个 html 文件）。
-     *
-     * 用户要求：「最后导出文件夹的位置要让程序拿到，然后调整」「导出的时候这个过程也加入任务」。
-     * 只有拿到"导出目录"，才能把每个媒体按它算相对写法、并把文件一起拷过去；
-     * 整个过程在主进程里是一条任务，工具栏「任务」能看到进度。
+     * v0.4.5 第 15 批：导出改为**选一个文件夹**（而不是选单个 html 文件）；
+     * v0.4.7 第 4 批：多页逐页导出；
+     * v0.4.7 第 18 批：整条流程搬到 lib/siteExport.exportSiteFolder() ——
+     *   因为「网站结构」面板也要走同一条路（问要不要带素材 / 按结构重写 a 标签 /
+     *   覆盖上次导出的文件 / 把绑定目录记回工程）。两个入口各写一份必然漂移，
+     *   所以这里只剩一行：交给统一入口。
      */
-    const sceneNow = useScene.getState().scene;
-    const result = exportHTML(sceneNow);
-    const tab = useTabStore.getState().tabs.find((t) => t.id === useTabStore.getState().activeTabId);
-
-    /**
-     * v0.4.7 第 4 批（多页工程）：多页时逐页导出 HTML。
-     *
-     * 每页的站级设置（设计变量 / 快速设置 / 全局 CSS）本来就在场景顶层，
-     * 所以"换掉 root 再导一次"就能得到该页完整独立的 HTML —— 不需要新的导出器。
-     * 单页工程仍然是原来那条路径（`pages` 不传，主进程一行都不变）。
-     */
-    const multi = pageCount(sceneNow) > 1;
-    const pages = multi
-      ? collectPages(sceneNow).map((p) => ({
-        path: p.path,
-        html: exportHTML({ ...sceneNow, root: p.root }).html
-      }))
-      : undefined;
-
-    const res = await window.bc.exportSite({
-      html: result.html,
-      scene: sceneNow,
-      projectName: tab?.name || '我的网页',
-      projectPath: tab?.filePath || '',
-      ...(pages ? { pages } : {})
-    });
-    if (res.canceled) return;
-    if (!res.ok) {
-      void appAlert('导出失败：' + (res.error ?? '未知错误'), '导出失败');
-      return;
-    }
-    showExportTips(result);
-    const extra = res.copied
-      ? `\n\n已把 ${res.copied} 个媒体文件复制到 assets/ 子目录，并按导出位置重算了相对路径。`
-      : '';
-    const cross = res.crossDrive
-      ? `\n\n注意：有 ${res.crossDrive} 个媒体在另一个磁盘上，无法写相对路径（已保留绝对路径）。`
-      : '';
-    void appAlert(
-      '网站已导出到：\n' + res.outDir +
-      (pages
-        ? `\n\n共 ${pages.length} 个页面：${pages.map((p) => p.path).join('、')}`
-        : '\n\n入口文件：index.html') +
-      (res.projectPath ? '\n工程副本：' + res.projectPath : '') +
-      extra + cross +
-      '\n\n下次导出会自动用这个文件夹。',
-      '导出成功'
-    );
+    await exportSiteFolder();
   };
   const previewNow = async () => {
     const result = exportHTML(useScene.getState().scene);

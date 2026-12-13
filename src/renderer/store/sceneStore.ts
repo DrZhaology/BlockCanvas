@@ -21,6 +21,8 @@ import {
   activatePage as activatePagePure, pageCount as pageCountPure, collectPages as collectPagesPure,
   activePageIdOf as activePageIdOfPure, isSinglePage as isSinglePagePure, type PagedSceneLike
 } from '@shared/scenePages';
+// v0.4.7 第 18 批：网站结构（素材目录 / 绑定导出文件夹）—— 与导出器、主进程共用一份纯逻辑
+import { siteOf as siteOfPure } from '@shared/siteMap';
 
 /**
  * v0.4.6：**保持对外导出不变**。
@@ -226,6 +228,16 @@ export interface SceneStore {
    * `tabStore.loadSceneSilently`，所以这里只负责算数据，由页栏调用它们。
    */
   sceneAtPage: (pageId: string) => SceneGraph | null;
+
+  // ── 网站结构（v0.4.7 第 18 批）────────────────────────────────────────
+  /**
+   * 改「网站结构」里的素材目录 / 是否按类型分 / 绑定过的导出文件夹。
+   *
+   * **入撤销栈**：结构是工程的一部分（它决定导出后文件落在哪），
+   * 而且用户改完八成会直接 Ctrl+S —— 不入栈的话标签上不会挂"未保存"圆点，
+   * 用户会以为已经存过了（这类"以为存了"的坑本工程踩过多回）。
+   */
+  setSite: (patch: Partial<import('../../shared/siteMap').SiteConfig>) => void;
 }
 
 // 初始空场景：一个 body 根
@@ -1383,6 +1395,21 @@ export const useScene = create<SceneStore>((set, get) => ({
     const r = activatePagePure(asPaged(get().scene), pageId);
     if (!r.changed) return null;
     return cleanSelection(r.scene);
+  },
+
+  /**
+   * 网站结构（第 18 批）：只改 scene.site，页面路径走 renamePage。
+   * 合并时用 `siteOf()` 收口 —— 老工程没有这个字段，先补全默认再叠 patch，
+   * 否则会存成"半个 site"（下次读回来 assetDir 是 undefined，网格就按错的目录算）。
+   */
+  setSite: (patch) => {
+    set((st) => {
+      const next = { ...siteOfPure(st.scene), ...patch };
+      return {
+        scene: { ...st.scene, site: next },
+        history: pushPast(st.history, st.scene)
+      };
+    });
   },
 
   // 面板板块开合记忆（v0.4.4）：写入 scene.uiState，随工程文件 / 会话草稿一起保存。

@@ -97,12 +97,42 @@ export function nextPageId(pages: ScenePage<unknown>[]): string {
   return `p${max + 1}`;
 }
 
-/** `about.html` / `about` / `关于` → 保证带上 `.html` 且不含路径分隔符与非法字符 */
+/**
+ * `about.html` / `about` / `关于` → 保证带上 `.html` 且不含非法字符。
+ *
+ * v0.4.7 第 18 批（网站结构）改口径：**允许子目录**（`pages/about.html`）。
+ * 以前这里把 `/` 也当非法字符换成 `-`，于是结构面板里输入 `pages/about.html`
+ * 会被存成 `pages-about.html` —— 用户看着自己写的路径"被改了还不知道为什么"。
+ * 现在整条规则收敛到 `shared/siteMap.ts` 的 `normalizeRelPath`：
+ *   · 允许 `/` 分目录，但 `..` / 盘符 / 绝对路径一律吃掉（不许跳出导出根）；
+ *   · 每一段里的 Windows 非法字符换成 `-`；
+ *   · 保证 `.html` 后缀。
+ */
 export function normalizePagePath(input: string, fallback = DEFAULT_PAGE_PATH): string {
-  let s = String(input || '').trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '-');
-  if (!s) s = fallback;
-  if (!/\.html?$/i.test(s)) s += PAGE_PATH_SUFFIX;
-  return s;
+  /**
+   * ⚠ 本文件**必须零依赖**（`tests/unit/scene-pages.test.mjs` 用 Node 的类型剥离直接 import 它，
+   *   Node 的 ESM 解析不认"无扩展名的同目录模块"，一 import 就 ERR_MODULE_NOT_FOUND）。
+   *   所以这里把 `shared/siteMap.ts` 的 `normalizeRelPath` 规则**复刻一份**，
+   *   并由 `tests/unit/site-map.test.mjs` 逐项对照两边输出是否一致（防漂移）。
+   */
+  const BAD = /[\\:*?"<>|]/g;
+  let s = String(input || '').trim().replace(/\\/g, '/');
+  s = s.replace(/^[a-zA-Z]+:\/*/, '').replace(/^\/+/, '');
+  const segs: string[] = [];
+  for (const raw of s.split('/')) {
+    let seg = raw.replace(BAD, '-').replace(/\s+/g, '-').trim();
+    if (!seg || seg === '.' || seg === '..') continue;
+    seg = seg.replace(/^-+|-+$/g, '');
+    if (seg) segs.push(seg);
+  }
+  let out = segs.join('/');
+  if (!out) return fallback;
+  const parts = out.split('/');
+  const last = parts[parts.length - 1];
+  if (!/\.html?$/i.test(last)) parts[parts.length - 1] = `${last}${PAGE_PATH_SUFFIX}`;
+  else parts[parts.length - 1] = last.replace(/\.htm$/i, '.html');
+  out = parts.join('/');
+  return out;
 }
 
 /** 同目录下不重复的文件名（导出多页时用；`index.html` 被占就 `index-2.html`） */

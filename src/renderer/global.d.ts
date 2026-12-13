@@ -110,8 +110,13 @@ declare global {
         /**
          * v0.4.7 第 4 批（多页工程）：逐页导出的 HTML 列表。
          * 不传 = 单页（行为和以前一样）；传了 = 每页写一个 html 文件，素材只拷一份。
+         * v0.4.7 第 18 批：`path` 允许子目录（`pages/about.html`），`id` 供主进程回写用。
          */
-        pages?: { path: string; html: string }[];
+        pages?: { id?: string; path: string; html: string }[];
+        /** v0.4.7 第 18 批：网站结构（素材目录 / 是否按类型分 / 要不要带素材文件） */
+        site?: Partial<import('../shared/siteMap').SiteConfig>;
+        /** v0.4.7 第 18 批：覆盖旧导出（只删上次清单里的文件，默认 true） */
+        clean?: boolean;
       }) => Promise<{
         ok: boolean;
         outDir?: string;
@@ -121,11 +126,20 @@ declare global {
         projectPath?: string;
         copied?: number;
         crossDrive?: number;
+        /** v0.4.7 第 18 批：清理掉的旧文件数 / 内联成 data URI 的素材数 */
+        cleaned?: number;
+        inlined?: number;
         error?: string;
         canceled?: boolean;
       }>;
       /** 取某个工程上次导出的目录（没有就返回默认目录） */
       exportLastDir: (key: string) => Promise<string>;
+      /**
+       * v0.4.7 第 18 批：只选一个文件夹（网站结构面板的「绑定文件夹」，不触发导出）。
+       * 网页版没有文件系统 → 这个键不存在，界面据此隐藏"绑定文件夹"入口。
+       */
+      pickExportDir?: (opts?: { title?: string; defaultPath?: string }) =>
+        Promise<{ ok: boolean; dir?: string; canceled?: boolean; error?: string }>;
       previewOpen: (html: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
 
       // 项目工程管理 (.bcproj)
@@ -325,6 +339,12 @@ declare global {
       onMenu: (channel: string, cb: () => void) => () => void;
       /** v0.4.5：安静启动模式（自动化脚本）—— 此时窗口不可激活，document.hasFocus() 恒为 false */
       quietLaunch: boolean;
+      /**
+       * v0.4.7 第 18 批：是不是"无人值守导出"（BC_AUTO_EXPORT_PATH / BC_AUTO_EXPORT_DIR）。
+       * 为 true 时导出流程不再弹"要不要导出素材文件"的三选一（没人点，探针会卡住）。
+       * 网页版恒为 false。
+       */
+      autoExport?: boolean;
       /** v0.4.5：系统层要求打开某个 .bcproj（双击文件 / 第二个实例 / macOS open-file） */
       onOpenProjectPath: (cb: (path: string) => void) => () => void;
       /** v0.4.7 第 13 批：系统让本程序打开某个 .bcbak（双击文件关联 / 第二个实例） */

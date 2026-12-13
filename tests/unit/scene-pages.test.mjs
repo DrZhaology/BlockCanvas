@@ -173,7 +173,15 @@ console.log('\n── ⑧ 路径与 id 的小工具 ──');
   ok('nextPageId 从现有最大序号 +1', nextPageId([{ id: 'p_default' }, { id: 'p4' }]) === 'p5',
     nextPageId([{ id: 'p_default' }, { id: 'p4' }]));
   ok('normalizePagePath 补 .html', normalizePagePath('about') === 'about.html', normalizePagePath('about'));
-  ok('normalizePagePath 清掉非法字符', normalizePagePath('a/b:c') === 'a-b-c.html', normalizePagePath('a/b:c'));
+  // v0.4.7 第 18 批：口径改成「允许子目录」，`/` 不再被当非法字符；
+  // 非法字符（: * ? " < > |）与 `..` 仍然被吃掉。
+  ok('normalizePagePath 允许子目录、清掉非法字符',
+    normalizePagePath('pages/about.html') === 'pages/about.html' &&
+    normalizePagePath('a/b:c') === 'a/b-c.html',
+    normalizePagePath('a/b:c'));
+  ok('normalizePagePath 不许跳出根（.. 被吃掉）',
+    !normalizePagePath('../../evil.html').includes('..'),
+    normalizePagePath('../../evil.html'));
   ok('uniquePagePath 撞名加序号', uniquePagePath('index.html', ['index.html']) === 'index-2.html',
     uniquePagePath('index.html', ['index.html']));
   ok('defaultPathForPage 英文名小写', defaultPathForPage('About Us') === 'about-us.html', defaultPathForPage('About Us'));

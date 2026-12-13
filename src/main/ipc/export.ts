@@ -12,13 +12,18 @@
 //
 // 以及一条 v0.4.5 的：export:site 会顺手存一份 .bcproj 副本（HTML 逆向成本高，双写防丢）。
 import { app, ipcMain, shell } from 'electron';
-import { join, basename, dirname, relative as relativePath, isAbsolute as isAbsolutePath } from 'node:path';
-import { writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
+import { join, basename, dirname, isAbsolute as isAbsolutePath } from 'node:path';
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dataRoot } from '../userData';
-import { collectSceneAssets, resolveCachedAsset } from '../assets';
+import { collectSceneAssets } from '../assets';
 import { writeProject } from '../projectFile';
 import { startManualTask, updateManualTask, finishManualTask } from '../tasks';
 import { showSaveDialog, showOpenDialog } from './context';
+// v0.4.7 第 18 批：网站结构（页面进子目录 / 素材目录可配 / a 标签相对链接）
+// —— 与渲染层、单测共用同一份纯逻辑（src/shared/siteMap.ts）
+import { normalizeRelPath, siteOf, type SiteConfig } from '../../shared/siteMap';
+// v0.4.7 第 18 批：写盘逻辑（清单式覆盖 / 素材落位 / 逐页相对路径）拆到 siteWriter.ts
+import { writeSiteFolder } from '../siteWriter';
 
 // ── 导出目录记忆（data/export-dirs.json） ────────────────────────────────
 function exportDirsPath(): string {
@@ -52,78 +57,6 @@ function lastExportDir(key: string): string {
     if (d && existsSync(d)) return d;
   } catch { /* 忽略 */ }
   return dataRoot();
-}
-
-/** 文件 → 相对 baseDir 的写法（跨盘符时 crossDrive=true） */
-function toRelFromPath(file: string, baseDir: string): { rel: string; crossDrive: boolean } {
-  try {
-    const r = relativePath(baseDir, file).replace(/\\/g, '/');
-    if (r.startsWith('..') && isAbsolutePath(r)) return { rel: file, crossDrive: true };
-    return { rel: r, crossDrive: false };
-  } catch {
-    return { rel: file, crossDrive: true };
-  }
-}
-
-/** 在目标目录里取一个不冲突的文件名（a.png → a-2.png） */
-function uniqueFileName(dir: string, name: string): string {
-  const base = basename(name);
-  const dot = base.lastIndexOf('.');
-  const stem = dot > 0 ? base.slice(0, dot) : base;
-  const ext = dot > 0 ? base.slice(dot) : '';
-  let candidate = base;
-  let i = 2;
-  while (existsSync(join(dir, candidate))) {
-    candidate = `${stem}-${i}${ext}`;
-    i += 1;
-    if (i > 999) break;
-  }
-  return candidate;
-}
-
-const MEDIA_MIME: Record<string, string> = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon',
-  '.avif': 'image/avif',
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac',
-  '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.opus': 'audio/opus'
-};
-
-function mediaMimeOf(p: string): string {
-  const ext = (p.match(/\.[a-z0-9]+$/i)?.[0] ?? '').toLowerCase();
-  return MEDIA_MIME[ext] ?? 'application/octet-stream';
-}
-
-/** 把一个媒体引用解析成本机真实文件路径（bc-img:// / 绝对 / 相对都吃） */
-function resolveMediaFile(raw: string, projectDir: string): string {
-  const s = String(raw ?? '').trim();
-  if (!s) return '';
-  if (/^bc-img:\/\//i.test(s)) {
-    const kind = (s.match(/^bc-img:\/\/(asset|file)\//i) || [])[1] || 'file';
-    const enc = s.replace(/^bc-img:\/\/(asset|file)\//i, '');
-    try {
-      const dec = decodeURIComponent(enc);
-      if (kind === 'asset') return resolveCachedAsset(dec) || '';
-      return existsSync(dec) ? dec : '';
-    } catch {
-      return '';
-    }
-  }
-  if (/^file:\/\//i.test(s)) {
-    try {
-      const p = decodeURIComponent(s.replace(/^file:\/\/\/?/i, ''));
-      return existsSync(p) ? p : '';
-    } catch { return ''; }
-  }
-  if (/^[a-zA-Z]:[\\/]/.test(s) || s.startsWith('\\\\') || s.startsWith('/')) {
-    return existsSync(s) ? s : '';
-  }
-  if (projectDir) {
-    const p = join(projectDir, s.replace(/^\.\//, ''));
-    if (existsSync(p)) return p;
-  }
-  return '';
 }
 
 function countNodes(node: unknown): number {
@@ -216,13 +149,26 @@ export function registerExportIpc(): void {
    *
    * v0.4.7 第 4 批（多页工程）：payload 多一个可选的 `pages: [{ path, html }]`。
    *   · 不传 = 单页，行为和以前完全一样；
-   *   · 传了 = 逐页写各自的 html（`about.html` / `index.html`…），**素材只拷一份**：
-   *     两页引用同一张图时若各拷一次会变成 `a.png` + `a-2.png`，体积翻倍还难维护，
-   *     所以这里用 `copiedByFile` 记住"这个源文件已经拷成哪个相对路径了"。
+   *   · 传了 = 逐页写各自的 html（`about.html` / `index.html`…），**素材只拷一份**。
+   *
+   * v0.4.7 第 18 批（网站结构）改了四处：
+   *   · `pages[].path` **允许子目录**（`pages/about.html`），写盘前 mkdir -p；
+   *   · 素材目录可配（`site.assetDir` / `site.assetByKind`），不再写死 `assets/`；
+   *   · 每个页面里的素材引用按**它自己的目录**算相对路径（子目录里的页面要写 `../assets/x.png`）；
+   *   · `clean !== false` 时先按清单删掉上次导出的文件（只删自己写过的，见 SITE_MANIFEST）。
    */
   ipcMain.handle('export:site', async (_evt, payload: {
     html: string; scene: unknown; projectName?: string; projectPath?: string;
-    pages?: { path: string; html: string }[];
+    pages?: { id?: string; path: string; html: string }[];
+    /** 网站结构（不传 = 老行为：素材进 assets/、页面平铺） */
+    site?: Partial<SiteConfig>;
+    /** 覆盖旧导出（默认 true） */
+    clean?: boolean;
+    /**
+     * 已经绑定过的导出文件夹（v0.4.7 第 18 批）。
+     * 给了就直接写这里、**不再弹目录对话框** —— 用户口径：「绑定一个文件夹以后导出就直接覆盖」。
+     */
+    outDir?: string;
   }) => {
     const { html, scene, projectName = '我的网页', projectPath = '' } = payload || ({} as never);
     const key = String(projectPath || projectName || '').trim();
@@ -232,7 +178,11 @@ export function registerExportIpc(): void {
     const autoFile = process.env['BC_AUTO_EXPORT_PATH'];
     let htmlFileName = 'index.html';
     const autoDir = process.env['BC_AUTO_EXPORT_DIR'];
-    if (autoFile) {
+    const bound = String(payload?.outDir ?? '').trim();
+    if (bound && isAbsolutePath(bound)) {
+      // 绑定的目录：直接用（不弹框）。不存在就建出来 —— "绑定了就一直是这个文件夹"。
+      outDir = bound;
+    } else if (autoFile) {
       outDir = dirname(autoFile);
       htmlFileName = basename(autoFile);
     } else if (autoDir) {
@@ -247,11 +197,33 @@ export function registerExportIpc(): void {
       outDir = res.filePaths[0];
     }
 
-    // 多页：每页一个 html 文件；单页沿用 htmlFileName（可能是用户选的文件名）
-    const pageList: { path: string; html: string }[] = (() => {
+    const site: SiteConfig = siteOf({ site: payload?.site });
+    /**
+     * 多页：每页一个 html 文件；单页沿用 htmlFileName（可能是用户选的文件名）。
+     * 第 18 批：path 允许子目录，这里统一归一化（吃掉 ../ 与盘符）+ 兜底去重 ——
+     * 真撞名在 UI 里已经报 error 了，但导出来自别的入口（比如旧探针/插件）时不能互相覆盖。
+     */
+    const pageList: { id: string; path: string; html: string }[] = (() => {
       const raw = Array.isArray(payload?.pages) ? payload.pages.filter((p) => p && p.html) : [];
-      if (raw.length > 1) return raw;
-      return [{ path: htmlFileName, html }];
+      if (raw.length <= 1) {
+        return [{ id: String(raw[0]?.id ?? ''), path: normalizeRelPath(htmlFileName, { ensureHtml: true }), html }];
+      }
+      const used = new Set<string>();
+      return raw.map((p, i) => {
+        let rel = normalizeRelPath(String(p.path || `page-${i + 1}.html`), {
+          ensureHtml: true, fallback: `page-${i + 1}.html`
+        });
+        if (used.has(rel.toLowerCase())) {
+          const m = /^(.*?)(\.[^./]+)?$/.exec(rel);
+          const stem = m?.[1] ?? rel;
+          const ext = m?.[2] ?? '';
+          let k = 2;
+          while (used.has(`${stem}-${k}${ext}`.toLowerCase())) k += 1;
+          rel = `${stem}-${k}${ext}`;
+        }
+        used.add(rel.toLowerCase());
+        return { id: String(p.id ?? ''), path: rel, html: p.html };
+      });
     })();
 
     const task = startManualTask({
@@ -262,93 +234,47 @@ export function registerExportIpc(): void {
     });
 
     try {
-      mkdirSync(outDir, { recursive: true });
-      const assetsDir = join(outDir, 'assets');
-      const projectDir = projectPath ? join(projectPath, '..') : '';
-
-      // ② 收集**所有页面** HTML 里的本地媒体引用（多页共享一份素材清单）
-      const refs = new Set<string>();
-      for (const p of pageList) {
-        for (const m of p.html.matchAll(/(?:bc-img:\/\/(?:asset|file)\/[^"'\\\s)]+)/g)) refs.add(m[0]);
-      }
-      const total = refs.size;
-      updateManualTask(task.id, {
-        detail: total > 0 ? `正在处理 ${total} 个媒体文件…` : '正在写入 HTML…',
-        pct: 5,
-        total
-      });
-
-      const htmlByPage = pageList.map((p) => p.html);
-      /** 源文件 → 已经拷进 assets/ 的相对路径（多页共用，避免同一张图拷成 a.png / a-2.png） */
-      const copiedByFile = new Map<string, string>();
-      let copied = 0;
-      let crossDrive = 0;
-      let idx = 0;
-      for (const ref of refs) {
-        idx += 1;
-        updateManualTask(task.id, {
-          detail: `正在处理媒体 ${idx}/${total}…`,
-          pct: 5 + Math.round((idx / Math.max(1, total)) * 80)
-        });
-        const file = resolveMediaFile(ref, projectDir);
-        if (!file || !existsSync(file)) continue;
-        const rel = toRelFromPath(file, outDir);
-        if (rel.crossDrive) crossDrive += 1;
-        // 拷进 assets/（重名加序号）；同一源文件只拷一次
-        let destRel = copiedByFile.get(file) || '';
-        if (!destRel) {
-          try {
-            mkdirSync(assetsDir, { recursive: true });
-            const destName = uniqueFileName(assetsDir, basename(file));
-            copyFileSync(file, join(assetsDir, destName));
-            destRel = `assets/${destName}`;
-            copiedByFile.set(file, destRel);
-            copied += 1;
-          } catch {
-            // 拷不过去就退回内联 data URI（宁可文件大，也不破图）
-            try {
-              const buf = readFileSync(file);
-              const dataUri = `data:${mediaMimeOf(file)};base64,${buf.toString('base64')}`;
-              for (let i = 0; i < htmlByPage.length; i++) htmlByPage[i] = htmlByPage[i].split(ref).join(dataUri);
-            } catch { /* 彻底读不到就保持原样 */ }
-            continue;
-          }
+      const r = await writeSiteFolder({
+        outDir,
+        projectDir: projectPath ? join(projectPath, '..') : '',
+        projectName,
+        site,
+        clean: payload?.clean !== false,
+        pages: pageList,
+        onProgress: (patch) => updateManualTask(task.id, patch),
+        writeProjectCopy: (destDir: string) => {
+          const c = collectSceneAssets(scene);
+          const projPath = join(destDir, `${projectName}.bcproj`);
+          const w = writeProject(projPath, {
+            name: projectName,
+            scene: c.scene,
+            assets: c.assets,
+            meta: { elementCount: countNodes((scene as { root?: unknown })?.root) }
+          });
+          return w.ok ? projPath : '';
         }
-        for (let i = 0; i < htmlByPage.length; i++) htmlByPage[i] = htmlByPage[i].split(ref).join(destRel);
-      }
-
-      updateManualTask(task.id, { detail: '正在写入 HTML 文件…', pct: 88 });
-      const written: string[] = [];
-      pageList.forEach((p, i) => {
-        // 同一页的 path 可能被用户改成带目录的写法，统一只取文件名（导出目录是平的）
-        const name = basename(String(p.path || 'index.html')) || 'index.html';
-        const file = join(outDir, name);
-        writeFileSync(file, htmlByPage[i], 'utf-8');
-        written.push(file);
       });
-      const htmlPath = written[0];
-
-      // ③ 顺手存一份工程副本（与以前一致：HTML + bcproj 双写）
-      updateManualTask(task.id, { detail: '正在保存工程副本…', pct: 94 });
-      let savedProject = '';
-      try {
-        const c = collectSceneAssets(scene);
-        const projPath = join(outDir, `${projectName}.bcproj`);
-        const w = writeProject(projPath, {
-          name: projectName,
-          scene: c.scene,
-          assets: c.assets,
-          meta: { elementCount: countNodes((scene as { root?: unknown })?.root) }
-        });
-        if (w.ok) savedProject = projPath;
-      } catch { /* 工程副本失败不影响网页导出 */ }
-
       rememberExportDir(key, outDir);
       finishManualTask(task.id, {
         ok: true,
-        detail: `已导出到 ${outDir}（${written.length > 1 ? `${written.length} 个页面，` : ''}复制 ${copied} 个媒体文件${crossDrive > 0 ? `，${crossDrive} 个跨盘符保留绝对路径` : ''}）`
+        detail: `已导出到 ${outDir}（${pageList.length > 1 ? `${pageList.length} 个页面，` : ''}`
+          + (site.includeAssets
+            ? `复制 ${r.copied} 个媒体文件${r.crossDrive > 0 ? `，${r.crossDrive} 个跨盘符保留绝对路径` : ''}`
+            : '素材已内联（未导出素材文件）')
+          + (r.cleaned > 0 ? `，清理旧文件 ${r.cleaned} 个` : '')
+          + '）'
       });
-      return { ok: true, outDir, htmlPath, files: written, copied, crossDrive, projectPath: savedProject };
+      return {
+        ok: true,
+        outDir,
+        htmlPath: r.htmlPath,
+        files: r.files,
+        copied: r.copied,
+        crossDrive: r.crossDrive,
+        projectPath: r.projectPath,
+        cleaned: r.cleaned,
+        inlined: r.inlined
+      };
     } catch (e) {
       finishManualTask(task.id, { ok: false, error: (e as Error).message });
       return { ok: false, error: (e as Error).message };
@@ -364,5 +290,21 @@ export function registerExportIpc(): void {
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
+  });
+
+  /**
+   * 只选一个文件夹（v0.4.7 第 18 批）：给"网站结构"面板的「绑定文件夹」按钮用。
+   *
+   * 为什么不复用 export:site：那个会**立刻导出**。绑定是"先把地址定下来"，
+   * 用户可能还要接着改结构，不该顺手写一版文件出去。
+   */
+  ipcMain.handle('export:pick-dir', async (_evt, opts: { title?: string; defaultPath?: string } | undefined) => {
+    const res = await showOpenDialog({
+      title: String(opts?.title || '选择导出文件夹（绑定的项目以后就导到这里）'),
+      defaultPath: String(opts?.defaultPath || '') || undefined,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (res.canceled || !res.filePaths?.[0]) return { ok: false, canceled: true };
+    return { ok: true, dir: res.filePaths[0] };
   });
 }

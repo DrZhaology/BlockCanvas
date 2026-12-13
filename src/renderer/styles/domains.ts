@@ -113,7 +113,9 @@ export const DOMAIN_OF = {
   '58-v047-fonts.css': 'theme',
   // v0.4.7 第 17 批：手机端适配（页栏设置项 / 三板块按钮横排到面板下方 / 素材三列 / 模板单列）
   // + 两个真机反馈（口袋按钮白字白底、会话页多页卡片的当前页焦点与新建页动画）
-  '59-v047-pt17.css': 'shell'
+  '59-v047-pt17.css': 'shell',
+  // v0.4.7 第 18 批：网站结构面板（页面/素材 → 导出文件夹结构 + 导出到文件夹入口）
+  '60-v047-sitemap.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

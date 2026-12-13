@@ -24,6 +24,8 @@ import {
   type BackupManifest, type BackupProjectEntry, type BackupSnapshotEntry, type BackupAssetEntry,
   type BackupImportResult, type ImportMode
 } from '@shared/backup';
+// v0.4.7 第 18 批：网站结构（导出 zip 里的目录结构跟着它走）
+import { normalizeRelPath, normalizeDirPath } from '@shared/siteMap';
 
 const DB_NAME = 'blockcanvas';
 const DB_VERSION = 1;
@@ -533,12 +535,26 @@ export function createBrowserBc(version: string, stage: string) {
      *   · 从 HTML 里抽出所有容器内引用，把对应字节塞进 zip 的 `assets/<name>`；
      *   · 同时把 HTML 里的引用改写成 `assets/<name>`（相对写法，扔到静态托管就能跑）。
      */
-    exportSite: async (payload: { html: string; scene: unknown; projectName?: string; pages?: { path: string; html: string }[] }) => {
+    exportSite: async (payload: {
+      html: string; scene: unknown; projectName?: string;
+      pages?: { id?: string; path: string; html: string }[];
+      site?: Partial<import('../shared/siteMap').SiteConfig>;
+    }) => {
       const base = safeName(payload.projectName ?? 'site');
       const list = payload.pages && payload.pages.length > 1 ? payload.pages : null;
+      /**
+       * v0.4.7 第 18 批：网页版没有"文件夹"可写，产物仍然是一个 zip，
+       * 但**zip 里的路径结构跟着网站结构走**（`pages/about.html` / `static/media/a.png`），
+       * 解压出来与桌面端导出的目录一模一样。
+       * ⚠ 网页版**忽略** `includeAssets:false`：单 zip 里不带素材，页面引用就是死链，
+       *    与其"看起来导出成功、打开全破图"，不如始终把素材塞进 zip。
+       */
+      const assetDir = normalizeDirPath(String(payload.site?.assetDir ?? ''), 'assets');
       const pages = (list ?? [{ path: 'index.html', html: payload.html }])
-        // 浏览器侧只有 zip：文件名只取最后一段（和主进程导出的"目录是平的"一致）
-        .map((p) => ({ name: String(p.path || 'index.html').replace(/^.*[\\/]/, '') || 'index.html', html: String(p.html ?? '') }));
+        .map((p) => ({
+          name: normalizeRelPath(String(p.path || 'index.html'), { ensureHtml: true, fallback: 'index.html' }),
+          html: String(p.html ?? '')
+        }));
 
       // ① 收集所有页面引用的素材（多页共用一份，避免同一张图塞两遍）
       const names = new Set<string>();
@@ -551,7 +567,7 @@ export function createBrowserBc(version: string, stage: string) {
         try {
           const rec = await idb<{ blob?: Blob } | undefined>(STORE_ASSETS, 'readonly', (s) => s.get(name));
           if (!rec?.blob) continue;
-          entries.push({ name: `assets/${name}`, data: new Uint8Array(await rec.blob.arrayBuffer()) });
+          entries.push({ name: `${assetDir}/${name}`, data: new Uint8Array(await rec.blob.arrayBuffer()) });
           copied.add(name);
         } catch { /* 单个素材读不出来就跳过 */ }
       }
@@ -559,7 +575,7 @@ export function createBrowserBc(version: string, stage: string) {
       // ③ HTML 里的引用改写成相对路径（桌面端导出的文件夹就是这个结构）
       const rewrite = (html: string): string => {
         let out = html;
-        for (const name of copied) out = out.split(`${ASSET_PREFIX}${name}`).join(`assets/${name}`);
+        for (const name of copied) out = out.split(`${ASSET_PREFIX}${name}`).join(`${assetDir}/${name}`);
         return out;
       };
       for (const p of pages) entries.push({ name: p.name, data: new TextEncoder().encode(rewrite(p.html)) });
@@ -1100,6 +1116,8 @@ export function createBrowserBc(version: string, stage: string) {
       return { ok: true };
     },
     quietLaunch: async () => ({ ok: true }),
+    /** v0.4.7 第 18 批：网页版没有"无人值守导出"这回事 —— 导出总是下载 zip */
+    autoExport: false,
     probeMediaCodec: async () => ({ ok: true, result: 'unknown' as const, codecs: [], advice: '' }),
 
     // ── 文档：网页版读打包进来的说明 ──────────────────────────────────

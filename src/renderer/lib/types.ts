@@ -352,4 +352,13 @@ export interface SceneGraph {
     bytes?: number;
     compressed?: boolean;
   }[];
+
+  /**
+   * 工程级的「网站结构」设置（v0.4.7 第 18 批）。
+   *
+   * 页面路径**不在这里** —— 那是 `pages[].path`（唯一真源，结构面板改的就是它）。
+   * 这里只放"素材目录 / 是否按类型分 / 绑定过的导出文件夹 / 上次要不要导出素材"。
+   * 详见 src/shared/siteMap.ts 的文件头。
+   */
+  site?: import('../../shared/siteMap').SiteConfig;
 }
