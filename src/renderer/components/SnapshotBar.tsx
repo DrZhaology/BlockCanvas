@@ -58,7 +58,7 @@ export function SnapshotInfoPanel({ tab }: { tab: ProjectTab }) {
       title: '覆盖回项目？',
       body:
         `即将把这份快照（${fmtTime(snap.takenAt)}）写回项目「${snap.projectName}」。\n\n` +
-        '· 项目当前内容会被这份快照**替换**；\n' +
+        '· 项目当前内容会被这份快照替换；\n' +
         '· 覆盖前系统会先自动存一份"覆盖前快照"，万一后悔还能再找回来；\n' +
         '· 这个操作不能撤销（但可以用刚才那份快照恢复）。',
       okText: '确认覆盖',

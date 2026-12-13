@@ -1,0 +1,256 @@
+/* ============================================================================
+   BlockCanvas · v0.4.7 第 17 批：手机端适配 + 两个真机反馈
+   ----------------------------------------------------------------------------
+   本批的四件事（都来自用户原话，写在这里免得后人改回去）：
+
+   ① 「撑开口袋」按钮撑开时是白字白底、字看不见。
+      根因：第 16 批给操作条按钮加了一组**胶囊规则**
+      `.workspace[data-layout='bottom'] .elem-actionbar .tpl-pocket-btn`
+      （4 个选择器，背景写死 `var(--bg-panel)`），它比原来的
+      `.tpl-pocket-btn.active`（2 个选择器）更"重"，于是 active 的 --accent 底被它压掉，
+      只剩 active 规则的 `color:#fff` → 白字落在面板白底上。
+      修法不是去改那条胶囊规则（它还要管别的按钮），而是在同一层补一条更精确的 active。
+
+   ② 手机端顶部「多页横条」改成设置项（默认关），开启时尺寸/间距/叉号重排。
+      见 lib/portraitPrefs.ts 的 `pageBar` 与 components/PageBar.tsx。
+
+   ③ 手机端「元素 / 模板 / 素材」三个按钮从**左侧竖条**改成**横排切换栏**
+      （贴面板下方，可设置成上方）。见 portraitPrefs 的 `panelSide`。
+      抽屉里的元素面板因此换成"竖着排：内容在上、页签在下"的列布局。
+
+   ④ 会话页的多页工程：当前页要有明确焦点；能新建页（带"新建项目"同款弹出动画）。
+      见 components/portrait/SessionsView.tsx。
+
+   ⚠ 这个分片必须排在 58（字体/字号兜底）**之前**的意义不大 —— 58 只管 font-family 与
+     小字字号，不写布局；但顺序上仍按"越晚越能压"写在 58 之后，避免和 07 的胶囊规则打架。
+   ============================================================================ */
+
+/* ============================================================================
+   ① 模板口袋按钮：撑开（active）时保持主色底 + 白字
+   ============================================================================ */
+.workspace[data-layout='bottom'] .elem-actionbar .tpl-pocket-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.workspace[data-layout='bottom'] .elem-actionbar .tpl-pocket-btn.active:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+/* 左侧布局没有那组胶囊规则，但 active 的底色也可能被自己的 hover 规则盖：
+   统一在这里把它俩都写清（同样的选择器形状，左侧布局走下面这条）。 */
+.workspace[data-layout='left'] .element-panel .tpl-pocket-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ============================================================================
+   ② 手机端页栏（开启时才渲染）
+   ----------------------------------------------------------------------------
+   用户："横条加宽，然后整个横条的边框不要和里面各个标签页的边框重合了，
+   现在贴的有点紧。同时修改名称保持双击修改，关闭的那个叉叉要一直显示，
+   不要当焦点不在这个页面的时候就不显示了不然都不方便点到。然后内部的文字不太居中。"
+   ============================================================================ */
+.app[data-shell='stack'] .page-bar {
+  /* 46 = 38 的页签 + 上下各 4px 呼吸 + 1px 边框：页签的边框不会再贴着栏的下边框 */
+  height: 46px;
+  padding: 0 10px;
+  gap: 8px;
+  align-items: center;
+}
+.app[data-shell='stack'] .page-bar-list {
+  gap: 8px;
+  height: 100%;
+  align-items: center;
+}
+.app[data-shell='stack'] .page-chip {
+  height: 38px;
+  padding: 0 3px 0 12px;
+  border-radius: 11px;
+  /* 触摸版：字号、行高、对齐统一重写一遍（原来 line-height:1 配 34px 高，
+     文字会比图标那一串偏上 1px，看起来"不居中"） */
+  font-size: 13px;
+  line-height: 38px;
+  align-items: center;
+}
+.app[data-shell='stack'] .page-chip .page-chip-name {
+  display: block;
+  line-height: 38px;
+  max-width: 148px;
+}
+/* 叉号常显：触摸屏没有 hover，藏起来的 × 等于不存在（用户明确要求「一直显示」） */
+.app[data-shell='stack'] .page-chip .page-chip-x {
+  opacity: 1;
+  width: 26px;
+  height: 26px;
+  margin-left: 2px;
+  font-size: 17px;
+  line-height: 1;
+}
+.app[data-shell='stack'] .page-add {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: 16px;
+}
+/* 新页签的"弹出"（keyframes 在 animations.css 的 bcPageChipIn） */
+.page-chip.is-arrived {
+  animation: bcPageChipIn 340ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) backwards;
+}
+html[data-bc-anim='off'] .page-chip.is-arrived { animation: none; }
+
+/* ============================================================================
+   ③ 会话页 · 多页工程卡片
+   ----------------------------------------------------------------------------
+   用户："你是看不到你刚刚所在的页面是这个多页面项目的哪个页面的，
+   也就是里面的子卡片它没有焦点" + "多页面项目新增页面也要有新增项目那个一样的动画"。
+   ============================================================================ */
+/* 小卡从 div 变 button 之后要还回"卡片"的默认观感（按钮自带边框/内边距/字体/居中） */
+.sess-fold-card {
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-out, ease), box-shadow 140ms var(--ease-out, ease);
+}
+/* 缩略图是 iframe：不关掉指针事件，点在图上就到不了这张卡（iframe 自己吃掉了） */
+.sess-fold-card .sess-thumb-frame { pointer-events: none; }
+.sess-fold-card:active { border-color: var(--accent); }
+/* 当前页：主色描边 + 一圈很淡的外环 + 名字变主色加粗 + 一枚「当前」角标。
+   只改边框颜色（上一版就是这样）在 78px 的小卡上根本认不出来。 */
+.sess-fold-card.is-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.sess-fold-card.is-current .sess-fold-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sess-fold-cur {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.6;
+  vertical-align: 1px;
+}
+/* 新建页 = 一张虚线小卡，和左边那些页卡同高（78 缩略图 + 名字行） */
+.sess-fold-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 98px;
+  padding: 4px;
+  border: 1px dashed var(--line-strong, #cbd5e1);
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-out, ease), color 140ms var(--ease-out, ease);
+}
+.sess-fold-add-mark { font-size: 20px; line-height: 1; }
+.sess-fold-add:hover,
+.sess-fold-add:active { border-color: var(--accent); color: var(--accent); }
+/* 新页的弹出：直接复用会话卡片那一段（sessCardIn 在 36 号分片） */
+.sess-fold-card.is-arrived,
+.sess-fold-add.is-arrived {
+  animation: sessCardIn 320ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+html[data-bc-anim='off'] .sess-fold-card.is-arrived,
+html[data-bc-anim='off'] .sess-fold-add.is-arrived { animation: none; }
+
+/* ============================================================================
+   ④ 手机端元素面板：竖排页签 → 横排切换栏（下方/上方由 data-ptabs 决定）
+   ============================================================================ */
+.app[data-shell='stack'] .elem-pane-wrap .element-panel {
+  /* 底部布局那套是"横着排：页签列 + 内容列"，抽屉里改成"竖着排：内容 + 页签栏" */
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border-top: 0;
+  overflow: hidden;
+}
+/* 页签栏：默认钉在**下方**（order 2），内容列 order 默认 1 —— DOM 顺序不变，只换视觉顺序 */
+.app[data-shell='stack'] .elem-pane-wrap .element-panel .elem-tabs {
+  order: 2;
+  flex: 0 0 auto;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-right: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+/* 设置成"上方"：页签栏挪到顶，边框换个方向 */
+.app[data-shell='stack'][data-ptabs='top'] .elem-pane-wrap .element-panel .elem-tabs {
+  order: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+}
+.app[data-shell='stack'] .elem-pane-wrap .element-panel .elem-tabs .inspector-tabs {
+  flex-direction: row;
+  gap: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 46px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  justify-content: stretch;
+}
+.app[data-shell='stack'] .elem-pane-wrap .element-panel .elem-tabs .inspector-tab {
+  /* 三个横排大按钮：图标 + 文字并排（竖排是宽屏底部布局的事） */
+  width: auto;
+  height: 46px;
+  min-height: 46px;
+  flex: 1 1 0;
+  flex-direction: row;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+/* 操作条：抽屉只有 ~340px 宽，第 16 批的胶囊尺寸会挤成三行。
+   目标（≤52%）与搜索框（≥130px）并在一行，按钮换到第二行 —— 正好两行。 */
+.app[data-shell='stack'] .elem-actionbar {
+  padding: 2px 0 6px;
+  gap: 6px;
+}
+.app[data-shell='stack'] .elem-actionbar .elem-pill-target { max-width: 52%; }
+.app[data-shell='stack'] .elem-actionbar .tpl-search-row {
+  flex: 1 1 130px;
+  min-width: 96px;
+}
+.app[data-shell='stack'] .elem-actionbar .elem-mode-btn,
+.app[data-shell='stack'] .elem-actionbar .elem-inherit-btn,
+.app[data-shell='stack'] .elem-actionbar .bc-sel-toggle,
+.app[data-shell='stack'] .elem-actionbar .asset-import-btn,
+.app[data-shell='stack'] .elem-actionbar .tpl-pocket-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+/* 素材每行 3 个（列数由设置给的是"底部 8 / 左侧 2"，那是宽屏口径）。
+   用户："素材那个地方彻底错了…每个图片的卡片跟米粒一样"。 */
+.app[data-shell='stack'] .asset-gallery-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* 模板每行 1 个（用户："模板那一栏保持每行排列一个"）。
+   ⚠ 选择器要写足：07 号分片里那条是 `.workspace[data-layout='bottom'] .element-panel.tpl-mode .tpl-grid`
+     （4 个选择器），只写 `.app[data-shell='stack'] .tpl-grid` 会被它压掉 —— 实测仍是 2 列。 */
+.app[data-shell='stack'] .elem-pane-wrap .element-panel.tpl-mode .tpl-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}

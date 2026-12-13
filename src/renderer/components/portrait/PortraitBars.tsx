@@ -68,6 +68,23 @@ function GlyphBack() {
   );
 }
 
+/**
+ * 小房子（v0.4.7 第 17 批）。
+ *
+ * 用户原话：「手机端在会话页面的时候，底部多加一个按钮：返回首页，也就是对应电脑端
+ *   标题栏的那个是一个小房子样式的图标。」
+ * 和电脑端标签栏那颗「返回首页」同一个语义（会话都保留，只把视图切到首页）。
+ */
+function GlyphHome() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <path d="M3.4 10.3 11 3.9l7.6 6.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.5 9.6v8.2h11V9.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M9.3 17.6v-4.1h3.4v4.1" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** 新建页面：一页纸 + 加号 */
 function GlyphNewPage() {
   return (
@@ -91,6 +108,8 @@ export type PortraitBar1Props = {
   onOpenPlugins: () => void;
   /** 手册页专属：最左边那颗「侧边栏」（切换文档 / 搜索 / 目录）。其它页面不传 */
   onOpenHelpSidebar?: () => void;
+  /** 会话页专属：最左边那颗「返回首页」（小房子）。其它页面不传（v0.4.7 第 17 批） */
+  onGoHome?: () => void;
 };
 
 /**
@@ -100,7 +119,7 @@ export type PortraitBar1Props = {
  * 否则会读到首次渲染的旧值（这个坑在工具栏 `opMap` 上踩过）。
  */
 export function PortraitBar1(props: PortraitBar1Props) {
-  const { view, editorish, onBack, onOpenSessions, onOpenSettings, onOpenHelp, onOpenPlugins, onOpenHelpSidebar } = props;
+  const { view, editorish, onBack, onOpenSessions, onOpenSettings, onOpenHelp, onOpenPlugins, onOpenHelpSidebar, onGoHome } = props;
   const [entryOpen, setEntryOpen] = useState(false);
   const entryRef = useRef<HTMLDivElement | null>(null);
   const entryBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -171,6 +190,17 @@ export function PortraitBar1(props: PortraitBar1Props) {
             <path d="M9 4.6v12.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
             <path d="M5.4 8.2h1.8M5.4 11h1.8M5.4 13.8h1.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
           </svg>
+        </button>
+      )}
+      {/* v0.4.7 第 17 批：会话页最左边补一颗「返回首页」（小房子）。
+          用户：「会话页面的时候，底部多加一个按钮：返回首页」。只在会话页传进来，
+          别的时候这里什么也不渲染（左端已经有「返回」）。 */}
+      {onGoHome && (
+        <button
+          className="pt-btn pt-lead-in" type="button" aria-label="返回首页" title="返回首页（会话都保留）"
+          onClick={onGoHome}
+        >
+          <GlyphHome />
         </button>
       )}
       {editorish ? (

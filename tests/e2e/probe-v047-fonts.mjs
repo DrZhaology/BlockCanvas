@@ -120,21 +120,28 @@ async function main() {
     small.length >= 2 && small.every((x) => x.size >= 11.5 - 0.01),
     JSON.stringify(small));
 
-  // 帮助中心：正文衬线、行内 code 等宽
+  // 帮助中心：正文**无衬线**、标题衬线、行内 code 等宽
+  // （第 17 批用户改口径：「使用手册里面正文都变成无衬线，标题这类大字用有衬体」）
   await win.evaluate(() => window.dispatchEvent(new CustomEvent('menu:help')));
   await sleep(2200);
   const doc = await win.evaluate(() => {
     const root = document.querySelector('.help-doc');
     if (!root) return null;
     const code = root.querySelector('code') || root.querySelector('pre code');
+    const head = root.querySelector('h1, h2, h3');
     return {
       family: getComputedStyle(root).fontFamily,
+      headFamily: head ? getComputedStyle(head).fontFamily : '',
+      hasHead: Boolean(head),
       codeFamily: code ? getComputedStyle(code).fontFamily : '',
       hasCode: Boolean(code)
     };
   });
-  ok('帮助中心正文用 Noto Serif SC（长段落衬线更好读）',
-    Boolean(doc) && /Noto Serif SC/.test(doc.family), doc && doc.family);
+  ok('帮助中心正文用 Noto Sans SC（第 17 批口径：正文不再用衬线）',
+    Boolean(doc) && /Noto Sans SC/.test(doc.family), doc && doc.family);
+  ok('帮助中心的标题用 Noto Serif SC（只有大字保留衬线）',
+    Boolean(doc) && (!doc.hasHead || /Noto Serif SC/.test(doc.headFamily)),
+    doc ? `${doc.hasHead} :: ${doc.headFamily}` : 'no doc');
   ok('文档里的行内 code / 代码块用 Noto Sans Mono',
     Boolean(doc) && (!doc.hasCode || /Noto Sans Mono/.test(doc.codeFamily)),
     doc ? `${doc.hasCode} :: ${doc.codeFamily}` : 'no doc');

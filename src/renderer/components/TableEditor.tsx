@@ -1062,7 +1062,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               <div className="tbl-card-title">选择器与标识</div>
               <HelpButton
                 title="表格的名字与自动命名"
-                content={'整张表只需要最外层 <table> 有一个类名或 ID —— 表格里的复杂样式都挂在它上面。\n\n【自动取名表格内的元素】\n表格内部（thead / tbody / tr / td / th / caption）正常情况下**不需要**你一个个起名：\n点一下这个按钮，程序会按结构序号生成精准的关系选择器，例如\n  .data-table > tbody > tr:nth-child(2) > td:nth-child(1)\n\n· 只给"还没有名字"的元素补，已经手动命名的不会被覆盖；\n· 表还没有名字时会顺手给 table 一个默认类名 data-table（格子一个类名都不加）；\n· 这样导出的是干净精准的 CSS，导出前体检也不会再报"未命名元素"。'}
+                content={'整张表只需要最外层 <table> 有一个类名或 ID —— 表格里的复杂样式都挂在它上面。\n\n【自动取名表格内的元素】\n表格内部（thead / tbody / tr / td / th / caption）正常情况下不需要你一个个起名：\n点一下这个按钮，程序会按结构序号生成精准的关系选择器，例如\n  .data-table > tbody > tr:nth-child(2) > td:nth-child(1)\n\n· 只给"还没有名字"的元素补，已经手动命名的不会被覆盖；\n· 表还没有名字时会顺手给 table 一个默认类名 data-table（格子一个类名都不加）；\n· 这样导出的是干净精准的 CSS，导出前体检也不会再报"未命名元素"。'}
               />
             </div>
             <div className="tbl-field-row">
@@ -1125,7 +1125,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               <div className="tbl-card-title">单元格设置</div>
               <HelpButton
                 title="单元格设置怎么用"
-                content={'【作用范围】\n这里的每一项都作用在**左侧选中的单元格**上（可以拖选多格）。\n想让整张表所有格子都一样，点最下面那个「应用到全部单元格」。\n\n【上方预览】\n就是这一格的实时预览，和左边表格、和导出结果一致：\n底色 / 字色 / 字号 / 内边距 / 对齐 / 不换行 都在这里看得到。\n\n【数值怎么填】\n点一下输入框 → 正常打字；**聚焦状态下滚动滚轮**可以调数值（按住 Shift 一次调 10）。\n单位用右边的下拉框选，默认 px。\n\n【colspan / rowspan 去哪了】\n跨行跨列用左侧操作条的「合并 / 拆分」就够了，这里不再重复放两个输入框。\n真要精细控制，选中格子用「合并」再手改也行。'}
+                content={'【作用范围】\n这里的每一项都作用在左侧选中的单元格上（可以拖选多格）。\n想让整张表所有格子都一样，点最下面那个「应用到全部单元格」。\n\n【上方预览】\n就是这一格的实时预览，和左边表格、和导出结果一致：\n底色 / 字色 / 字号 / 内边距 / 对齐 / 不换行 都在这里看得到。\n\n【数值怎么填】\n点一下输入框 → 正常打字；聚焦状态下滚动滚轮可以调数值（按住 Shift 一次调 10）。\n单位用右边的下拉框选，默认 px。\n\n【colspan / rowspan 去哪了】\n跨行跨列用左侧操作条的「合并 / 拆分」就够了，这里不再重复放两个输入框。\n真要精细控制，选中格子用「合并」再手改也行。'}
               />
             </div>
             {!selNode || (selNode.type !== 'th' && selNode.type !== 'td') ? (
@@ -1566,7 +1566,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               <div className="tbl-card-title">结构模板（插到画布）</div>
               <HelpButton
                 title="结构模板怎么用"
-                content={'插入的是**一张全新的表**（带样例内容），会放在当前表格所在的同一个容器里，\n插完自动回到编辑器、并选中新表所在的上下文，方便你接着改。\n\n想改的是"当前这张表"？直接在左边网格上拖轨道 / 框选就够了，不用模板。'}
+                content={'插入的是一张全新的表（带样例内容），会放在当前表格所在的同一个容器里，\n插完自动回到编辑器、并选中新表所在的上下文，方便你接着改。\n\n想改的是"当前这张表"？直接在左边网格上拖轨道 / 框选就够了，不用模板。'}
               />
             </div>
             <div className="tbl-preset-grid">

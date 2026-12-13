@@ -965,7 +965,7 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-shell={shell.layout} data-input={inputMode} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined}>
+    <div className="app" data-shell={shell.layout} data-input={inputMode} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined} data-ptabs={ptPrefs.panelSide}>
       {/* v0.4.6 竖屏重做：竖屏**顶部完全清空**（用户："把整个上方的所有东西全部删除"）。
           自绘标题栏（Logo / 菜单 / 三个窗口按钮）只在并排形态渲染，DOM 里也不留。 */}
       {shell.layout === 'split' && <TitleBar />}
@@ -1128,7 +1128,13 @@ export default function App() {
                     以前 PageBar 被整条删掉后，手机上多页工程只能看第一页、切不过去。
                     这里在画布上方补回那条 26px 细页栏（只竖屏渲染，宽屏仍由卡片栏接管）。
                   */}
-                  {shell.layout === 'stack' && !readonly && <PageBar />}
+                  {/*
+                    v0.4.7 第 17 批（用户：「把这类切换全部放到会话，保持画布的整洁统一」）：
+                    这条横条在竖屏改成**设置项**（默认关）。默认关掉之后画布上只有一个页面，
+                    多页工程的切页 / 改名 / 增删都在「会话」页里做 —— 那里一个多页项目是
+                    一张大卡片，里面每页一张小卡（当前页有明确的焦点标记）。
+                  */}
+                  {shell.layout === 'stack' && !readonly && ptPrefs.pageBar && <PageBar />}
                   <ErrorBoundary label="画布">
                     <Canvas
                       canvasWidth={canvasWidth}
@@ -1241,6 +1247,10 @@ export default function App() {
               switchView('editor');
             }}
             onOpenSessions={() => switchView('sessions')}
+            /* v0.4.7 第 17 批（用户：「手机端在会话页面的时候，底部多加一个按钮：返回首页」）：
+               小房子 = 电脑端标签栏那颗「返回首页」。只在会话页出现 ——
+               其它页面左端已经有「返回」，再多一颗只会挤窄工具栏。 */
+            onGoHome={view === 'sessions' ? () => switchView('home') : undefined}
             onOpenSettings={() => window.dispatchEvent(new CustomEvent('menu:settings'))}
             onOpenHelp={() => window.dispatchEvent(new CustomEvent('menu:help'))}
             onOpenPlugins={() => window.dispatchEvent(new CustomEvent('menu:settings'))}

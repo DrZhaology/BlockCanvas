@@ -164,6 +164,14 @@ export function SessionsView({ onEnter }: { onEnter: () => void }) {
   /** 单 → 多页 转换弹层（复用电脑端那一个，全屏说明 + 明确确认） */
   const [convFor, setConvFor] = useState<string | null>(null);
   const [converting, setConverting] = useState(false);
+  /**
+   * 多页工程里刚新建出来的那一页（v0.4.7 第 17 批）。
+   *
+   * 用户：「多页面项目新增页面也要有新增项目那个一样的动画，不然交互不明显」。
+   * 新建项目走的是「卡片先弹出（is-arrived）→ 放大进入编辑器」，这里照抄前半段：
+   * 新页那张小卡先弹一下，再（不自动进编辑器，用户还得先给它看看）。
+   */
+  const [pageArrived, setPageArrived] = useState<string | null>(null);
   /** 「新建页面」按钮的引用（关闭卡片后给它补一段 FLIP 位移动画） */
   const addRef = useRef<HTMLButtonElement>(null);
 
@@ -344,6 +352,42 @@ export function SessionsView({ onEnter }: { onEnter: () => void }) {
     }
   };
 
+  /**
+   * 在多页工程里新建一页（v0.4.7 第 17 批）。
+   *
+   * ⚠ 只能加到**当前会话**：`sceneStore.addPage()` 改的是"当前文档"的页表，
+   * 偷偷改别的会话会让人莫名其妙（和 askConvert 的处理一致：先切过去再加）。
+   * 新页出来先弹一下（pageArrived），一眼能看出"刚多了一页、而且已经切到它了"。
+   */
+  const addPageTo = (tabId: string) => {
+    if (tabId !== activeTabId) switchTab(tabId);
+    const id = useScene.getState().addPage();
+    if (!id) return;
+    setPageArrived(id);
+    window.setTimeout(() => setPageArrived((cur) => (cur === id ? null : cur)), 420);
+  };
+
+  /**
+   * 点某页的小卡片 = 直接进入那一页（v0.4.7 第 17 批）。
+   *
+   * 没开顶部横条时，多页工程的切页入口就在这儿 —— 不点它的话，进入多页项目永远
+   * 只回到"上次停在哪页"。切页走 `loadSceneSilently`（与 PageBar 同一条路：不算修改、清撤销栈），
+   * 然后交给 App 的放大进场。
+   */
+  const openPage = (tabId: string, pageId: string) => {
+    if (opening) return;
+    setOpening(tabId);
+    if (tabId !== activeTabId) switchTab(tabId);
+    if (pageId !== activePageIdOf(useScene.getState().scene)) {
+      const next = useScene.getState().sceneAtPage(pageId);
+      if (next) useTabStore.getState().loadSceneSilently(next as SceneGraph);
+    }
+    window.setTimeout(() => {
+      onEnter();
+      setOpening(null);
+    }, 200);
+  };
+
   /** 多页工程的每一页各自出一张缩略图（scene 换成那一页的 root；导出器会忽略 pages 字段） */
   const pageScenes = useMemo(() => {
     const out: Record<string, { id: string; name: string; path: string; scene: SceneGraph }[]> = {};
@@ -427,16 +471,43 @@ export function SessionsView({ onEnter }: { onEnter: () => void }) {
                     <span className="sess-group-num">{pagesOfTab!.length} 页</span>
                   </div>
                   <div className="sess-group-pages">
-                    {pagesOfTab!.map((p) => (
-                      <div
-                        key={p.id}
-                        className={'sess-fold-card' + (p.id === curPageId ? ' is-current' : '')}
-                        title={`${p.name} → 导出为 ${p.path}`}
+                    {pagesOfTab!.map((p) => {
+                      const isCur = p.id === curPageId;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={'sess-fold-card'
+                            + (isCur ? ' is-current' : '')
+                            + (pageArrived === p.id ? ' is-arrived' : '')}
+                          title={`${p.name} → 导出为 ${p.path}（点它进这一页）`}
+                          /* 点小卡 = 进这一页。必须 stopPropagation：外层那张会话卡自己也是
+                             "点一下进项目"，不拦住就会连点两次（先进页又进项目，还会双切标签）。 */
+                          onClick={(e) => { e.stopPropagation(); openPage(t.id, p.id); }}
+                        >
+                          <SessThumb compact scene={p.scene} />
+                          <span className="sess-fold-name">
+                            {/* v0.4.7 第 17 批（用户："看不到刚刚所在的页面是多页项目里的哪一页"）
+                                —— 只改边框颜色太弱，加一枚「当前」角标，一眼能认出来。 */}
+                            {isCur && <span className="sess-fold-cur">当前</span>}
+                            {p.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {/* 新建页：只在**当前会话**里给（addPage 改的是当前文档的页表）。
+                        新页出来先弹一下，和新建项目卡片同一段动画。 */}
+                    {isActive && (
+                      <button
+                        type="button"
+                        className="sess-fold-add"
+                        title="新建一页"
+                        onClick={(e) => { e.stopPropagation(); addPageTo(t.id); }}
                       >
-                        <SessThumb compact scene={p.scene} />
-                        <span className="sess-fold-name">{p.name}</span>
-                      </div>
-                    ))}
+                        <span className="sess-fold-add-mark">＋</span>
+                        <span className="sess-fold-add-text">新建页</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (

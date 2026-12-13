@@ -124,6 +124,17 @@
   100% { background-color: transparent; }
 }
 
+/* ---------- 新页签弹出（v0.4.7 第 17 批） ----------
+   用户：「多页面项目新增页面也要有新增项目那个一样的动画，不然交互不明显」。
+   会话页新建项目是"卡片弹出来 + 放大进入"，这里只借它的前半段：
+   新页签从略小、略低一点点弹到正常位置，一眼能看出"刚多了一个"。
+   只挂在 `.page-chip.is-arrived` 这个短命类上（页面 360ms 后自己摘掉标记）。 */
+@keyframes bcPageChipIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.82); }
+  60%  { opacity: 1; transform: translateY(0) scale(1.04); }
+  to   { opacity: 1; transform: none; }
+}
+
 /* ---------- 放入预览脉冲（Alt 拿着元素悬停目标 1 秒后，目标橙色呼吸提示） ---------- */
 @keyframes bcDropPulse {
   0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.95), inset 0 0 0 2px rgba(245, 158, 11, 0.45); }

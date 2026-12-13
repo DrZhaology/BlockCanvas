@@ -18,9 +18,15 @@
    不触发 probe-css-domains 的跨域冲突计数。button/input/select/textarea 在 Chromium 里不
    继承 body 字体（UA 是 -webkit-small-control），必须逐个点名。*/
 html body, html button, html input, html select, html textarea { font-family: var(--bc-font-ui); }
-/* 文档只换真正渲染 docs/*.md 的容器，标题靠继承拿衬线；目录/搜索框/页签是导航，留界面字体。
-   行内 code 反着来：衬线正文里夹等宽才分得清哪段是代码。 */
-html .help-doc { font-family: var(--bc-font-doc); }
+/* v0.4.7 第 17 批（用户改口径）："使用手册里面正文都变成无衬线，标题这类大字用衬线"。
+   上一版整块给 `.help-doc` 套了衬线，正文长段落又细又飘，用户看着不对劲。
+   现在正文回到界面无衬线（`--bc-font-ui`，小字号最清晰），**只有标题**留衬线做"文档感"。
+   ⚠ 别顺手给设置页 / 首页那类页面的大标题套衬线：用户明确说"设置那类页面把大标题
+     用衬线感觉不太好，还是保持无衬线"。衬线只属于 docs/*.md 的标题。
+   行内 code 反着来：正文里夹等宽才分得清哪段是代码。 */
+html .help-doc { font-family: var(--bc-font-ui); }
+html .help-doc h1, html .help-doc h2, html .help-doc h3,
+html .help-doc h4, html .help-doc h5, html .help-doc h6 { font-family: var(--bc-font-doc); }
 html .help-doc code, html .help-doc pre, html .md-body code { font-family: var(--bc-font-mono); }
 /* 画布保持默认字体。只设 .canvas 根：里面的用户元素靠继承拿系统字体，用户自己写的
    font-family 特异性更高照样生效（写成 `.canvas [data-bc-id]` 反而会压掉用户字体）。

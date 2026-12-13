@@ -110,7 +110,10 @@ export const DOMAIN_OF = {
   '55-v047-tabanim.css': 'shell',
   // v0.4.7 第 16 批⑧：统一字体三 token（界面/文档/代码数值）+ 小字放大 + 画布回落系统字体
   // （主域记 theme：它是全局设计 token，跟 00-theme-tokens 同类，不属于任何单个面板）
-  '58-v047-fonts.css': 'theme'
+  '58-v047-fonts.css': 'theme',
+  // v0.4.7 第 17 批：手机端适配（页栏设置项 / 三板块按钮横排到面板下方 / 素材三列 / 模板单列）
+  // + 两个真机反馈（口袋按钮白字白底、会话页多页卡片的当前页焦点与新建页动画）
+  '59-v047-pt17.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

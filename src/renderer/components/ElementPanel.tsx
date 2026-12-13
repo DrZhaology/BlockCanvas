@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePresence } from '@lib/motion';
 import { usePanelLayout } from '@lib/panelLayout';
+import { useShellLayout } from '@lib/shellMode';
 import { PanelRailSlot, RailPortal } from '@lib/panelRail';
 import { useScene, findNode } from '@store/sceneStore';
 import type { ElementType } from '@lib/types';
@@ -149,6 +150,14 @@ export function ElementPanel() {
    */
   const [panelLayout] = usePanelLayout();
   const isBottom = panelLayout === 'bottom';
+  /**
+   * v0.4.7 第 17 批（用户：「手机端的左侧菜单是重灾区…把左侧三个按钮全部放到下方」）：
+   * 竖屏里这三个按钮是**一条横排的切换栏**（贴在面板下方/上方，见 lib/portraitPrefs 的 panelSide），
+   * 不再是 58px 竖条 —— 那条竖条既占内容宽、又让"目标"被压成竖排。
+   * 所以"竖排页签"只在**宽屏 + 底部布局**成立：`tabsVertical` 决定指示条方向与图标尺寸。
+   */
+  const shell = useShellLayout();
+  const tabsVertical = isBottom && shell.layout !== 'stack';
   const [railActionsEl, setRailActionsEl] = useState<HTMLElement | null>(null);
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -322,8 +331,8 @@ export function ElementPanel() {
           <span
             className="elem-tab-ind"
             aria-hidden="true"
-            data-vertical={isBottom ? '1' : undefined}
-            style={isBottom
+            data-vertical={tabsVertical ? '1' : undefined}
+            style={tabsVertical
               ? { height: '33.333%', transform: `translateY(${TAB_SEQ.indexOf(tab) * 100}%)` }
               : { width: '33.333%', transform: `translateX(${TAB_SEQ.indexOf(tab) * 100}%)` }}
           />
@@ -332,14 +341,14 @@ export function ElementPanel() {
             onClick={() => changeTab('element')}
             title="可插入的 HTML 元素"
           >
-            <Icon name="grid" size={isBottom ? 17 : 14} /><span>元素</span>
+            <Icon name="grid" size={tabsVertical ? 17 : 14} /><span>元素</span>
           </button>
           <button
             className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
             onClick={() => changeTab('templates')}
             title="预设组件模板库"
           >
-            <Icon name="layers" size={isBottom ? 17 : 14} /><span>模板</span>
+            <Icon name="layers" size={tabsVertical ? 17 : 14} /><span>模板</span>
           </button>
           {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
           <button
@@ -347,7 +356,7 @@ export function ElementPanel() {
             onClick={() => changeTab('assets')}
             title="素材库：工程里用过的图片、视频、音频"
           >
-            <Icon name="image" size={isBottom ? 17 : 14} /><span>素材</span>
+            <Icon name="image" size={tabsVertical ? 17 : 14} /><span>素材</span>
           </button>
         </div>
       </div>

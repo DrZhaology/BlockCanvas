@@ -411,7 +411,7 @@ export function Settings(props: Props) {
     {
       title: '竖屏设置',
       items: [
-        { id: 'portrait', label: '竖屏与触摸', svg: 'phone', desc: '操作栏、长按判定、图层面板高度' }
+        { id: 'portrait', label: '竖屏与触摸', svg: 'phone', desc: '操作栏、长按判定、图层面板、多页横条' }
       ]
     }
   ];
@@ -594,6 +594,48 @@ export function Settings(props: Props) {
                     <option value="35">35%（多看画布）</option>
                     <option value="42">42%（默认）</option>
                     <option value="55">55%（多看层级）</option>
+                  </Select>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 17 批：用户「多页工程的切换全部放到会话，保持画布整洁统一」
+                  → 顶部横条改成开关且默认关；关掉之后页面的看/切/增删都在「会话」页里做。 */}
+              <div className="fluent-group-title">多页工程</div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="layers" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">在画布上方显示多页横条</div>
+                  <div className="fluent-card-desc">打开后，多页工程在画布上方有一条能切页、双击改名、增删页面的横条。关掉（默认）则画布上只留内容，页面的切换与增删都进「会话」页——一个多页项目在那里是一张大卡片，里面每页一张小卡。</div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <label className="fluent-switch">
+                    <input
+                      type="checkbox"
+                      checked={ptPrefs.pageBar}
+                      onChange={(e) => setPortraitPrefs({ pageBar: e.target.checked })}
+                    />
+                    <span className="fluent-slider" />
+                  </label>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 17 批：三个板块按钮原本竖着贴在抽屉左边（58px 一条，还吃掉内容宽），
+                  用户要挪到下方；上方/下方给个开关。 */}
+              <div className="fluent-group-title">板块切换按钮</div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="grid" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">元素 / 模板 / 素材 按钮放在</div>
+                  <div className="fluent-card-desc">手机上这三个按钮是一条横排的切换栏，固定在面板的边上、不随内容滚动。默认在下方，单手拇指够得着；放到上方则贴住屏幕顶。</div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <Select
+                    className="fluent-select"
+                    value={ptPrefs.panelSide}
+                    onChange={(e) => setPortraitPrefs({ panelSide: e.target.value === 'top' ? 'top' : 'bottom' })}
+                  >
+                    <option value="bottom">屏幕下方（默认）</option>
+                    <option value="top">屏幕上方</option>
                   </Select>
                 </div>
               </div>
@@ -1345,8 +1387,8 @@ export function Settings(props: Props) {
                   title="为什么要手动关联？"
                   content={
                     '【文件关联说明】：\n\n' +
-                    '· 本程序是**绿色便携版**（解压即用、不写系统目录），没有安装过程，所以系统不会自动把 .bcproj / .bcbak 交给它。\n' +
-                    '· 点下面的按钮会把这两种文件关联到**你现在运行的这份 exe**（只写当前用户，不需要管理员权限）。\n' +
+                    '· 本程序是绿色便携版（解压即用、不写系统目录），没有安装过程，所以系统不会自动把 .bcproj / .bcbak 交给它。\n' +
+                    '· 点下面的按钮会把这两种文件关联到你现在运行的这份 exe（只写当前用户，不需要管理员权限）。\n' +
                     '· 关联后：双击 .bcproj 直接进会话标签、双击 .bcbak 直接弹「导入整站备份」。\n' +
                     '· 把程序挪到别的目录后要重新关联一次（关联记的是绝对路径）。'
                   }

@@ -32,6 +32,14 @@ export function PageBar() {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  /**
+   * 刚新建出来的那一页（v0.4.7 第 17 批）。
+   *
+   * 用户：「多页面项目新增页面也要有新增项目那个一样的动画，不然交互不明显」。
+   * 会话页新建项目是"卡片先弹出来再放大进入"，这里给新页签补一段同款的"弹出"，
+   * 播完就摘标记（300ms 后清），免得以后改名/切页时又重播一次。
+   */
+  const [arrived, setArrived] = useState<string | null>(null);
 
   // 页表：单页工程也返回一页（默认「首页」），所以这里不用区分老文件
   const pages = collectPages(scene);
@@ -85,6 +93,9 @@ export function PageBar() {
     // 新建后直接进入改名态：用户几乎一定要给它起名字（和"新建文件"的体验一致）
     const created = collectPages(useScene.getState().scene).find((p) => p.id === id);
     if (created) beginRename(id, created.name);
+    // 新页签先弹出来（同"新建项目"那一段），再进入改名
+    setArrived(id);
+    window.setTimeout(() => setArrived((cur) => (cur === id ? null : cur)), 360);
   };
 
   const deletePage = async (pageId: string) => {
@@ -129,7 +140,7 @@ export function PageBar() {
               aria-selected={isActive}
               data-page-id={p.id}
               data-active={isActive ? '1' : undefined}
-              className={'page-chip' + (isActive ? ' is-active' : '') + (isEditing ? ' is-editing' : '')}
+              className={'page-chip' + (isActive ? ' is-active' : '') + (isEditing ? ' is-editing' : '') + (arrived === p.id ? ' is-arrived' : '')}
               title={`${p.name} → 导出为 ${p.path}（双击改名）`}
               onClick={() => { if (!isEditing) switchTo(p.id); }}
               onDoubleClick={() => beginRename(p.id, p.name)}

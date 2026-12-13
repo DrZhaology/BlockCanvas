@@ -399,7 +399,7 @@ export function QuickHelper(props: Props) {
             '· 文字渐变 = background-image + background-clip: text + -webkit-text-fill-color: transparent\n\n' +
             '开启本开关：这些属性会同步出现在下方「CSS 样式属性」列表，方便你逐条查看与微调。\n\n' +
             '关闭本开关（默认）：下方列表不再显示它们，面板更清爽；样式本身完全不受影响，随时可在快捷助手里改。\n' +
-            '关掉之后如果想临时改其中某一条，在画布上对该元素按**鼠标中键**搜这条属性即可。'
+            '关掉之后如果想临时改其中某一条，在画布上对该元素按鼠标中键搜这条属性即可。'
           }
         />
       </div>

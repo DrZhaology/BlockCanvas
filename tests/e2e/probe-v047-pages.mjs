@@ -540,17 +540,31 @@ async function main() {
   });
   await sleep(900);
   await waitSplashGone(win);
+  const inStackDefault = await win.evaluate(() => {
+    const bar = document.querySelector('.page-bar');
+    return {
+      shell: document.querySelector('.app')?.getAttribute('data-shell'),
+      hasPageBar: Boolean(bar),
+      pageCount: window.__sceneStore.getState().pageCount()
+    };
+  });
+  /**
+   * v0.4.7 第 17 批（用户改口径）：「把这类切换全部放到会话，保持画布的整洁统一」
+   * → 竖屏这条细页栏改成**设置项、默认关**。所以先断言"默认确实没有"，
+   * 再用 __ptPrefs 把开关拨开、断言"打开后有，且按触摸尺寸"。
+   */
+  check('竖屏默认不显示页栏（第 17 批：改成设置项、默认关，页面切换都进会话）',
+    inStackDefault.shell === 'stack' && inStackDefault.hasPageBar === false,
+    JSON.stringify(inStackDefault));
+
+  await win.evaluate(() => window.__ptPrefs?.set({ pageBar: true }));
+  await sleep(700);
   const inStack = await win.evaluate(() => {
     const bar = document.querySelector('.page-bar');
     const chips = [...document.querySelectorAll('.page-bar .page-chip')];
     const h = chips[0]?.getBoundingClientRect().height ?? 0;
     return {
       shell: document.querySelector('.app')?.getAttribute('data-shell'),
-      /**
-       * v0.4.7 第 13 批（全量 UI 审计 · 手机端）改回来：竖屏**必须有**这条细页栏。
-       * 宽屏切页靠顶部页面卡片栏；竖屏不渲染标签条、也就没有卡片栏 ——
-       * 以前整条删掉之后，手机上多页工程只能看第一页、切不过去。
-       */
       hasPageBar: Boolean(bar),
       chipCount: chips.length,
       chipH: Math.round(h),
@@ -558,7 +572,7 @@ async function main() {
       pageCount: window.__sceneStore.getState().pageCount()
     };
   });
-  check('竖屏外壳：多页工程有切页入口（细页栏回来了）',
+  check('打开设置项后：多页工程有切页入口（细页栏回来）',
     inStack.shell === 'stack' && inStack.hasPageBar === true && inStack.chipCount >= 1,
     JSON.stringify(inStack));
   check('竖屏的页签按触摸目标定尺寸（≥30px 高，手指点得准）',
@@ -580,7 +594,7 @@ async function main() {
       exists: !!multi,
       pages: multi?.getAttribute('data-pages'),
       foldCount: folds.length,
-      foldNames: folds.map((f) => txt(f.querySelector('.sess-fold-name'))),
+      foldNames: folds.map((f) => txt(f.querySelector('.sess-fold-name')).replace(/^当前/, '')),
       foldShadow: folds[0] ? getComputedStyle(folds[0]).boxShadow : '',
       // ⚠ 边框宽度要 parseFloat：1.5 缩放屏上 1px 会算成 0.667px
       outerBorderWidth: outerCs ? parseFloat(outerCs.borderTopWidth) : 0,
