@@ -47,7 +47,7 @@ async function main() {
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setSize(1440, 900);
-    w.center();
+    
   });
   await ensureEditor(win);
   await win.waitForSelector('.toolbar', { timeout: 15000 });

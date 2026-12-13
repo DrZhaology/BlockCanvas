@@ -214,9 +214,9 @@ export function PageCardsStrip(props: {
                 + (isActive ? ' is-active active' : '')
                 + (isEditing ? ' is-editing' : '')
                 + (closing === p.id ? ' is-closing' : '')
-                + (drag?.id === p.id ? ' is-dragging' : '')
+                + (drag?.id === p.id && drag.armed ? ' is-dragging' : '')
                 + (drag?.settling && drag.id === p.id ? ' is-settling' : '')
-                + (drag && drag.id !== p.id ? ' is-shifting' : '')
+                + (drag && drag.armed && drag.id !== p.id ? ' is-shifting' : '')
               }
               title={`${p.name || DEFAULT_PAGE_NAME} → 导出为 ${p.path}（双击改名，长按可拖动排序）`}
               onClick={() => { if (!isEditing) switchTo(p.id); }}

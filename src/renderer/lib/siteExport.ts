@@ -14,8 +14,11 @@
 //   ④ 成功后把 `site.exportDir` / `site.includeAssets` 记回工程 —— 下次导出直接覆盖，
 //      不再问目录（见主进程 payload.outDir）。
 // ============================================================================
-import { appAlert, appChoose } from '@lib/appConfirm';
-import { exportHTML } from '@lib/exporter';
+// 第 20 批：`appChoose` 的三选一（导出素材 / 内联 / 取消）已删 —— 素材一律强制带出去，
+// 这个 import 也就只剩 `appAlert`（成功 / 失败提示）。
+import { appAlert } from '@lib/appConfirm';
+import { bcImgRef } from '@lib/bcImgRef';
+import { exportHTML, type ExportHead } from '@lib/exporter';
 import { showToast } from '@lib/toast';
 import { useScene } from '@store/sceneStore';
 import { useTabStore } from '@store/tabStore';
@@ -45,9 +48,46 @@ export interface SiteExportOptions {
   outDir?: string;
 }
 
-/** 这一页最终的导出 HTML（含 a 标签重写） */
-function pageHtml(scene: ReturnType<typeof useScene.getState>['scene'], pageRoot: unknown, pageId: string, pages: SitePageLike[]): string {
-  const base = exportHTML({ ...scene, root: pageRoot as never }).html;
+/**
+ * favicon 的来源（本页 `page.icon` 或全局 `site.globalIcon`）→ `<link rel="icon" href>` 的值。
+ *
+ * 两种情况（用户口径：「空 = 用全局」，所以调用方已经把两条来源合并好了再进来）：
+ *   · http(s) 外链 → 原样写进去（托管在别处的图标，浏览器直接请求）；
+ *   · 本机绝对路径 → 换成 `bc-img://file/<百分号编码>`。为什么要过协议：
+ *       ① 画布 / 素材面板本来就靠这个协议显示本机文件，行为一致；
+ *       ② **导出侧自包含**的关键：siteWriter 会扫每页 HTML 里的 `bc-img://(asset|file)/…`，
+ *          把指向的文件拷进素材目录、再把 href 重写成相对路径 —— 用户不用手动放 favicon。
+ *     先 `replace(/\\/g, '/')` 再整段 encodeURIComponent：Windows 用户选出来的是反斜杠，
+ *     而主进程的 `resolveMediaFile` 只认 `/`；整段编码顺带把空格 / 中文 / `#` / `?`
+ *     原样送达（不编码的话浏览器会把 `#` 之后当锚点截掉，路径就断了）。
+ */
+function iconRefOf(icon: string | undefined | null): string | undefined {
+  const s = String(icon ?? '').trim();
+  if (!s) return undefined;
+  /**
+   * 具体转换复用 `lib/bcImgRef` 的 `bcImgRef()`：http(s) / data: / blob: / 已是我们自己的
+   * 协议 → 原样；本机绝对路径（含 `file://` 头、UNC、反斜杠）→ `bc-img://file/<百分号编码>`。
+   * 为什么不在这里再写一遍 `'bc-img://file/' + encodeURIComponent(...)`：这条规则
+   * 第 20 批已经收敛到那个文件了（各写一份的下场见它文件头的注释 —— 边界只改到一处，
+   * 其余地方静默坏掉）。
+   *
+   * 再把 `)` 补编码：`encodeURIComponent` **不编码** `!'()*-._~`，而 siteWriter 扫素材引用的
+   * 正则是 `bc-img://(asset|file)/[^"'\\\s)]+` —— 文件名带右括号（`logo (1).png`
+   * 这种下载来的名字很常见）会被截断成一个不存在的路径，favicon 就悄悄没被拷进导出目录。
+   * 编码成 `%29` 之后主进程 `decodeURIComponent` 得到的仍是原来的 `)`，路径不受影响。
+   */
+  return (bcImgRef(s) || '').replace(/\)/g, '%29') || undefined;
+}
+
+/** 这一页最终的导出 HTML（含 `<head>` 三件套 + a 标签重写） */
+function pageHtml(
+  scene: ReturnType<typeof useScene.getState>['scene'],
+  pageRoot: unknown,
+  pageId: string,
+  pages: SitePageLike[],
+  head?: ExportHead
+): string {
+  const base = exportHTML({ ...scene, root: pageRoot as never }, head).html;
   return rewritePageLinks(base, pageId, pages);
 }
 
@@ -66,48 +106,63 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
     path: pageExportPath(p)
   }));
 
-  // ① 素材策略：三选一（导出 / 不导出（内联）/ 取消）
-  //    · 自动化导出（探针）不弹这一问 —— 没人点它，会一直卡在等确认框；
-  //    · 网页版也不弹：它导出的是一个 zip，"素材文件"始终在里面（见 adapter/browser.ts），
-  //      问了也没得选。
-  const isWebHost = typeof window.bc.pickExportDir !== 'function';
-  let includeAssets = typeof opts.includeAssets === 'boolean' ? opts.includeAssets : site.includeAssets;
-  if (!opts.skipAssetPrompt && !window.bc.autoExport && !isWebHost) {
-    const choice = await appChoose({
-      title: '导出网站文件夹',
-      body:
-        `会把 ${pages.length > 1 ? `${pages.length} 个页面` : '这个页面'}写到导出的文件夹里`
-        + `（素材目录：${site.assetDir}${site.assetByKind ? '（按类型分子目录）' : ''}）。\n\n`
-        + '要不要一起导出素材文件（图片 / 视频 / 音频）？\n'
-        + '· 导出素材文件：网页引用「素材目录」里的文件，网页本身很小，适合部署到网站；\n'
-        + '· 不导出（内联）：素材直接写进网页里，文件数量少，但网页会变得很大。',
-      okText: '导出素材文件',
-      altText: '不导出（内联）',
-      cancelText: '取消',
-      danger: false
-    });
-    if (choice === 'cancel') return { ok: false, canceled: true };
-    includeAssets = choice === 'ok';
-  }
-
+  // ① 素材策略：**不再问**，一律把素材文件写进导出目录的「素材目录」里
+  //   v0.4.7 第 20 批（用户原话）：「现在不要有是否确认导出素材了，直接强制把所有素材塞到那个文件夹。」
+  //   以前这里是个三选一确认框（导出素材 / 不导出（内联）/ 取消），理由写在需求清单第 18 批；
+  //   现在取消提问，理由也变了：
+  //     · 内联会把网页撑大得离谱（一首视频几十 MB 直接写进 html），对"网站项目"来说是歪路；
+  //     · 导出目录里的素材由主进程按清单写入（只覆盖同名、绝不删用户自己的文件），
+  //       所以"强制带上"不会破坏用户文件夹；
+  //     · 少一次点击，自动化导出（探针 / BC_AUTO_EXPORT）也不用再特判。
+  //   ⚠ 保留 `opts.includeAssets === false` 这一个显式旁路：单测/探针要能构造"没有素材"
+  //     的导出场景；界面上的任何入口都不再传它。
+  const includeAssets = opts.includeAssets === false ? false : true;
   // ② 逐页渲染 + a 标签按结构重写
   const list = collectPages(scene);
+  /**
+   * 每页 `<head>` 的三件套（第 20 批：标题 / 描述 / favicon）。
+   *
+   * 取值口径（每一行都对应一条用户口述）：
+   *   · `title`：本页没设就用**页名** —— 用户口径「空 = 用 name」；页名也没有时导出器
+   *     自己会退回旧的固定文案，所以这里不必再判空；
+   *   · `description`：空就空着（不写 meta）。写一条空的 description 会把浏览器/搜索引擎
+   *     的自动摘要顶掉，比没有更糟；
+   *   · favicon：本页 `page.icon` 优先、否则全局 `site.globalIcon` —— 「空 = 用全局」。
+   *
+   * 为什么用 Map 而不是塞进 `pages` 数组：`pages` 是 `SitePageLike[]`，同时被
+   * `rewritePageLinks` 用来算相对链接，它的形状必须保持"只有 id/name/path"（那是纯逻辑层的契约）。
+   */
+  const heads = new Map<string, ExportHead>();
+  for (const p of list) {
+    heads.set(p.id, {
+      title: p.title || p.name,
+      description: p.desc,
+      iconHref: iconRefOf(p.icon || site.globalIcon)
+    });
+  }
+  const headOf = (pageId: string | undefined): ExportHead | undefined => heads.get(pageId ?? '');
+
   const payloadPages = list.length > 1
     ? list.map((p, i) => ({
       id: p.id,
       path: pages[i]?.path ?? pageExportPath(p),
-      html: pageHtml(scene, p.root, p.id, pages)
+      html: pageHtml(scene, p.root, p.id, pages, headOf(p.id))
     }))
     : undefined;
   const first = exportHTML(scene);
 
   const res = await window.bc.exportSite({
-    html: payloadPages ? payloadPages[0].html : pageHtml(scene, scene.root, pages[0]?.id ?? '', pages),
+    html: payloadPages
+      ? payloadPages[0].html
+      : pageHtml(scene, scene.root, pages[0]?.id ?? '', pages, headOf(pages[0]?.id)),
     scene,
     projectName: tab?.name || '我的网页',
     projectPath: tab?.filePath || '',
     site: { ...site, includeAssets },
     clean: true,
+    // 结构里的 css / js / 空文件夹（第 20 批）：主进程照这份清单建文件 / 建目录，
+    // 并记进 `.bc-site.json`，下次导出能按清单清掉（见 siteWriter 的 recordDir）
+    files: site.files,
     ...(opts.outDir || site.exportDir ? { outDir: opts.outDir || site.exportDir } : {}),
     ...(payloadPages ? { pages: payloadPages } : {})
   });
@@ -126,12 +181,20 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
 
   // ④ 收尾提示（与前几批一致的"导出成功"卡片）
   const warn = first.warnings.length ? `\n\n有 ${first.warnings.length} 条样式告警，可在导出前体检里看。` : '';
+  /**
+   * ⚠ 第 20 批：`res.files` 现在**不只有页面** —— 结构里的 css / js / 空文件夹也会列进来
+   * （主进程按同一份清单写盘、写 `.bc-site.json`）。下面两句里的 "N 个页面" 是探针断言过的
+   * 口径（`probe-v047-export` 断言「共 2 个页面」），所以只数 `.html`：
+   * 页面数 = html 文件数，css / js / 目录既不计数也不进"页面"列表。
+   */
+  const relFiles = (res.files ?? [])
+    .filter((f) => /\.html$/i.test(f))
+    .map((f) => f.replace(res.outDir ?? '', '').replace(/^[\\/]/, ''));
   showToast(
-    `已导出到 ${res.outDir}（${res.files?.length ?? 0} 个页面`
+    `已导出到 ${res.outDir}（${relFiles.length} 个页面`
     + (includeAssets ? `，复制 ${res.copied ?? 0} 个素材` : '，素材已内联')
     + '）'
   );
-  const relFiles = (res.files ?? []).map((f) => f.replace(res.outDir ?? '', '').replace(/^[\\/]/, ''));
   void appAlert(
     '网站已导出到：\n' + (res.outDir ?? '')
     // 前面这句保留旧的写法（"共 N 个页面：a、b"）—— 探针按它断言，别随手改文案

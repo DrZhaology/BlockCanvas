@@ -36,7 +36,7 @@ const main = async () => {
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push(String(e.message)));
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  w.blur(); });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await win.waitForFunction(() => !document.querySelector('.bc-loading'), { timeout: 15000 }).catch(() => {});
   await sleep(700);
@@ -85,7 +85,7 @@ const main = async () => {
   /* 竖屏：unmaximize 再 setSize（最大化时 setSize 会被忽略） */
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; if (w.isMaximized()) w.unmaximize(); });
   await sleep(200);
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860);  w.blur(); });
   await sleep(900);
 
   /* 再造两个标签页（竖屏第一条栏的真按钮，会话页才有卡片可看） */
@@ -277,7 +277,7 @@ const main = async () => {
   await win.locator('.pt-bar1 .pt-btn[aria-label="返回"]').click();
   await sleep(600);
 
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  w.blur(); });
   await sleep(900);
   const wide = await win.evaluate(() => ({
     shell: document.querySelector('.app')?.getAttribute('data-shell'),
@@ -289,7 +289,7 @@ const main = async () => {
   await shot('13-wide');
 
   /* 回到竖屏，继续子页面 */
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860);  w.blur(); });
   await sleep(900);
 
   /* ⑭ 设置：一级分类列表 → 二级具体设置页（v0.4.6 两级导航） */

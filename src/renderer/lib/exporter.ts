@@ -129,6 +129,23 @@ function escapeAttr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 }
 
+/**
+ * 第 20 批：`<head>` 里那三个值（title 文本 / description 的 content / favicon 的 href）的统一转义。
+ *
+ * 为什么不复用上面的 `escapeAttr`：那个只转 `&` 和 `"`，够它自己的用途（都是往属性里写
+ * 我们自己的文本），但 title 是**元素文本**——用户把页名写成 `a<b>c` 时，
+ * 不转 `<`/`>` 会把标签结构直接撕开。这里四个字符全转，两个位置都能安全使用。
+ *
+ * 为什么不引依赖：四个 `replace` 就是全部需求，引一个转义库反而多一份要升级的供应链。
+ */
+function escAttr(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function indentLines(s: string, pad: string): string {
   return s.split('\n').map((l) => (l ? pad + l : l)).join('\n');
 }
@@ -139,7 +156,24 @@ export interface ExportResult {
   unclassified: { id: string; type: string }[];
 }
 
-export function exportHTML(scene: SceneGraph): ExportResult {
+/**
+ * 第 20 批：一页的 `<head>` 三件套（全部可选 —— 不给就与旧输出逐字节一致）。
+ *
+ * 为什么由**调用方**算好再传进来（而不是在导出器里读 `scene.pages[].title`）：
+ *   · 导出器只认"要写进 HTML 的最终值"，不认工程数据结构 —— 多页顺序、favicon 落盘归属
+ *     都是导出流程（siteExport）才知道的事；导出器再读一遍页表等于把同一套规则抄两遍；
+ *   · 单页导出（工具栏「导出 HTML」）压根没有多页上下文，走默认分支即可。
+ */
+export interface ExportHead {
+  /** `<title>` 内容。空 = 用旧的固定文案 `BlockCanvas 导出`（探针断言了那句，别改） */
+  title?: string;
+  /** `<meta name="description">`。空 = 不写这个标签（写空串会把浏览器/搜索引擎的推断覆盖掉） */
+  description?: string;
+  /** `<link rel="icon" href="…">`。空 = 不写 */
+  iconHref?: string;
+}
+
+export function exportHTML(scene: SceneGraph, head?: ExportHead): ExportResult {
   // 预扫全部元素：决定每个元素的选择器 + 去重合并后的规则（与画布渲染共用同一生成逻辑）
   const ctx: StyleClassSet = createStyleClassSet();
   for (const c of scene.root.children) collectStyleClasses(c, ctx);
@@ -217,13 +251,27 @@ export function exportHTML(scene: SceneGraph): ExportResult {
     .filter((s) => s.length > 0)
     .join('\n');
 
+  // —— 第 20 批：每页的 <head> 三件套（标题 / 描述 / favicon）——
+  // 三个都是"给了才写"：**默认分支必须与旧输出逐字节相同**
+  // （`probe-v047-export` 断言的就是 `<title>BlockCanvas 导出</title>` 那句原文）。
+  // 空判断用 trim（纯空白等于没给），写出去的是 trim 之后的值 ——
+  // `<title>` 与 `content=""` 里前后空白没有任何意义，留着只会让探针/对比难对齐。
+  const rawTitle = (head?.title ?? '').trim();
+  const rawDesc = (head?.description ?? '').trim();
+  const rawIcon = (head?.iconHref ?? '').trim();
+  const titleTag = rawTitle ? `<title>${escAttr(rawTitle)}</title>` : '<title>BlockCanvas 导出</title>';
+  // description / icon 用**自闭合 + 前置缩进**，与 charset / viewport 那两行同一风格；
+  // 空值给空串 → 整行连缩进一起消失（不是留一行空白）
+  const descTag = rawDesc ? `  <meta name="description" content="${escAttr(rawDesc)}" />\n` : '';
+  const iconTag = rawIcon ? `  <link rel="icon" href="${escAttr(rawIcon)}" />\n` : '';
+
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BlockCanvas 导出</title>
-${styleHtml}</head>
+  ${titleTag}
+${descTag}${iconTag}${styleHtml}</head>
 <body>
 ${bodyInner}
 </body>

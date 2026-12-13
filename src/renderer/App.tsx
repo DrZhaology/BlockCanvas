@@ -49,7 +49,7 @@ import { ConfirmHost } from '@comp/ConfirmHost';
 import { OverlayScrim } from '@comp/OverlayScrim';
 import { BackupModal } from '@comp/BackupModal';
 // v0.4.7 第 18 批：网站结构（页面与素材放进导出文件夹的哪里）+ 导出到文件夹
-import { SiteMapModal } from '@comp/SiteMapModal';
+import { SiteExplorer } from '@comp/site/SiteExplorer';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
@@ -1296,8 +1296,8 @@ export default function App() {
       <ConfirmHost />
       {/* v0.4.7 第 13 批：导入 .bcbak 改成全局弹窗（设置页 / 菜单 / 双击文件都走它） */}
       <BackupModal />
-      {/* v0.4.7 第 18 批：网站结构面板（多页项目的页面/素材 → 导出文件夹结构） */}
-      <SiteMapModal open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
+      {/* v0.4.7 第 20 批：网站结构从「弹窗」升级成**全屏文件管理器页**（左结构 / 右预览） */}
+      <SiteExplorer open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}
       <LoadingScreen />

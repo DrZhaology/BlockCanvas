@@ -17,7 +17,9 @@ const ROOT = resolve(HERE, '../..');
 const SM = await import(pathToFileURL(resolve(ROOT, 'src/shared/siteMap.ts')).href);
 const {
   DEFAULT_SITE, normalizeRelPath, normalizeDirPath, pageExportPath, relLink,
-  rewritePageLinks, assetRelPath, buildSiteRows, validateSite
+  rewritePageLinks, assetRelPath, buildSiteRows, validateSite,
+  siteRowsIn, isUnder, removeSitePath, moveSitePath, dedupeName, fmtBytes,
+  normalizeSiteFiles, normalizeCols, DEFAULT_COLS
 } = SM;
 
 let pass = 0;
@@ -101,16 +103,21 @@ console.log('\n── ④ rewritePageLinks：只改"指向本工程其它页"的
   ok('单页工程不做任何改写', single === '<a href="about.html">x</a>', single);
 }
 
-console.log('\n── ⑤ assetRelPath：素材目录可配置 / 可按类型分 ──');
-{
-  ok('默认 assets/xxx', assetRelPath(DEFAULT_SITE, 'image', 'a.png') === 'assets/a.png', assetRelPath(DEFAULT_SITE, 'image', 'a.png'));
-  ok('自定义子目录', assetRelPath({ ...DEFAULT_SITE, assetDir: 'static/media' }, 'video', 'v.mp4') === 'static/media/v.mp4');
-  ok('按类型分 images/videos/audio',
-    assetRelPath({ ...DEFAULT_SITE, assetByKind: true }, 'image', 'a.png') === 'assets/images/a.png' &&
-    assetRelPath({ ...DEFAULT_SITE, assetByKind: true }, 'video', 'v.mp4') === 'assets/videos/v.mp4' &&
-    assetRelPath({ ...DEFAULT_SITE, assetByKind: true }, 'audio', 's.mp3') === 'assets/audio/s.mp3');
-  ok('素材目录也受 .. 限制', !assetRelPath({ ...DEFAULT_SITE, assetDir: '../up' }, 'image', 'a.png').includes('..'));
-}
+console.log('\n── ⑤ assetRelPath：五类资源目录（第 20 批改口径）──');
+// 第 20 批：素材按**五类目录**落位（图片/视频/音频 锁死，js/css 可选）；assetDir/assetByKind 只留给老工程。
+ok('默认：图片进 assets/images', assetRelPath(DEFAULT_SITE, 'image', 'a.png') === 'assets/images/a.png', assetRelPath(DEFAULT_SITE, 'image', 'a.png'));
+ok('默认：视频进 assets/video', assetRelPath(DEFAULT_SITE, 'video', 'v.mp4') === 'assets/video/v.mp4', assetRelPath(DEFAULT_SITE, 'video', 'v.mp4'));
+ok('默认：音频进 assets/audio', assetRelPath(DEFAULT_SITE, 'audio', 's.mp3') === 'assets/audio/s.mp3', assetRelPath(DEFAULT_SITE, 'audio', 's.mp3'));
+ok('其它附件跟图片走（没有独立目录）', assetRelPath(DEFAULT_SITE, 'file', 'x.zip') === 'assets/images/x.zip');
+ok('dirs 可自定义（js/css 两个在代办菜单里可改）',
+  assetRelPath({ ...DEFAULT_SITE, dirs: { ...DEFAULT_SITE.dirs, image: 'static/media' } }, 'image', 'a.png') === 'static/media/a.png');
+ok('开启自由放置 → 一律落根目录 temp/',
+  assetRelPath({ ...DEFAULT_SITE, freePlace: true }, 'image', 'a.png') === 'temp/a.png' &&
+  assetRelPath({ ...DEFAULT_SITE, freePlace: true }, 'video', 'v.mp4') === 'temp/v.mp4');
+ok('老配置没有 dirs 时仍走旧算法（向后兼容）',
+  assetRelPath({ assetDir: 'assets', assetByKind: false }, 'image', 'a.png') === 'assets/a.png' &&
+  assetRelPath({ assetDir: 'assets', assetByKind: true }, 'video', 'v.mp4') === 'assets/videos/v.mp4');
+ok('素材目录也受 .. 限制', !assetRelPath({ ...DEFAULT_SITE, dirs: { ...DEFAULT_SITE.dirs, image: '../up' } }, 'image', 'a.png').includes('..'));
 
 console.log('\n── ⑥ buildSiteRows：树形（目录自动补出来、目录排在子项前）──');
 {
@@ -168,6 +175,49 @@ console.log('\n── ⑧ 与 scenePages.normalizePagePath 必须完全一致（
   ok('两份 normalizePagePath 输出一致', bad.length === 0, bad.join(' | '));
 }
 
+console.log('\n── ⑩ 第 20 批：虚拟文件系统（目录列举 / 搬移 / 删除 / 去重 / 大小）──');
+{
+  const files = [
+    { path: 'styles', kind: 'folder', mtime: 1 },
+    { path: 'styles/main.css', kind: 'css', content: '', mtime: 2 },
+    { path: 'scripts/app.js', kind: 'js', content: 'x', mtime: 3 }
+  ];
+  // 目录列举：文件夹在前、子文件不混进父层、页面与文件同层共存
+  const root = siteRowsIn([page('p1', '首页', 'index.html'), page('p2', '关于', 'about.html')], files, '');
+  ok('根目录先列文件夹、再按 a-z 列文件',
+    root.map((r) => r.name).join(',') === 'scripts,styles,about.html,index.html',
+    root.map((r) => r.name).join(','));
+  // 进了 styles/ 只看到它的内容
+  const inner = siteRowsIn([], files, 'styles');
+  ok('进入子目录只列这一层', inner.length === 1 && inner[0].name === 'main.css', inner.map((r) => r.name).join(','));
+  // 中间层目录由路径自动补出来（没人显式建过 'a/b'）
+  const auto = siteRowsIn([], [{ path: 'a/b/c.css', kind: 'css', content: '' }], '');
+  ok('中间目录自动补出来', auto.length === 1 && auto[0].kind === 'dir' && auto[0].path === 'a', JSON.stringify(auto[0]));
+  // 子树判定 / 删除 / 搬移
+  ok('isUnder：目录包含自己与子孙', isUnder('a/b/c.css', 'a') && isUnder('a', 'a') && !isUnder('ab/x', 'a'));
+  const afterDel = removeSitePath(files, 'styles');
+  ok('删文件夹 = 连子树一起删', afterDel.length === 1 && afterDel[0].path === 'scripts/app.js');
+  const moved = moveSitePath(files, 'scripts', 'styles');
+  ok('搬文件夹 = 子树整体重定基',
+    moved.files.some((f) => f.path === 'styles/scripts/app.js') && !moved.files.some((f) => f.path === 'scripts/app.js'),
+    JSON.stringify(moved.files.map((f) => f.path)));
+  const intoSelf = moveSitePath([{ path: 'a', kind: 'folder' }, { path: 'a/x.css', kind: 'css', content: '' }], 'a', 'a/b');
+  ok('不许把文件夹搬进自己里面', intoSelf.files.length === 2 && intoSelf.to === 'a');
+  // 重名去重（Windows 口径）
+  ok('重名加「 - 副本」，再撞就加序号',
+    dedupeName('a.css', 'css', ['a.css']) === 'a - 副本.css' &&
+    dedupeName('a.css', 'css', ['a.css', 'a - 副本.css']) === 'a - 副本 (2).css');
+  ok('文件夹没有后缀，副本名不拆扩展名', dedupeName('styles', 'folder', ['styles']) === 'styles - 副本');
+  // 大小格式化：默认二进（Windows 口径）/ 可切十进
+  ok('fmtBytes 二进口径', fmtBytes(0) === '0 B' && fmtBytes(2048) === '2.0 KiB' && fmtBytes(1536 * 1024) === '1.5 MiB',
+    [fmtBytes(0), fmtBytes(2048), fmtBytes(1536 * 1024)].join(' / '));
+  ok('fmtBytes 十进口径', fmtBytes(2000, 'dec') === '2.0 KB' && fmtBytes(1500000, 'dec') === '1.5 MB');
+  // console.site 归一化：坏数据丢、路径去重、未知 kind 当文件夹
+  ok('normalizeSiteFiles 丢坏数据 / 大小写去重',
+    normalizeSiteFiles([{ path: 'A.css', kind: 'css' }, { path: 'a.css', kind: 'css' }, { path: '', kind: 'js' }, null]).length === 1);
+  // 列宽：超范围退回默认
+  ok('normalizeCols 把越界值退回默认', normalizeCols([9999, 10]).join(',') === DEFAULT_COLS.join(','));
+}
 console.log(`\n===== 网站结构单测：${pass}/${pass + fails.length} 通过 =====`);
 if (fails.length) {
   console.log('失败：' + fails.join(' / '));

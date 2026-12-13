@@ -36,6 +36,23 @@ export interface ScenePage<R = unknown> {
   id: string;
   name: string;
   path: string;
+  /**
+   * 页面标题（导出成 `<title>`）。空 = 用 `name`（第 20 批）。
+   *
+   * 为什么要跟 `name` 分开：`name` 是**页栏上给人看的名字**（「首页」「关于我们」），
+   * `<title>` 是**浏览器标签上显示的那句话**（「某某公司 · 官网首页」）——
+   * 用户原话是要"加入可以修改 title"，如果直接改 name，页栏和标签栏会跟着一起变。
+   */
+  title?: string;
+  /** 页面描述（导出成 `<meta name="description">`）。空 = 不输出这一行 */
+  desc?: string;
+  /**
+   * favicon：**本机绝对路径**（正斜杠）或 `http(s)://` URL。空 = 用全局 `site.globalIcon`。
+   *
+   * 为什么不拆成 path/url 两个字段：这两者只有一个"显示 / 拷文件"的分支要判断，
+   * 而判断规则就是"像不像 URL"（`lib/mediaPath.ts` 的 `isUrlLike`），一个字符串足够。
+   */
+  icon?: string;
   root: R;
 }
 
@@ -154,6 +171,17 @@ export function uniquePagePath(want: string, taken: string[]): string {
  *   · 有 pages → 修好重复 / 缺失的 id、补 name/path、校正 activePageId，
  *     并把 `root` 对齐到当前页（镜像与页表冲突时**以页表为准**，因为页表才是多页的真源）。
  */
+/**
+ * 页面元信息字段的归一化：非字符串 / 纯空白一律当"没设置"。
+ *
+ * 为什么统一走这里而不是各处 `String(x || '')`：这三个字段的正规形状是
+ * "要么不存在，要么是有内容的字符串"——空串留在对象里会让 `toStoredScene`
+ * 的 pristine 判定、深比较与单测全都被"多出来的键"影响（见 normalizePages 里的注释）。
+ */
+function metaText(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
 export function normalizePages<S extends PagedSceneLike<unknown>>(scene: S): S {
   if (!scene || typeof scene !== 'object') return scene;
   if (isSinglePage(scene)) return scene;
@@ -165,12 +193,28 @@ export function normalizePages<S extends PagedSceneLike<unknown>>(scene: S): S {
     let id = String(raw.id || '');
     if (!id || seen.has(id)) id = nextPageId(pages);
     seen.add(id);
-    pages.push({
+    const page: ScenePage<unknown> = {
       id,
       name: String(raw.name || `页面 ${pages.length + 1}`),
       path: normalizePagePath(raw.path || DEFAULT_PAGE_PATH),
       root: raw.root
-    });
+    };
+    /**
+     * 第 20 批：`title` / `desc` / `icon` 必须手动搬过来 ——
+     * 这个函数是**逐个字段重建** page 对象的，不显式带上就等于"读工程时把用户设的标题扔掉"。
+     *
+     * ⚠ 但只在**有值**时才写：老工程的 page 里没有这三个键，无条件写
+     * `title: undefined` 会让对象凭空多出三个键（JSON 落盘虽会丢掉 undefined，
+     * 但内存里的深比较 / tabStore 的脏判断 / 单测断言都会被这层"看不见的形状漂移"影响，
+     * 第 4 批为此排查过很久）。
+     */
+    const title = metaText(raw.title);
+    const desc = metaText(raw.desc);
+    const icon = metaText(raw.icon).replace(/\\/g, '/');
+    if (title) page.title = title;
+    if (desc) page.desc = desc;
+    if (icon) page.icon = icon;
+    pages.push(page);
   }
   if (!pages.length) return scene;
 
@@ -184,10 +228,21 @@ export function toStoredScene<S extends PagedSceneLike<unknown>>(scene: S): S {
   if (!scene || typeof scene !== 'object') return scene;
   const pages = collectPages(scene);
   const only = pages[0];
+  /**
+   * "没改过"= 名字 / 路径还是默认值、root 没有分叉、**并且没设过页面元信息**。
+   *
+   * 第 20 批为什么要补 `!title && !desc && !icon`：这三项只存在于 `pages[]` 里，
+   * 单页工程如果不算进"改过"，用户设好标题一保存 → 落盘时 pages 被剥掉 → 重开工程
+   * 标题凭空消失（最糟的那种"看起来存了其实没存"）。反过来，只要三项全空，
+   * 判定结果就与第 4 批完全一致：老 .bcproj 的文件形状一个字节都不变。
+   */
   const pristine =
     pages.length === 1 &&
     only.name === DEFAULT_PAGE_NAME &&
     only.path === DEFAULT_PAGE_PATH &&
+    !only.title &&
+    !only.desc &&
+    !only.icon &&
     only.root === scene.root;
 
   if (pristine) {
@@ -245,6 +300,42 @@ export function renamePage<R>(scene: PagedSceneLike<R>, pageId: string, patch: {
     if (p.id !== pageId) return p;
     const name = patch.name !== undefined ? String(patch.name) : p.name;
     return { ...p, name, path: patch.path !== undefined ? normalizePagePath(patch.path) : p.path };
+  });
+  return { ...scene, pages: next, activePageId: activePageIdOf(scene) };
+}
+
+/** 页面元信息补丁：给了空串 = 删掉字段（回到"用页名 / 不输出 / 用全局图标"） */
+export interface ScenePageMetaPatch {
+  title?: string;
+  desc?: string;
+  icon?: string;
+}
+
+/**
+ * 改一页的页面元信息（第 20 批）：`title` / `desc` / `icon`。
+ *
+ * 和 `renamePage` 是同一套约定（collectPages → 只改目标页 → 整张页表写回），
+ * 只是补丁里的**空串等于删除字段**：留空串在文件里会让 `toStoredScene` 的 pristine
+ * 判定永远失败 —— 用户明明没设标题，工程却被强制存了一份 pages（文件形状白白变化）。
+ *
+ * `root` 保持原样 —— collectPages 已经把当前页的最新内容写回页表了。
+ */
+export function setPageMeta<R>(scene: PagedSceneLike<R>, pageId: string, patch: ScenePageMetaPatch): PagedSceneLike<R> {
+  const pages = collectPages(scene);
+  const next = pages.map((p) => {
+    if (p.id !== pageId) return p;
+    const out: ScenePage<R> = { ...p };
+    // 图标：本机路径统一成正斜杠（反斜杠在 <img src> / HTML 属性里会被当成转义）
+    const title = patch.title === undefined ? out.title : metaText(patch.title);
+    const desc = patch.desc === undefined ? out.desc : metaText(patch.desc);
+    const icon = patch.icon === undefined ? out.icon : metaText(patch.icon).replace(/\\/g, '/');
+    if (title) out.title = title;
+    else delete out.title;
+    if (desc) out.desc = desc;
+    else delete out.desc;
+    if (icon) out.icon = icon;
+    else delete out.icon;
+    return out;
   });
   return { ...scene, pages: next, activePageId: activePageIdOf(scene) };
 }

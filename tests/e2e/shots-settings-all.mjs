@@ -101,7 +101,7 @@ async function run(win, tag) {
       return el ? { ok: true } : { ok: false };
     });
     let shot = 0;
-    for (;;) {
+    for (;) {
       await shoot(win, `${tag}-${String(i + 1).padStart(2, '0')}-${label}-${String(shot).padStart(2, '0')}`);
       shot++;
       const moved = await win.evaluate(() => {
@@ -158,7 +158,7 @@ async function main() {
     const w = BrowserWindow.getAllWindows()[0];
     w.setMinimumSize(300, 400);
     w.setContentSize(412, 860);
-    w.center();
+    
   });
   await ensureEditor(win);
   await sleep(500);
@@ -169,7 +169,7 @@ async function main() {
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
       w.setContentSize(1280, 800);
-      w.center();
+      
     });
     await sleep(700);
     console.log('=== 宽屏 1280×800 ===');

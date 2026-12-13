@@ -29,7 +29,7 @@ async function main() {
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setSize(1440, 900);
-    w.center();
+    
   });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(900);

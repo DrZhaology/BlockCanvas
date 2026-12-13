@@ -8,7 +8,8 @@
 //
 // Edge 的手感拆成四条硬指标，这个 hook 就是这四条的唯一实现（项目标签与页面标签共用，
 // 保证两处手感一模一样）：
-//   ① 按住 holdMs（180ms）才进入拖动 —— 避免和"点一下就切标签 / 切页"打架；
+//   ① 按住 holdMs（v0.4.7 第 20 批起 **500ms**）才"武装"；指针再移动 ≥3px 才真的抬起
+//      （v0.4.7 第 20 批：原来 180ms 就挂 `.is-dragging`，导致"点一下切标签下方留黑阴影"）；
 //   ② 拖动期间被拖的那张**跟手**（translate = 指针位移，不做吸附），并抬到其他标签之上
 //      （调用方给 .is-dragging 加 z-index 与阴影）；
 //   ③ 其余标签按落点**提前让位**，落点用"被拖标签的中心越过了谁的中心"算 ——
@@ -38,7 +39,19 @@ export interface TabDragState {
   width: number;
   /** 已松手、正在滑向落点：此时禁止再次拖动与新落点计算 */
   settling: boolean;
+  /**
+   * 是否真的"起来了"。
+   * 长按到时只是**武装**（armed=false）：这时被拖项保持原样、不抬阴影，
+   * 指针真的移动超过 ARM_PX 才转成 armed=true 开始跟手。
+   * 为什么要有这一步：v0.4.7 第 20 批用户报「点一下切换标签页，下方会留下一块黑色阴影」——
+   * 阴影来自 `.is-dragging` 的 box-shadow，而长按计时一到就会挂上那个类，
+   * 于是"按住稍久一点的普通点击"也会亮出阴影。分两段就干净了。
+   */
+  armed: boolean;
 }
+
+/** 长按到时后，指针要真的移动这么多 px 才算开始拖动 */
+export const TAB_DRAG_ARM_PX = 3;
 
 export function useTabDrag(opts: {
   /** 参与拖动的项的选择器（默认主标签；页标签传 '.page-card'） */
@@ -48,7 +61,11 @@ export function useTabDrag(opts: {
   onDrop: (id: string, toIndex: number) => void;
 }) {
   const itemSelector = opts.itemSelector ?? '.tab-item';
-  const holdMs = opts.holdMs ?? 180;
+  /**
+   * 长按多久"武装"。v0.4.7 第 20 批用户要求 **0.5 秒**（原来是 180ms）：
+   * 「按住 0.5s 才行，不然点一下切换标签页下方就会有黑色阴影」。
+   */
+  const holdMs = opts.holdMs ?? 500;
   const onDropRef = useRef(opts.onDrop);
   onDropRef.current = opts.onDrop;
 
@@ -89,7 +106,7 @@ export function useTabDrag(opts: {
       const own = rects[idx];
       // 相邻两项的间距：宽标签之间也能算出真实 gap
       const gap = rects.length > 1 ? Math.max(0, Math.round(rects[1].left - rects[0].right)) : 4;
-      suppressed.current = true;
+      // 只武装，不抬起来（不挂 is-dragging）；指针真的动了才转 armed=true
       setDrag({
         id,
         from: idx,
@@ -99,7 +116,8 @@ export function useTabDrag(opts: {
         step: Math.max(24, Math.round(own.width + gap)),
         centers: rects.map((r) => r.left + r.width / 2),
         width: own.width,
-        settling: false
+        settling: false,
+        armed: false
       });
     }, holdMs);
   };
@@ -115,6 +133,9 @@ export function useTabDrag(opts: {
       const d = dragRef.current;
       if (!d || d.settling) return;
       const dx = e.clientX - d.startX;
+      // 武装阶段：位移不够就是普通点击/长按，什么都不做（绝不亮阴影）
+      if (!d.armed && Math.abs(dx) < TAB_DRAG_ARM_PX) return;
+      if (!d.armed) suppressed.current = true;
       const ownCenter = d.centers[d.from] + dx;
       /**
        * 落点 = 有几个"别人"的中心落在我的**前缘**之后。
@@ -128,7 +149,7 @@ export function useTabDrag(opts: {
         if (d.centers[i] < edge) to += 1;
       }
       to = Math.max(0, Math.min(d.centers.length - 1, to));
-      if (to !== d.to || Math.abs(dx - d.dx) > 0.5) setDrag({ ...d, dx, to });
+      if (to !== d.to || Math.abs(dx - d.dx) > 0.5 || !d.armed) setDrag({ ...d, dx, to, armed: true });
     };
     const onUp = () => {
       const d = dragRef.current;
@@ -137,7 +158,7 @@ export function useTabDrag(opts: {
       const release = () => {
         window.setTimeout(() => { suppressed.current = false; }, 60);
       };
-      if (d.to === d.from) {
+      if (!d.armed || d.to === d.from) {
         setDrag(null);
         release();
         return;
@@ -173,7 +194,7 @@ export function useTabDrag(opts: {
    * 其余按落点整体让开一格。
    */
   const offsetOf = (idx: number, id: string): string | undefined => {
-    if (!drag) return undefined;
+    if (!drag || !drag.armed) return undefined;
     if (id === drag.id) return `translateX(${Math.round(drag.dx)}px) scale(1.02)`;
     if (drag.to > drag.from && idx > drag.from && idx <= drag.to) return `translateX(${-drag.step}px)`;
     if (drag.to < drag.from && idx >= drag.to && idx < drag.from) return `translateX(${drag.step}px)`;

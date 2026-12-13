@@ -327,7 +327,11 @@ async function createWindow() {
       try {
         if (!win.isVisible()) win.showInactive();
         win.setPosition(-32000, -32000, false);
-        win.setSkipTaskbar(false);   // 保住任务栏图标
+        // v0.4.7 第 20 批（用户原话）：「后续的脚本不要占了前台的焦点……让脚本只有任务栏有，
+        // 不抢焦点，或者完全隐藏在后台，只有任务管理器能看到。」
+        // 所以自动化模式下**连任务栏图标都不要**：脚本跑起来时，用户屏幕上、任务栏里都看不见它。
+        // ⚠ 只影响 BC_NO_FOCUS=1 的自动化进程；用户双击启动（没有这个变量）时任务栏图标照旧。
+        win.setSkipTaskbar(true);
       } catch { /* 忽略 */ }
     };
     win.once('ready-to-show', park);

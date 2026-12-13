@@ -46,7 +46,7 @@ async function main() {
     const w = BrowserWindow.getAllWindows()[0];
     w.setMinimumSize(300, 400);
     w.setContentSize(412, 860);
-    w.center();
+    
   });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(700);

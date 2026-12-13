@@ -115,6 +115,12 @@ declare global {
         pages?: { id?: string; path: string; html: string }[];
         /** v0.4.7 第 18 批：网站结构（素材目录 / 是否按类型分 / 要不要带素材文件） */
         site?: Partial<import('../shared/siteMap').SiteConfig>;
+        /**
+         * v0.4.7 第 20 批：结构里的 css / js / 空文件夹。
+         * 桌面端照它建文件 / 建目录并记进 `.bc-site.json`；网页端把它们写进 zip
+         * （`dir/` 空条目 = 目录，css/js 写空文本条目）—— 两边解出来的结构一致。
+         */
+        files?: import('../shared/siteMap').SiteFile[];
         /** v0.4.7 第 18 批：覆盖旧导出（只删上次清单里的文件，默认 true） */
         clean?: boolean;
       }) => Promise<{

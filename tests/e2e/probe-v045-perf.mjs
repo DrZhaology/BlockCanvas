@@ -40,7 +40,7 @@ async function main() {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(800);
 
@@ -197,8 +197,11 @@ async function main() {
   check('C补11 选中框闪烁规则按"选中个数"分档存在（data-bc-seln）',
     blinkRules.total > 0,
     `data-bc-seln 规则 ${blinkRules.total} 条`);
-  check('C补11 3 个元素选中 → 落在会闪的那一档（data-bc-seln=1）',
-    sel.seln === '1' && sel.infinite.includes('infinite'),
+  // v0.4.7 第 20 批改口径：选中框**彻底不闪了**。用户实测「只选中一个元素 GPU 仍吃 50~60%」，
+  // 根因就是逐帧改 outline-color 仍要重铺整块；现在靠 2px 橙框 + 内侧白线的对比度显眼。
+  // 所以这条从「必须落在会闪的那一档」改成「任何一档都不许有无限动画」。
+  check('C补11 3 个元素选中 → 仍然落在多选档，但**不再有无限动画**（第 20 批省 GPU）',
+    sel.seln === '1' && !sel.infinite.includes('infinite'),
     `seln=${sel.seln} 动画=${JSON.stringify(sel.names)} 次数=${JSON.stringify(sel.infinite)}`);
   check('C补11 多选状态本身是生效的（selectedIds ≥ 2）',
     sel.selectedIds >= 2, `selectedIds=${sel.selectedIds}，元素类型 ${sel.childTypes}`);

@@ -70,6 +70,10 @@ import './styles/52-v047-motion.css'; // v0.4.7 第 9 批：统一进出场（�
 import './styles/53-v047-pagecards.css'; // v0.4.7 第 9 批：页面卡片栏 + 会话页多页分组 + 放大进入
 import './styles/54-v047-assets2.css'; // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 首帧 / 波形）
 import './styles/55-v047-tabanim.css'; // v0.4.7 第 10 批：标签栏动效（浮入 / 向下退出 / 分裂 / 焦点）+ 左侧按钮
+// v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片（标题 / 描述 / 文件名 / favicon）
+// ⚠ 必须排在 58-v047-fonts.css **之前**：58 是全局字体兜底的最后一层，
+//   它之后加载的分片改字号会把"小字放大"的规则顶掉（58 的注释里写着这条约定）。
+import './styles/61-v047-pageinfo.css';
 // v0.4.7 第 16 批⑧：统一字体（Noto Sans SC / Noto Serif SC / Noto Sans Mono）+ 小字放大。
 // **必须排在最后**：它是全局兜底，得晚于所有分片的字号与 font-family 声明才能压得住。
 import './styles/58-v047-fonts.css';
@@ -78,6 +82,9 @@ import './styles/58-v047-fonts.css';
 import './styles/59-v047-pt17.css';
 // v0.4.7 第 18 批：网站结构面板（页面/素材 → 导出文件夹结构）+ 导出到文件夹
 import './styles/60-v047-sitemap.css';
+// v0.4.7 第 20 批：全屏「网站结构」页（文件管理器 + 只读预览 + 代办菜单）。
+// 必须排在 58-v047-fonts 之前（那个分片要留最后）。
+import './styles/62-v047-sitex.css';
 
 // v0.4.5：动画性能总督（不可见即暂停 / 掉帧自动精简 / 尊重系统"减少动态效果"）。
 // 必须在渲染之前启动：它要往 <html> 上写 data-bc-anim，避免首帧先按完整动效画一遍。

@@ -75,7 +75,7 @@ async function main() {
   delete env.BC_AUTO_EXPORT_PATH;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   const errs = [];
   win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   await ensureEditor(win);
@@ -156,15 +156,16 @@ async function main() {
   check('多页导出：两个 html 都写出来了', dedupe.ok === true && (dedupe.files || []).length === 2,
     JSON.stringify({ ok: dedupe.ok, files: dedupe.files, err: dedupe.error }));
   check('两页引用同一张图 → 只拷一份素材', dedupe.copied === 1, `copied=${dedupe.copied}`);
-  const assetsDir = join(OUT_DIR, 'assets');
+  // 第 20 批：素材按五类目录落位，图片一律进 assets/images/
+  const assetsDir = join(OUT_DIR, 'assets', 'images');
   const assetFiles = existsSync(assetsDir) ? readdirSync(assetsDir) : [];
-  check('assets/ 里只有一份图（没有 shared.png + shared-2.png）',
+  check('assets/images/ 里只有一份图（没有 shared.png + shared-2.png）',
     assetFiles.length === 1 && assetFiles[0] === 'shared.png', JSON.stringify(assetFiles));
   const twoHtml = existsSync(join(OUT_DIR, 'two.html')) ? readFileSync(join(OUT_DIR, 'two.html'), 'utf-8') : '';
   const idxHtml2 = existsSync(join(OUT_DIR, 'index.html')) ? readFileSync(join(OUT_DIR, 'index.html'), 'utf-8') : '';
-  check('两页 HTML 都指向同一个相对路径 assets/shared.png',
-    idxHtml2.includes('assets/shared.png') && twoHtml.includes('assets/shared.png'),
-    JSON.stringify({ idx: idxHtml2.includes('assets/shared.png'), two: twoHtml.includes('assets/shared.png') }));
+  check('两页 HTML 都指向同一个相对路径 assets/images/shared.png',
+    idxHtml2.includes('assets/images/shared.png') && twoHtml.includes('assets/images/shared.png'),
+    JSON.stringify({ idx: idxHtml2.includes('assets/images/shared.png'), two: twoHtml.includes('assets/images/shared.png') }));
 
   // ── 退回单页：行为必须和 v0.4.6 一样（只写一个 html、提示里不出现"共 N 个页面"）───
   await win.evaluate(() => { window.__sceneStore.getState().removePage('p1'); });

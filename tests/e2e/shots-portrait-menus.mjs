@@ -37,7 +37,7 @@ const main = async () => {
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push(String(e.message)));
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await win.waitForFunction(() => !document.querySelector('.bc-loading'), { timeout: 15000 }).catch(() => {});
   await sleep(600);
@@ -68,7 +68,7 @@ const main = async () => {
   // —— 竖屏：先 unmaximize 再 setSize（最大化时 setSize 会被静默忽略）——
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; if (w.isMaximized()) w.unmaximize(); });
   await sleep(200);
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860);  });
   await sleep(700);
   const shell = await win.evaluate(() => document.querySelector('.app')?.getAttribute('data-shell'));
   console.log('data-shell =', shell);

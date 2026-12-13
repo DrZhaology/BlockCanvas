@@ -21,7 +21,7 @@ import { startManualTask, updateManualTask, finishManualTask } from '../tasks';
 import { showSaveDialog, showOpenDialog } from './context';
 // v0.4.7 第 18 批：网站结构（页面进子目录 / 素材目录可配 / a 标签相对链接）
 // —— 与渲染层、单测共用同一份纯逻辑（src/shared/siteMap.ts）
-import { normalizeRelPath, siteOf, type SiteConfig } from '../../shared/siteMap';
+import { normalizeRelPath, normalizeSiteFiles, siteOf, type SiteConfig, type SiteFile } from '../../shared/siteMap';
 // v0.4.7 第 18 批：写盘逻辑（清单式覆盖 / 素材落位 / 逐页相对路径）拆到 siteWriter.ts
 import { writeSiteFolder } from '../siteWriter';
 
@@ -162,6 +162,15 @@ export function registerExportIpc(): void {
     pages?: { id?: string; path: string; html: string }[];
     /** 网站结构（不传 = 老行为：素材进 assets/、页面平铺） */
     site?: Partial<SiteConfig>;
+    /**
+     * 结构里的 css / js / 空文件夹（第 20 批）。
+     *
+     * 为什么不从 `site.files` 里就地读：`site` 在本文件里只被 `siteOf` 归一化后使用，
+     * 而 files 的**写盘策略**（建空文件 / 建空目录 / 记进清单）属于 siteWriter 的领域，
+     * 单独一条入参让"页面 payload"与"结构 payload"来自渲染层的同一次快照，
+     * 也方便旧入口（探针 / 插件）只传 pages 而不带结构。
+     */
+    files?: SiteFile[];
     /** 覆盖旧导出（默认 true） */
     clean?: boolean;
     /**
@@ -241,6 +250,8 @@ export function registerExportIpc(): void {
         site,
         clean: payload?.clean !== false,
         pages: pageList,
+        // 再归一化一次：IPC 的另一端可能是旧探针 / 插件，路径不能直接信（`..` 会写出根外）
+        files: normalizeSiteFiles(payload?.files),
         onProgress: (patch) => updateManualTask(task.id, patch),
         writeProjectCopy: (destDir: string) => {
           const c = collectSceneAssets(scene);

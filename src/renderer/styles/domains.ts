@@ -115,7 +115,11 @@ export const DOMAIN_OF = {
   // + 两个真机反馈（口袋按钮白字白底、会话页多页卡片的当前页焦点与新建页动画）
   '59-v047-pt17.css': 'shell',
   // v0.4.7 第 18 批：网站结构面板（页面/素材 → 导出文件夹结构 + 导出到文件夹入口）
-  '60-v047-sitemap.css': 'shell'
+  '60-v047-sitemap.css': 'shell',
+  // v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片（标题 / 描述 / 文件名 / favicon）
+  '61-v047-pageinfo.css': 'inspector',
+  // v0.4.7 第 20 批：全屏网站结构页（文件管理器式的表 + 右预览 + 代办菜单）
+  '62-v047-sitex.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

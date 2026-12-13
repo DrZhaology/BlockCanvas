@@ -22,25 +22,22 @@
      用属性切换而不是类名，避免和 body.bc-sel-plain（用户手动选的蓝色细线档）打架。
    ========================================================================== */
 
-/* ── 基础：橙色 2px 框（不变，两种档位共用） ───────────────────────────────── */
+/* ── 基础：橙色 2px 框 + 内侧白线（静态，零动画） ──────────────────────────────
+   v0.4.7 第 20 批：用户实测"只选中一个元素 GPU 仍吃 50~60%"。
+   根因是 `outline-color` 虽然在**样式上**只改颜色，但它是绘制属性 ——
+   浏览器每帧都要把「元素的整块边框盒」重新栅格化，选中的是一屏大的元素时
+   等于每帧重铺一整屏。所以这里**彻底不做动画**：
+     · 边框绘制一次（选中变化时）；
+     · 内侧用一条 1px 白线 + 一圈半透明橙做对比 —— 深色图片上、浅色页面上都看得见，
+       显眼程度靠对比度，不靠闪烁（这样也不打扰看设计稿）。
+   ⚠ 想要"呼吸感"的话必须换成**独立覆盖层**（只动 opacity 的合成器层），
+     不能再往元素自身挂任何逐帧变化的绘制属性 —— 见 docs/待办与已知问题.md 性能节。 */
 .canvas [data-bc-sel='1'] {
   outline: 2px solid #f97316;
   outline-offset: -2px;
-}
-
-/* ── 1~5 个：呼吸（只动 outline，不碰 filter） ───────────────────────────────
-   周期 1.1s：与第 47 批一致，扫一眼就能确认"选中了"。
-   `outline-width` 保持 2px 不变 —— 只换颜色与 1px 偏移，视觉上是"边框一亮一暗"。 */
-@keyframes bcSelBreath {
-  0%, 100% { outline-color: #f97316; outline-offset: -2px; }
-  50%      { outline-color: rgba(249, 115, 22, 0.6); outline-offset: -3px; }
-}
-.canvas [data-bc-sel='1'][data-bc-seln='1']:not([data-bc-sel-plain]) {
-  animation: bcSelBreath 1.1s ease-in-out infinite;
-}
-
-/* ── >5 个：只边框（去掉动画，"防止卡顿"） ─────────────────────────────────── */
-.canvas [data-bc-sel='1'][data-bc-seln='0'] {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.9),
+    inset 0 0 0 3px rgba(249, 115, 22, 0.28);
   animation: none;
   filter: none;
 }
@@ -48,6 +45,7 @@
 /* ── 用户手动选了「蓝色细线」档（设置里可切）：仍然尊重它，不闪 ──────────────── */
 body.bc-sel-plain .canvas [data-bc-sel='1'] {
   outline: 2px solid #1e88e5;
+  box-shadow: none;
   animation: none;
   filter: none;
 }
@@ -55,6 +53,7 @@ body.bc-sel-plain .canvas [data-bc-sel='1'] {
 /* ── 按住 Alt：藏掉"已选中"的橙框（这时用户看的是 Alt 悬停/拖动框，两个橙框会糊） ── */
 body.bc-alt-down .canvas [data-bc-sel='1'] {
   outline: none;
+  box-shadow: none;
   animation: none;
   filter: none;
 }

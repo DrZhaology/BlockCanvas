@@ -19,7 +19,8 @@ import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor, createEmptyRoot
 import {
   addPage as addPagePure, removePage as removePagePure, renamePage as renamePagePure, reorderPage as reorderPagePure,
   activatePage as activatePagePure, pageCount as pageCountPure, collectPages as collectPagesPure,
-  activePageIdOf as activePageIdOfPure, isSinglePage as isSinglePagePure, type PagedSceneLike
+  setPageMeta as setPageMetaPure, activePageIdOf as activePageIdOfPure, isSinglePage as isSinglePagePure,
+  type PagedSceneLike, type ScenePage
 } from '@shared/scenePages';
 // v0.4.7 第 18 批：网站结构（素材目录 / 绑定导出文件夹）—— 与导出器、主进程共用一份纯逻辑
 import { siteOf as siteOfPure } from '@shared/siteMap';
@@ -220,6 +221,22 @@ export interface SceneStore {
   removePage: (pageId: string) => boolean;
   /** 改名 / 改导出文件名（入撤销栈） */
   renamePage: (pageId: string, patch: { name?: string; path?: string }) => void;
+  /**
+   * 改页面元信息（v0.4.7 第 20 批）：`title` / `desc` / `icon`。
+   *
+   * 传空串 = 清掉该项（回到"标题用页名 / 不输出描述 / 用全局 favicon"）。
+   * **入撤销栈**（跟 renamePage 一样）；卡片里是"聚焦→失焦"的会话式编辑，
+   * 所以实现看 `styleEditPending`：一次会话只压一个检查点，不是每敲一个字一条。
+   */
+  setPageMeta: (pageId: string, patch: { title?: string; desc?: string; icon?: string }) => void;
+  /**
+   * 第 20 批：用**整张页表**覆盖回来（网站结构页的「撤销 / 还原」）。
+   * 为什么不拆成 addPage / removePage 逐个调：撤销是"还原一个快照"，
+   * 一次覆盖才能保证页顺序、activePageId、每页的标题 / 描述 / favicon 全对得上；
+   * 而且"删掉的那一页"在快照里还带着 root，只有这样才真能回来。
+   * 仍然入撤销栈 —— 外面编辑器的 Ctrl+Z 也能退回这一步。
+   */
+  restorePages: (pages: ScenePage<SceneElement>[], activePageId: string) => void;
   /** 拖动排序（入撤销栈；页表顺序 = 导出时目录里的先后） */
   reorderPage: (pageId: string, toIndex: number) => void;
   /**
@@ -1381,6 +1398,27 @@ export const useScene = create<SceneStore>((set, get) => ({
       scene: fromPaged(renamePagePure(asPaged(st.scene), pageId, patch)),
       history: pushPast(st.history, st.scene)
     }));
+  },
+
+  // 页面元信息（第 20 批）：写法与 renamePage 完全一致（collectPages → 改目标页 → 整张页表写回），
+  // 唯一多出来的是 `styleEditPending` —— 标题 / 描述在卡片里是"聚焦开始、失焦结束"的会话式输入
+  // （beginStyleEdit/endStyleEdit），每敲一个字都压一条撤销记录会把撤销栈灌满，
+  // 用户按 Ctrl+Z 得按十几次才能回到改之前。会话模式下只在开始时压一个检查点。
+  setPageMeta: (pageId, patch) => {
+    set((st) => {
+      const push = !st.styleEditPending;
+      return {
+        scene: fromPaged(setPageMetaPure(asPaged(st.scene), pageId, patch)),
+        history: push ? pushPast(st.history, st.scene) : st.history
+      };
+    });
+  },
+
+  restorePages: (pages, activePageId) => {
+    set((st) => {
+      const paged = { ...(st.scene as unknown as Paged), pages, activePageId } as Paged;
+      return { scene: cleanSelection(fromPaged(paged)), history: pushPast(st.history, st.scene) };
+    });
   },
 
   reorderPage: (pageId, toIndex) => {

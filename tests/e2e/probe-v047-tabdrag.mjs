@@ -62,12 +62,17 @@ async function main() {
   const cy = box.y + box.height / 2;
   await win.mouse.move(cx, cy);
   await win.mouse.down();
-  await sleep(120);
+  // 第 20 批：长按门槛 180ms → 500ms，且"按下不动"不再算拖动（用户报的"点一下切标签留黑阴影"）
+  await sleep(320);
   const early = await win.evaluate(() => !!document.querySelector('.tab-item.is-dragging'));
-  ok('长按不到 180ms 还没进入拖动（不会误触）', early === false);
-  await sleep(180);
+  ok('长按不到 500ms 还没进入拖动（点一下不会留黑阴影）', early === false);
+  await sleep(320);
+  const armedNoMove = await win.evaluate(() => !!document.querySelector('.tab-item.is-dragging'));
+  ok('长按够 500ms 但指针没动 → 仍然不算拖动（只武装、不抬阴影）', armedNoMove === false);
+  await win.mouse.move(cx + 8, cy, { steps: 3 });
+  await sleep(120);
   const dragging = await win.evaluate(() => !!document.querySelector('.tab-item.is-dragging'));
-  ok('长按 300ms 后进入拖动状态（有抬起反馈）', dragging === true);
+  ok('长按 + 真的拖一点之后才进入拖动（有抬起反馈）', dragging === true);
   await win.mouse.move(cx + 120, cy, { steps: 8 });
   await sleep(160);
   const follow = await win.evaluate(() => {
@@ -148,7 +153,10 @@ async function main() {
   const py = pbox.y + pbox.height / 2;
   await win.mouse.move(px, py);
   await win.mouse.down();
-  await sleep(300);
+  // 同上：先等够 500ms，再真的移动一点才抬起来
+  await sleep(620);
+  await win.mouse.move(px - 8, py, { steps: 3 });
+  await sleep(120);
   const pageDragging = await win.evaluate(() => !!document.querySelector('.page-card.is-dragging'));
   ok('页面标签也能长按进入拖动（第 13 批）', pageDragging === true);
   await win.mouse.move(px - 150, py, { steps: 10 });

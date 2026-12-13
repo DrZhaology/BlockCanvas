@@ -25,6 +25,51 @@
 /** 素材类型（决定默认子目录名） */
 export type AssetKind = 'image' | 'video' | 'audio' | 'file';
 
+/** 非页面文件（css / js / 空文件夹）—— 第 20 批新增 */
+export type SiteFileKind = 'css' | 'js' | 'folder';
+
+/**
+ * 结构里的"非页面文件"。
+ *
+ * 为什么页面不在这里：**页面路径的唯一真源永远是 `pages[].path`**（不变式 1），
+ * 这里只放 css / js / 空文件夹 —— 它们没有元素树，只有路径与（以后可能有的）文本内容。
+ */
+export interface SiteFile {
+  /** 相对导出根的路径（文件夹不带尾斜杠） */
+  path: string;
+  kind: SiteFileKind;
+  /** css / js 的文本内容。本期一律空串（用户要求"暂时先不管编辑"），导出时写出空文件 */
+  content?: string;
+  /** 修改时间（ms 时间戳）。新建 / 改名 / 粘贴 / 移动时刷新 */
+  mtime?: number;
+}
+
+/** 第 20 批：五类静态资源的放置位置（前三个锁死，后两个可选） */
+export interface SiteDirs {
+  image: string;
+  video: string;
+  audio: string;
+  js: string;
+  css: string;
+}
+
+export const DEFAULT_DIRS: SiteDirs = {
+  image: 'assets/images',
+  video: 'assets/video',
+  audio: 'assets/audio',
+  js: 'assets/js',
+  css: 'assets/css'
+};
+
+/** 不能被改的三个（用户口述："这个地方前三个不可以修改，后两个是选择框"） */
+export const LOCKED_DIR_KEYS: (keyof SiteDirs)[] = ['image', 'video', 'audio'];
+
+/** 文件大小单位口径：bin = KiB/MiB/GiB（默认，Windows 口径）；dec = KB/MB/GB */
+export type SizeUnit = 'bin' | 'dec';
+
+/** 详细视图四列的默认宽度（名称 / 标签页名 / 修改日期 / 大小） */
+export const DEFAULT_COLS = [260, 130, 150, 96];
+
 /**
  * 工程级的「网站结构」设置（存在 scene.site 里，跟着单文件 .bcproj 走）。
  *
@@ -39,13 +84,34 @@ export interface SiteConfig {
   exportDir: string;
   /** 上次导出时用户对「要不要导出素材文件」的选择（下次弹框默认选它） */
   includeAssets: boolean;
+  /** 五类静态资源的落点（第 20 批；给了它就以它为准，assetDir/assetByKind 只为兼容老工程保留） */
+  dirs: SiteDirs;
+  /** 非页面文件：css / js / 空文件夹（第 20 批） */
+  files: SiteFile[];
+  /** 全局 favicon（绝对路径或 http(s) URL）。各页单独设置的那个优先级更高 */
+  globalIcon: string;
+  /** 开启「自由放置资源」：新导入素材一律落根目录 temp/，用户可自由搬（第 20 批） */
+  freePlace: boolean;
+  /** 详细视图列宽（所有目录共用） */
+  cols: number[];
+  /** 文件大小单位口径 */
+  sizeUnit: SizeUnit;
+  /** 网站结构页左右分栏的比例（百分比 28~78，存在工程里跟着走） */
+  splitPct: number;
 }
 
 export const DEFAULT_SITE: SiteConfig = {
   assetDir: 'assets',
   assetByKind: false,
   exportDir: '',
-  includeAssets: true
+  includeAssets: true,
+  dirs: DEFAULT_DIRS,
+  files: [],
+  globalIcon: '',
+  freePlace: false,
+  cols: DEFAULT_COLS,
+  sizeUnit: 'bin',
+  splitPct: 52
 };
 
 /**
@@ -62,7 +128,15 @@ export function siteOf(scene: { site?: Partial<SiteConfig> | null } | null | und
       : DEFAULT_SITE.assetDir,
     assetByKind: typeof raw.assetByKind === 'boolean' ? raw.assetByKind : DEFAULT_SITE.assetByKind,
     exportDir: typeof raw.exportDir === 'string' ? raw.exportDir : DEFAULT_SITE.exportDir,
-    includeAssets: typeof raw.includeAssets === 'boolean' ? raw.includeAssets : DEFAULT_SITE.includeAssets
+    // 第 20 批起：素材一律导出（不再问用户），界面上的开关已删；字段留着只为读老工程
+    includeAssets: typeof raw.includeAssets === 'boolean' ? raw.includeAssets : DEFAULT_SITE.includeAssets,
+    dirs: normalizeDirs(raw.dirs),
+    files: normalizeSiteFiles(raw.files),
+    globalIcon: typeof raw.globalIcon === 'string' ? raw.globalIcon : DEFAULT_SITE.globalIcon,
+    freePlace: typeof raw.freePlace === 'boolean' ? raw.freePlace : DEFAULT_SITE.freePlace,
+    cols: normalizeCols(raw.cols),
+    sizeUnit: raw.sizeUnit === 'dec' ? 'dec' : 'bin',
+    splitPct: typeof raw.splitPct === 'number' && raw.splitPct >= 28 && raw.splitPct <= 78 ? Math.round(raw.splitPct) : DEFAULT_SITE.splitPct
   };
 }
 
@@ -227,13 +301,30 @@ export function relAssetFrom(pagePath: string, assetRel: string): string {
   return relLink(pagePath || 'index.html', assetRel);
 }
 
-/** 素材在导出根下的相对路径 */
+/**
+ * 素材在导出根下的相对路径。
+ *
+ * 第 20 批改口径：**五类资源各有自己的目录**（`cfg.dirs`）——
+ * 图片 assets/images、视频 assets/video、音频 assets/audio（这三个锁死），
+ * js / css 由用户在「代办」菜单里选（默认 assets/js、assets/css）。
+ * `assetDir` / `assetByKind` 只为读老工程保留：没有 `dirs` 的老配置仍走旧算法。
+ */
 export function assetRelPath(cfg: SiteConfig, kind: AssetKind, fileName: string): string {
+  const file = normalizeRelPath(fileName, { fallback: 'file.bin' }).split('/').pop() || 'file.bin';
+  // 「开启自由放置资源」：一律落根目录 temp/，位置由用户自己搬
+  // （「搬完之后自动改写引用路径」按用户拍板留到下一批）
+  if (cfg.freePlace) return `temp/${file}`;
+  const dirs = (cfg as Partial<SiteConfig>).dirs;
+  if (dirs) {
+    const d = normalizeDirs(dirs);
+    // 'file'（其它附件）没有自己的目录，跟图片放一起
+    const dir = kind === 'image' ? d.image : kind === 'video' ? d.video : kind === 'audio' ? d.audio : d.image;
+    return `${normalizeDirPath(dir || 'assets', 'assets')}/${file}`;
+  }
   const dir = normalizeDirPath(cfg.assetDir || 'assets', 'assets');
   const sub = cfg.assetByKind
     ? ({ image: 'images', video: 'videos', audio: 'audio', file: 'files' } as const)[kind]
     : '';
-  const file = normalizeRelPath(fileName, { fallback: 'file.bin' }).split('/').pop() || 'file.bin';
   return sub ? `${dir}/${sub}/${file}` : `${dir}/${file}`;
 }
 
@@ -343,4 +434,255 @@ export function validateSite(
     }
   }
   return out;
+}
+
+
+// ===========================================================================
+// 第 20 批 · 虚拟文件系统层（css / js / 空文件夹 + 目录列举）
+// ---------------------------------------------------------------------------
+// 用户这一轮把「网站结构」升级成了**完整的文件管理器**，所以这里补齐纯逻辑：
+//   · 路径切分 / 拼接 / 子树判定（`parentOf` / `joinFs` / `isUnder`）；
+//   · 目录列举（`siteRowsIn`）—— 文件夹在前、其余按 a-z（Windows 的资源管理器口径）；
+//   · 大小格式化（`fmtBytes`）—— 默认 KiB/MiB/GiB（Windows 口径），可切 KB/MB/GB；
+//   · 改名去重、子树搬移、子树删除（剪切/粘贴/重命名全靠这三个）。
+//
+// 依然是**零依赖纯函数**（单测直接用 Node 跑），并且不碰 zustand / DOM / 磁盘。
+// ===========================================================================
+
+/** 目录部分（根目录 = 空串） */
+export function parentOf(path: string): string {
+  const s = String(path ?? '');
+  const i = s.lastIndexOf('/');
+  return i <= 0 ? '' : s.slice(0, i);
+}
+
+/** 末段名字 */
+export function nameOf(path: string): string {
+  const s = String(path ?? '');
+  return s.slice(s.lastIndexOf('/') + 1);
+}
+
+/** 拼路径（空目录 = 根） */
+export function joinFs(dir: string, name: string): string {
+  const d = String(dir ?? '').replace(/^\/+|\/+$/g, '');
+  const n = String(name ?? '').replace(/^\/+|\/+$/g, '');
+  if (!d) return n;
+  if (!n) return d;
+  return `${d}/${n}`;
+}
+
+/** path 是否就是 dir 或在 dir 里面（dir 为空 = 根，包含一切） */
+export function isUnder(path: string, dir: string): boolean {
+  const p = String(path ?? '').toLowerCase();
+  const d = String(dir ?? '').toLowerCase();
+  if (!d) return Boolean(p);
+  return p === d || p.startsWith(d + '/');
+}
+
+/** 归一化五类资源目录（前三项锁死默认值，用户改了也无效 —— 由 UI 层面禁用） */
+export function normalizeDirs(input: Partial<SiteDirs> | null | undefined): SiteDirs {
+  const raw = (input ?? {}) as Partial<SiteDirs>;
+  const pick = (key: keyof SiteDirs, fallback: string): string => {
+    const v = raw[key];
+    return typeof v === 'string' && v.trim() ? normalizeDirPath(v, fallback) : fallback;
+  };
+  return {
+    image: pick('image', DEFAULT_DIRS.image),
+    video: pick('video', DEFAULT_DIRS.video),
+    audio: pick('audio', DEFAULT_DIRS.audio),
+    js: pick('js', DEFAULT_DIRS.js),
+    css: pick('css', DEFAULT_DIRS.css)
+  };
+}
+
+/** 归一化 site.files：丢坏数据、路径去重（大小写不敏感）、补默认值 */
+export function normalizeSiteFiles(input: SiteFile[] | null | undefined): SiteFile[] {
+  if (!Array.isArray(input)) return [];
+  const out: SiteFile[] = [];
+  const seen = new Set<string>();
+  for (const f of input) {
+    if (!f || typeof f !== 'object' || typeof f.path !== 'string') continue;
+    const kind: SiteFileKind = f.kind === 'css' || f.kind === 'js' || f.kind === 'folder' ? f.kind : 'folder';
+    const path = kind === 'folder' ? normalizeDirPath(f.path, '') : normalizeRelPath(f.path, { fallback: '' });
+    if (!path) continue;
+    const key = path.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      path,
+      kind,
+      content: typeof f.content === 'string' ? f.content : '',
+      mtime: typeof f.mtime === 'number' && Number.isFinite(f.mtime) ? f.mtime : 0
+    });
+  }
+  return out;
+}
+
+/** 归一化列宽（四列，超范围的值退回默认，避免拖坏后整张表没法看） */
+export function normalizeCols(input: number[] | null | undefined): number[] {
+  const base = DEFAULT_COLS.slice();
+  if (!Array.isArray(input)) return base;
+  return base.map((d, i) => {
+    const v = Number(input[i]);
+    return Number.isFinite(v) && v >= 60 && v <= 900 ? Math.round(v) : d;
+  });
+}
+
+/** 文件大小格式化：bin → B/KiB/MiB/GiB；dec → B/KB/MB/GB */
+export function fmtBytes(bytes: number | undefined | null, unit: SizeUnit = 'bin'): string {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  const base = unit === 'dec' ? 1000 : 1024;
+  const units = unit === 'dec' ? ['KB', 'MB', 'GB', 'TB'] : ['KiB', 'MiB', 'GiB', 'TiB'];
+  if (n < base) return `${Math.round(n)} B`;
+  let v = n;
+  let i = -1;
+  while (v >= base && i < units.length - 1) {
+    v /= base;
+    i += 1;
+  }
+  const text = v >= 100 ? String(Math.round(v)) : v.toFixed(1);
+  return `${text} ${units[i]}`;
+}
+
+/** 目录列举用的一行 */
+export interface SiteDirRow {
+  kind: 'dir' | 'page' | 'file';
+  /** 相对导出根 */
+  path: string;
+  /** 显示名（文件带后缀） */
+  name: string;
+  pageId?: string;
+  fileKind?: SiteFileKind;
+  /** 修改时间（ms）；0 = 不知道 */
+  mtime?: number;
+  /** 字节数；页面是"导出后 HTML 的估算体积" */
+  bytes?: number;
+  /** 页面的「标签页显示名」（编辑器里那颗标签叫什么） */
+  label?: string;
+}
+
+/**
+ * 列举某个目录下的一层内容（不做递归，双击文件夹才进去）。
+ *
+ * 排序照 Windows 资源管理器：**文件夹在前**，其余按名字 a-z（中文用 zh-CN 排序、
+ * 数字按数值大小 —— `page2` 在 `page10` 前面，不然十页工程看起来是乱的）。
+ */
+export function siteRowsIn(
+  pages: (SitePageLike & { label?: string; bytes?: number; mtime?: number })[],
+  files: SiteFile[],
+  dir: string
+): SiteDirRow[] {
+  const cur = normalizeDirPath(dir, '');
+  const rows: SiteDirRow[] = [];
+  const dirSeen = new Set<string>();
+
+  const addAncestorDirs = (path: string) => {
+    // 从 path 往上收集，只保留"父目录正好是 cur"的那一层
+    const segs = path.split('/').slice(0, -1);
+    for (let i = 1; i <= segs.length; i += 1) {
+      const p = segs.slice(0, i).join('/');
+      if (parentOf(p) !== cur) continue;
+      const key = p.toLowerCase();
+      if (dirSeen.has(key)) continue;
+      dirSeen.add(key);
+      rows.push({ kind: 'dir', path: p, name: nameOf(p) });
+    }
+  };
+
+  for (const p of pages) {
+    const path = pageExportPath(p);
+    if (parentOf(path) !== cur) {
+      addAncestorDirs(path);
+      continue;
+    }
+    rows.push({
+      kind: 'page',
+      path,
+      name: nameOf(path),
+      pageId: p.id,
+      label: p.label ?? p.name,
+      bytes: p.bytes,
+      mtime: p.mtime
+    });
+  }
+
+  for (const f of files) {
+    if (f.kind === 'folder') {
+      const p = normalizeDirPath(f.path, '');
+      if (!p) continue;
+      if (parentOf(p) !== cur) { addAncestorDirs(p); continue; }
+      const key = p.toLowerCase();
+      if (dirSeen.has(key)) continue;
+      dirSeen.add(key);
+      rows.push({ kind: 'dir', path: p, name: nameOf(p), mtime: f.mtime });
+      continue;
+    }
+    if (parentOf(f.path) !== cur) { addAncestorDirs(f.path); continue; }
+    // 与页面撞名（同一个 .html/CSS 路径）时以页面为准
+    if (rows.some((r) => r.kind === 'page' && r.path.toLowerCase() === f.path.toLowerCase())) continue;
+    rows.push({
+      kind: 'file',
+      path: f.path,
+      name: nameOf(f.path),
+      fileKind: f.kind,
+      mtime: f.mtime,
+      bytes: (f.content ?? '').length
+    });
+  }
+
+  return rows.sort((a, b) => {
+    if (a.kind === 'dir' && b.kind !== 'dir') return -1;
+    if (b.kind === 'dir' && a.kind !== 'dir') return 1;
+    return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' });
+  });
+}
+
+/** 删除一个路径（文件，或文件夹连整棵子树） */
+export function removeSitePath(files: SiteFile[], path: string): SiteFile[] {
+  const t = normalizeDirPath(path, '');
+  if (!t) return files;
+  return files.filter((f) => !isUnder(f.path, t));
+}
+
+/**
+ * 把 from（文件或整棵子树）搬到 toDir 下。
+ * 返回新数组与最终路径 —— 同一目录撞名时会自动加「 - 副本」，所以调用方必须用 `to`。
+ */
+export function moveSitePath(
+  files: SiteFile[],
+  from: string,
+  toDir: string
+): { files: SiteFile[]; to: string; renamed: boolean } {
+  const src = normalizeDirPath(from, '');
+  if (!src) return { files, to: from, renamed: false };
+  const dir = normalizeDirPath(toDir, '');
+  // 不许把文件夹搬进它自己里面
+  if (dir && isUnder(dir, src)) return { files, to: from, renamed: false };
+  const base = nameOf(src);
+  const kind: SiteFileKind = files.find((f) => f.path.toLowerCase() === src.toLowerCase())?.kind ?? 'folder';
+  const siblings = files.filter((f) => parentOf(f.path).toLowerCase() === dir.toLowerCase()).map((f) => nameOf(f.path));
+  const want = dedupeName(base, kind, siblings);
+  const to = joinFs(dir, want);
+  const now = Date.now();
+  const out = files.map((f) => (isUnder(f.path, src)
+    ? { ...f, path: to + f.path.slice(src.length), mtime: now }
+    : f));
+  return { files: out, to, renamed: want !== base };
+}
+/** 同一目录里重名时给个 Windows 风格的新名字：`a.css` → `a - 副本.css` → `a - 副本 (2).css` */
+export function dedupeName(name: string, kind: SiteFileKind, taken: string[]): string {
+  const lower = new Set(taken.map((t) => t.toLowerCase()));
+  if (!lower.has(name.toLowerCase())) return name;
+  const isDir = kind === 'folder';
+  const dot = isDir ? -1 : name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  const first = `${stem} - 副本${ext}`;
+  if (!lower.has(first.toLowerCase())) return first;
+  for (let i = 2; i < 1000; i += 1) {
+    const cand = `${stem} - 副本 (${i})${ext}`;
+    if (!lower.has(cand.toLowerCase())) return cand;
+  }
+  return `${stem} - 副本 ${Date.now()}${ext}`;
 }

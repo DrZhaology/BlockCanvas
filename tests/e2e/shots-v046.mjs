@@ -32,7 +32,7 @@ const main = async () => {
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push(String(e.message)));
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   // 首页下面还压着开机加载屏（MIN_VISIBLE_MS 900ms），要等它退场再截
   await win.waitForFunction(() => !document.querySelector('.bc-loading'), { timeout: 15000 }).catch(() => {});
@@ -106,7 +106,7 @@ const main = async () => {
     w.setMinimumSize(320, 400); w.setResizable(true);
     // ⚠ 先取消最大化：窗口处于最大化状态时 setSize 会被忽略（实测偶发"竖屏那张图其实是宽屏"）
     if (w.isMaximized()) w.unmaximize();
-    w.setSize(412, 860); w.center();
+    w.setSize(412, 860); 
   });
   await sleep(900);
   const narrow = await win.evaluate(() => {

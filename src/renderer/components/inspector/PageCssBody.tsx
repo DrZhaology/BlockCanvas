@@ -14,6 +14,7 @@ import { Icon } from '../Icon';
 import { HelpButton } from '../HelpButton';
 import { Collapse } from '../Collapse';
 import { PagePropRow, PageBgRow } from './PageCards';
+import { PageInfoCard } from './PageInfoCard';
 import { camelToKebab, kebabToCamel } from './shared';
 
 // ============ 页面页签：body 设置 + 全局样式 ============
@@ -117,6 +118,12 @@ export function PageCssBody() {
 
   return (
     <>
+      {/* 第 20 批：页面元信息（标题 / 描述 / 文件名 / favicon）放在「页面」页签最上面。
+          为什么排在最前：这四项决定的是"导出网页本身"（head 里的东西），
+          比 body 外观更"入口级"；而且它不属于下面那个可折叠的「body 设置」板块，
+          塞进去会让人以为它是 CSS 属性。 */}
+      <PageInfoCard />
+
       <div className="panel-title">页面 · 全局</div>
       <div className="hint" style={{ marginBottom: 8 }}>
         这里改的是整页的外观，效果和你写的 CSS 一样，会一起放进导出的 HTML。

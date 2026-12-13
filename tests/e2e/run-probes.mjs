@@ -1,3 +1,6 @@
+// v0.4.7 第 20 批：所有探针子进程一律"不抢焦点 + 不进任务栏 + 留在屏幕外"。
+// 以前是每个探针自己设 BC_NO_FOCUS，漏一个就会在用户屏幕上弹一个窗口。
+process.env['BC_NO_FOCUS'] = '1';
 // BlockCanvas · 探针批量运行器（v0.4.5 第 11 批）
 //
 // 背景：`pnpm test:probe` 以前是几十个 `node xxx.mjs && node yyy.mjs && …` 串起来的。
@@ -137,6 +140,9 @@ const PROBES = [
   'probe-v047-pt17',
   // v0.4.7 第 18 批：网站结构（页面/素材目录结构 + a 标签相对链接 + 导出文件夹 + 覆盖清理）
   'probe-v047-site',
+  // v0.4.7 第 20 批：网站结构升级成**全屏文件管理器页**（.sitex-*）—— 顶栏/地址栏/新建菜单/
+  // 双击改名与进入/剪切粘贴/撤销还原/列宽拖动/预览 iframe/代办菜单/键盘与画布隔离
+  'probe-v047-sitex',
   // v0.4.7 第 19 批：性能（选中框只许动 outline/opacity，不许动 filter）+ 元素讲解卡 500ms/不瞬移
   'probe-perf-select',
   'probe-elem-tip'

@@ -59,7 +59,7 @@ async function main() {
       const bw = BrowserWindow.getAllWindows()[0];
       bw.setMinimumSize(300, 400);
       bw.setContentSize(ww, hh);
-      bw.center();
+      b
     }, [w, h]);
     await sleep(700);
   };

@@ -1,0 +1,332 @@
+/* ============================================================================
+   v0.4.7 第 20 批 · 全屏「网站结构」页（文件管理器式排布 + 只读预览 + 代办菜单）
+   ----------------------------------------------------------------------------
+   用户这一轮的口述就是规格（见 components/site/SiteExplorer.tsx 头部注释）。
+   这里只守三条视觉纪律：
+     1. **全屏接管**：盖住顶部标签栏与左侧工具栏（用户选的方案），
+        所以 z-index 要高于标签栏与所有浮层，且自己铺满整块视口；
+     2. **表格式详细视图**：四列宽度由 JS 写进 grid-template-columns（可拖、跨目录共用），
+        这里只管单元格观感与另外三条"选中 / 悬停 / 正在预览"的状态色；
+     3. **零 !important**、零 filter 动画：这块界面全屏常驻，别引入逐帧重绘。
+   ========================================================================== */
+
+.sitex {
+  position: fixed;
+  /* ⚠ 必须让位给窗口标题栏：34-v046-visual.css:57-75 把 .bc-titlebar 抬到 z-index 9990，
+     口径是"全屏界面只盖到栏下面，窗口始终有自己的那条顶边"。
+     第一版写成 inset:0，结果自己的顶栏（返回/地址栏那一排）被压掉 36px 只剩一条白边。 */
+  top: 36px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6600; /* 高于标签栏(30) / 浮层(5000+) —— 全屏页就是要把它们盖住 */
+  display: flex;
+  flex-direction: column;
+  background: var(--bg, #f7f8fa);
+  color: var(--text, #1f2328);
+  font-family: var(--font-ui, system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif);
+  font-size: 12.5px;
+}
+
+/* ── 顶栏：返回 / 工具按钮 / 地址栏 ───────────────────────────────────── */
+.sitex-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: var(--bg-panel, #fff);
+  border-bottom: 1px solid var(--border, #e3e6ea);
+}
+.sitex-back {
+  padding: 4px 10px;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 8px;
+  background: var(--bg-panel, #fff);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sitex-back:hover { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.sitex-top-sep { width: 1px; height: 18px; background: var(--border, #e3e6ea); margin: 0 2px; }
+.sitex-tb {
+  padding: 3px 9px;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 7px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2328);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sitex-tb:hover:not(:disabled) { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.sitex-tb:disabled { opacity: 0.45; cursor: default; }
+.sitex-export.is-busy { opacity: 0.6; }
+.sitex-bind { margin-left: auto; padding: 3px 9px; border: 1px dashed var(--border, #e3e6ea); border-radius: 7px; background: transparent; font-size: 11px; color: var(--text-muted, #6b7280); cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sitex-bind:hover { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+
+/* 地址栏：像浏览器的条，按 "/" 分段，根目录是项目名 */
+.sitex-addr {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 7px;
+  background: var(--bg-panel-2, #f4f6f8);
+  font-size: 11.5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sitex-addr-root { font-weight: 600; }
+.sitex-addr-part { border: 0; background: none; padding: 0 1px; font: inherit; color: inherit; cursor: pointer; }
+.sitex-addr-part:hover { color: var(--accent, #1e88e5); text-decoration: underline; }
+.sitex-addr-slash { color: var(--text-muted, #6b7280); margin: 0 1px; }
+
+/* ── 主体：左管理器 / 分栏条 / 右预览 ─────────────────────────────────── */
+.sitex-main { flex: 1 1 auto; display: flex; min-height: 0; }
+.sitex-left { display: flex; flex-direction: column; min-width: 260px; min-height: 0; flex: 0 1 var(--split, 52%); }
+.sitex-splitter {
+  flex: 0 0 6px;
+  cursor: col-resize;
+  background: var(--bg-panel, #fff);
+  border-left: 1px solid var(--border, #e3e6ea);
+  border-right: 1px solid var(--border, #e3e6ea);
+}
+.sitex-splitter:hover { background: var(--accent-weak, #e8f1fd); }
+.sitex-right { flex: 1 1 auto; min-width: 220px; min-height: 0; display: flex; flex-direction: column; background: var(--bg-panel, #fff); }
+
+/* ── 操作栏 ───────────────────────────────────────────────────────────── */
+.sitex-ops {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border, #e3e6ea);
+  background: var(--bg-panel, #fff);
+}
+.sitex-op {
+  padding: 3px 9px;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 7px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2328);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sitex-op:hover:not(:disabled) { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.sitex-op:disabled { opacity: 0.4; cursor: default; }
+.sitex-op.is-danger:hover:not(:disabled) { border-color: #dc2626; color: #dc2626; }
+.sitex-op.is-primary { border-color: var(--accent, #1e88e5); background: var(--accent, #1e88e5); color: #fff; font-weight: 600; }
+.sitex-op.is-primary:hover:not(:disabled) { color: #fff; opacity: 0.92; }
+.sitex-op-fill { flex: 1 1 auto; }
+.sitex-new, .sitex-unit { position: relative; }
+.sitex-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 8px;
+  background: var(--bg-panel, #fff);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+}
+.sitex-menu.is-right { left: auto; right: 0; min-width: 210px; }
+.sitex-menu > button {
+  text-align: left;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 11.5px;
+  color: inherit;
+  cursor: pointer;
+}
+.sitex-menu > button:hover { background: var(--accent-weak, #e8f1fd); color: var(--accent, #1e88e5); }
+
+/* ── 详细视图表头 ─────────────────────────────────────────────────────── */
+.sitex-head {
+  flex: 0 0 auto;
+  display: grid;
+  padding: 0 8px;
+  height: 26px;
+  align-items: center;
+  border-bottom: 1px solid var(--border, #e3e6ea);
+  background: var(--bg-panel-2, #f4f6f8);
+  font-size: 11px;
+  color: var(--text-muted, #6b7280);
+  position: sticky;
+  top: 0;
+}
+.sitex-th { position: relative; display: flex; align-items: center; height: 100%; padding-right: 6px; }
+.sitex-th-grip {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+.sitex-th-grip:hover { background: var(--accent-weak, #e8f1fd); }
+
+/* ── 行 ───────────────────────────────────────────────────────────────── */
+.sitex-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 6px; }
+.sitex-row {
+  display: grid;
+  align-items: center;
+  padding: 0 8px;
+  height: 26px;
+  font-size: 12px;
+  cursor: default;
+  user-select: none;
+  border-radius: 4px;
+}
+.sitex-row:hover { background: var(--accent-weak, #eef4fd); }
+.sitex-row.is-sel { background: var(--accent, #1e88e5); color: #fff; }
+.sitex-row.is-sel .sitex-cat, .sitex-row.is-sel .sitex-cell { color: #fff; }
+.sitex-row.is-previewing:not(.is-sel) { outline: 1px solid var(--accent, #1e88e5); outline-offset: -1px; }
+.sitex-row.is-up { color: var(--text-muted, #6b7280); }
+.sitex-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sitex-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sitex-ico {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  border-radius: 4px;
+  background: var(--bg-panel-2, #eef0f3);
+  color: var(--text-muted, #6b7280);
+}
+.sitex-ico.is-html { background: #e8f1fd; color: #1e88e5; }
+.sitex-ico.is-css { background: #e9f6ff; color: #0284c7; }
+.sitex-ico.is-js { background: #fff7e6; color: #b45309; }
+.sitex-ico.is-dir { background: #fef3c7; color: #b45309; }
+.sitex-favi { flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain; border-radius: 3px; }
+.sitex-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; color: var(--text-muted, #6b7280); }
+.sitex-cell.is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sitex-rename {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent, #1e88e5);
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text, #1f2328);
+  background: #fff;
+}
+/* 路径撞名提示：两个页面落到同一个导出路径时，主进程会静默改成 xxx-2.html，
+   用户只会看到"我的链接怎么指向了另一个文件"，所以这里必须当场说出来。 */
+.sitex-warn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #fff7ed;
+  color: #b45309;
+  border-bottom: 1px solid #fed7aa;
+  font-size: 11.5px;
+}
+.sitex-empty { padding: 18px 14px; color: var(--text-muted, #6b7280); font-size: 12px; }
+
+/* ── 右：预览 ─────────────────────────────────────────────────────────── */
+.sitex-pv-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border, #e3e6ea);
+  background: var(--bg-panel, #fff);
+}
+.sitex-pv-title { font-weight: 600; }
+.sitex-pv-path { color: var(--text-muted, #6b7280); font-size: 11px; font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.sitex-frame { flex: 1 1 auto; width: 100%; border: 0; background: #fff; }
+.sitex-pv-empty { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-muted, #6b7280); }
+.sitex-pv-empty-t { font-size: 13px; color: var(--text, #1f2328); }
+.sitex-pv-empty-s { font-size: 11.5px; max-width: 340px; line-height: 1.6; }
+
+/* ── 代办菜单（左下，可折叠 / 可拖高度） ─────────────────────────────── */
+.sitex-todo-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border, #e3e6ea);
+  background: var(--bg-panel, #fff);
+  min-height: 26px;
+}
+.sitex-todo-head {
+  flex: 0 0 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  cursor: default;
+}
+.sitex-todo-grip { width: 26px; height: 4px; border-radius: 2px; background: var(--border, #e3e6ea); cursor: row-resize; }
+.sitex-todo-grip:hover { background: var(--accent, #1e88e5); }
+.sitex-todo-toggle { border: 0; background: none; font: inherit; font-size: 11.5px; color: var(--text-muted, #6b7280); cursor: pointer; padding: 0; }
+.sitex-todo-toggle:hover { color: var(--accent, #1e88e5); }
+.sitex-todo-body { overflow: auto; padding: 0 10px 10px; }
+.sitex-todo { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.sitex-todo-col { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
+.sitex-todo-col.is-wide { min-width: 300px; }
+.sitex-todo-col.is-muted { max-width: 320px; }
+.sitex-todo-title { font-size: 11.5px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+.sitex-q {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 1px solid var(--border, #e3e6ea);
+  font-size: 9px; line-height: 12px; text-align: center;
+  color: var(--text-muted, #6b7280); cursor: help;
+}
+.sitex-todo-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sitex-fav { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; background: var(--bg-panel-2, #f4f6f8); }
+.sitex-fav-path { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted, #6b7280); font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.sitex-todo-hint { font-size: 11px; color: var(--text-muted, #6b7280); line-height: 1.5; }
+.sitex-dirs { display: flex; flex-direction: column; gap: 3px; }
+.sitex-dir-row { display: flex; align-items: center; gap: 8px; }
+.sitex-dir-label { flex: 0 0 84px; font-size: 11.5px; color: var(--text-muted, #6b7280); }
+.sitex-dir-locked {
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-panel-2, #f4f6f8);
+  color: var(--text-muted, #6b7280);
+  border: 1px dashed var(--border, #e3e6ea);
+}
+.sitex-dir-select, .sitex-dir-custom {
+  height: 22px;
+  min-width: 150px;
+  padding: 0 6px;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 11.5px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2328);
+}
+.sitex-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; cursor: pointer; }
+
+/* 手机 / 窄屏：左右改成上下（预览在下面），否则两边都挤成一条线 */
+@media (max-width: 720px) {
+  .sitex-main { flex-direction: column; }
+  .sitex-left { flex-basis: auto; min-height: 0; height: 55%; }
+  .sitex-splitter { width: 100%; height: 6px; flex: 0 0 6px; cursor: row-resize; border-left: 0; border-right: 0; border-top: 1px solid var(--border, #e3e6ea); border-bottom: 1px solid var(--border, #e3e6ea); }
+  .sitex-right { min-height: 160px; }
+  .sitex-todo { gap: 12px; }
+  .sitex-todo-col, .sitex-todo-col.is-wide { min-width: 100%; }
+}
+
+/* 注：本页刻意**没有任何动画**（全屏常驻，动了就是白白吃 GPU）；
+   所以这里不需要 prefers-reduced-motion 兜底，也就不需要 !important。 */

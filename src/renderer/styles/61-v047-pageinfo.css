@@ -1,0 +1,121 @@
+/* ============================================================================
+   BlockCanvas · v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片
+   ----------------------------------------------------------------------------
+   管的是 HTML 的 <head>（标题 / 描述 / 文件名 / favicon），属于属性面板域。
+
+   ⚠ 只写**基础样式没覆盖到**的部分：
+     输入框由 08-inspector-props.css 的 `.prop-row-body input[type="text"]`
+     统一给了高度 / 边框 / 圆角 / 字号（这里再写一遍只会制造两条要同步维护的规则）；
+     本分片只补"多行描述框"和几条横排布局。可以把这块看成 `.page-prop-row` 的排版补丁。
+   ============================================================================ */
+
+/* 分组标题 + 一句说明（页面页签最上面那块） */
+.bc-pinfo-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.bc-pinfo-hint {
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* 卡片内部改成竖排：`.prop-row-body` 原本是横排（值 + 单位/按钮挤一行），
+   而这里每一行下面是"输入框 + 一句提示"叠着放 */
+.bc-pinfo-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.bc-pinfo-input { flex: 1; min-width: 0; }
+
+/* 页面描述：两行 textarea（基础样式里没有 textarea 的规则，这里自成一套） */
+.bc-pinfo-desc {
+  width: 100%;
+  min-height: 48px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.bc-pinfo-desc:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* 小字提示（"导出为 xxx.html" 这一类） */
+.bc-pinfo-sub {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.bc-pinfo-sub b {
+  color: var(--text);
+  font-weight: 600;
+  font-family: Consolas, Menlo, monospace;
+}
+
+/* favicon：按钮 + 预览小图 + 只读路径 + 清除，横排一行（窄面板下路径自己省略） */
+.bc-pinfo-icon-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bc-pinfo-icon-shot {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-soft);
+  object-fit: contain;
+}
+.bc-pinfo-icon-path {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-pinfo-icon-path.is-empty { font-style: italic; }
+.bc-pinfo-clear { flex: 0 0 auto; padding: 0 6px; }
+
+/* 网络地址一行：输入框吃掉剩余宽度，右边跟一颗提交按钮 */
+.bc-pinfo-icon-url {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 地址不合法（不是 http(s)）时的黄色提醒 —— 用警示色而不是危险色：还能改，不是坏数据 */
+.bc-pinfo-warn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--warning, #b45309);
+}
+.bc-pinfo-tip {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}

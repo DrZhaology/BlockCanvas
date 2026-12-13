@@ -64,7 +64,7 @@ async function main() {
   win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   const warns = [];
   win.on('console', (m) => { if (m.type() === 'warning') warns.push(m.text()); });
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(2500);
 

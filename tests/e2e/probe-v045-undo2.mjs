@@ -28,7 +28,7 @@ async function main() {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   // v0.4.5：加载页（最短 520ms + 淡出 300ms）期间会拦住点击 —— 串跑时这里超时会连累后面
   await win.waitForSelector('.bc-loading', { state: 'detached', timeout: 15000 }).catch(() => {});

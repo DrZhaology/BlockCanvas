@@ -59,7 +59,7 @@ async function main() {
     const w = BrowserWindow.getAllWindows()[0];
     w.setMinimumSize(300, 400);
     w.setContentSize(412, 868);
-    w.center();
+    
   });
   await win.waitForSelector('.empty-home, .toolbar', { timeout: 20000 });
   await sleep(600);

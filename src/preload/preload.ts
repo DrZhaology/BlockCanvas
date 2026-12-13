@@ -32,11 +32,14 @@ contextBridge.exposeInMainWorld('bc', {
    * v0.4.5：导出为网站文件夹（按导出位置重算相对路径；是一条任务）。
    * v0.4.7 第 18 批：payload 多了 `site`（网站结构：素材目录/是否按类型分/要不要带素材）
    * 与 `clean`（覆盖旧导出）。页面 `path` 现在允许子目录。
+   * v0.4.7 第 20 批：多了 `files`（结构里的 css / js / 空文件夹，主进程照它建文件/建目录）。
+   * 本层只是转发，不改写任何字段 —— 但类型要写全，否则渲染层与 IPC 的契约会漂。
    */
   exportSite: (payload: {
     html: string; scene: unknown; projectName?: string; projectPath?: string;
     pages?: { id?: string; path: string; html: string }[];
     site?: Partial<import('../shared/siteMap').SiteConfig>;
+    files?: import('../shared/siteMap').SiteFile[];
     clean?: boolean;
   }) =>
     ipcRenderer.invoke('export:site', payload),

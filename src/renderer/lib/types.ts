@@ -270,6 +270,15 @@ export interface ScenePage {
   name: string;
   /** 导出时的文件名，如 `index.html` / `about.html`（多页导出时靠它连页面间链接） */
   path: string;
+  // 第 20 批 · 页面元信息（三项都是**可选**，老工程读进来没有这些键 = 全用默认）：
+  //   title → 导出成 <title>（空 = 用 name）
+  //   desc  → 导出成 <meta name="description">
+  //   icon  → favicon（本机绝对路径 或 http(s) URL；空 = 用 site.globalIcon）
+  // 这里是 src/shared/scenePages.ts 的 ScenePage 的镜像 —— 两边**必须逐字段对齐**，
+  // 否则 store 里的 SceneGraph.pages 和纯逻辑层的页表就成了两种类型（as 强转能过但会静默丢字段）。
+  title?: string;
+  desc?: string;
+  icon?: string;
   root: SceneElement;
 }
 

@@ -13,9 +13,12 @@
 //      加序号，绝不覆盖。
 // ============================================================================
 import { join, basename, dirname, relative as relativePath, isAbsolute as isAbsolutePath } from 'node:path';
-import { writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync, rmSync, readdirSync, rmdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync, rmSync, readdirSync, rmdirSync, statSync } from 'node:fs';
 import { resolveCachedAsset } from './assets';
-import { normalizeRelPath, relLink, assetRelPath, type AssetKind, type SiteConfig } from '../shared/siteMap';
+import {
+  normalizeRelPath, normalizeDirPath, relLink, assetRelPath,
+  type AssetKind, type SiteConfig, type SiteFile
+} from '../shared/siteMap';
 
 /** 导出目录里的"我方文件清单"文件名 */
 const SITE_MANIFEST = '.bc-site.json';
@@ -40,10 +43,17 @@ function cleanPreviousExport(outDir: string): { deleted: number; known: Set<stri
     const abs = join(outDir, clean);
     if (!abs.startsWith(outDir)) continue; // 防手改清单删到外部文件
     try {
-      if (existsSync(abs)) {
-        rmSync(abs, { force: true });
-        deleted += 1;
-      }
+      if (!existsSync(abs)) continue;
+      /**
+       * 第 20 批：清单里也会出现**目录**（结构里的空文件夹、css/js 的父目录）。
+       *   · 目录只能 `rmdirSync`（空才删得掉）；
+       *   · **绝不 `rmSync({recursive:true})`** —— 里面可能有用户自己放进来的文件，
+       *     导出器「只删自己写过的东西」这条不变式（见文件头第 1 条）不能被目录条目破坏；
+       *   · 非空目录删不掉 → catch 里放过去，本轮导出的写盘会接着往里面写。
+       */
+      if (statSync(abs).isDirectory()) rmdirSync(abs);
+      else rmSync(abs, { force: true });
+      deleted += 1;
     } catch { /* 删不掉就留着，后面写新文件时会覆盖 */ }
   }
   return { deleted, known };
@@ -162,6 +172,15 @@ export interface SiteWriteArgs {
   /** false = 不清理上次导出的文件 */
   clean: boolean;
   pages: SiteOutPage[];
+  /**
+   * 结构里的非页面文件（第 20 批）：css / js / 空文件夹。
+   *
+   * 为什么由渲染层传进来而不是主进程自己读 `site.files`：`site` 里也有它，
+   * 但它**必须和页面 payload 同源**（同一次导出快照）；渲染层已经把 `site` 归一化过一遍
+   * （`siteOf`），这里只用不再猜。路径已经过 `normalizeRelPath` / `normalizeDirPath`，
+   * 但本模块仍**再归一化一次** —— 导出入口不止一个（旧探针 / 插件可能直接发 IPC）。
+   */
+  files?: SiteFile[];
   /** 进度回调（接到主进程任务条上） */
   onProgress?: (p: { detail?: string; pct?: number; total?: number }) => void;
   /** 顺手存工程副本（返回落盘路径，空串 = 没存） */
@@ -169,6 +188,10 @@ export interface SiteWriteArgs {
 }
 
 export interface SiteWriteResult {
+  /**
+   * 本次写出的**绝对路径**：页面 html 在前，然后是结构里的 css / js / 空文件夹
+   * （第 20 批；界面只把 `.html` 当"页面"数，见 siteExport 的收尾提示）。
+   */
   files: string[];
   htmlPath: string;
   copied: number;
@@ -179,7 +202,7 @@ export interface SiteWriteResult {
 }
 
 export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteResult> {
-  const { outDir, projectDir, projectName, site, clean, pages, onProgress, writeProjectCopy } = args;
+  const { outDir, projectDir, projectName, site, clean, pages, files, onProgress, writeProjectCopy } = args;
   mkdirSync(outDir, { recursive: true });
 
   /** 上次导出写过的相对路径（"覆盖旧内容"只删这些） */
@@ -188,6 +211,22 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
 
   /** 本次写出的相对路径（最后写成清单） */
   const writtenRel: string[] = [];
+  /**
+   * 记一个"本次写出的目录"：建出来 + 进清单。
+   *
+   * 为什么目录也要记：第 20 批的结构里有**空文件夹**（一个文件都没有），
+   * 清单里若只有文件条目，下次导出既不知道它是我建的、也 prune 不掉它，
+   * 用户删掉这个文件夹后旧目录会一直复活。`cleanPreviousExport` 已按条目类型分别处理。
+   *
+   * 根目录（路径归一化后为空）不记 —— 清单里写 `""` 没有意义，且不许删导出根。
+   */
+  const recordDir = (rel: string): string => {
+    const cleanDir = normalizeDirPath(rel, '');
+    if (!cleanDir) return '';
+    mkdirSync(join(outDir, cleanDir), { recursive: true });
+    if (!writtenRel.includes(cleanDir)) writtenRel.push(cleanDir);
+    return cleanDir;
+  };
   const writeRel = (rel: string, content: string) => {
     const cleanRel = normalizeRelPath(rel, { fallback: 'index.html' });
     const abs = join(outDir, cleanRel);
@@ -277,6 +316,36 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
     written.push(writeRel(p.path, h));
   });
 
+  /**
+   * ②b 结构里的非页面文件（第 20 批）：css / js 写成（可能是空的）文本文件，文件夹建成空目录。
+   *
+   * 为什么排在页面之后、清单之前：
+   *   · 它们不参与素材引用统计（没有 src/href 要重写），所以不能插在 ① 的素材循环里；
+   *   · 但必须在**清单**之前写 —— 清单是下次导出 prune 的唯一依据，少记一个就清不掉；
+   *   · `content` 为空串是**正常状态**（第 20 批暂不做 css/js 编辑），
+   *     写一个 0 字节文件不是丢了用户数据。
+   *
+   * 为什么先 `recordDir(父目录)` 再写文件：用户在结构面板里新建 `styles/main.css` 时，
+   * `styles` 这个目录本身未必在 `files` 里（面板只存文件路径）。不把父目录记进清单的话，
+   * 用户之后把 main.css 删掉，`styles/` 会作为"无主空目录"永远留在导出目录里。
+   */
+  const extraWritten: string[] = [];
+  const structFiles = Array.isArray(files) ? files : [];
+  if (structFiles.length > 0) {
+    onProgress?.({ detail: `正在写入 ${structFiles.length} 个结构文件…`, pct: 92 });
+    for (const f of structFiles) {
+      if (f.kind === 'folder') {
+        recordDir(f.path);
+        continue;
+      }
+      const cleanRel = normalizeRelPath(f.path, { fallback: '' });
+      if (!cleanRel) continue;
+      const idx = cleanRel.lastIndexOf('/');
+      if (idx > 0) recordDir(cleanRel.slice(0, idx));
+      extraWritten.push(writeRel(cleanRel, f.content ?? ''));
+    }
+  }
+
   // ③ 工程副本（老行为保留：HTML + bcproj 双写）
   let savedProject = '';
   if (writeProjectCopy) {
@@ -301,7 +370,8 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
   } catch { /* 清单元信息失败不影响导出 */ }
 
   return {
-    files: written,
+    // 页面在前、结构文件在后：界面的 "N 个页面" 只数 `.html`（见 siteExport 的收尾提示）
+    files: [...written, ...extraWritten],
     htmlPath: written[0],
     copied,
     crossDrive,

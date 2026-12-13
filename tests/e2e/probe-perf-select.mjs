@@ -46,7 +46,7 @@ async function main() {
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setContentSize(1440, 900);
-    w.center();
+    
   });
   await ensureEditor(win);
   await win.waitForSelector('.toolbar', { timeout: 20000 });
@@ -72,17 +72,23 @@ async function main() {
       outlineWidth: cs.outlineWidth,
       outlineColor: cs.outlineColor,
       outlineOffset: cs.outlineOffset,
+      boxShadow: cs.boxShadow,
       seln: el.getAttribute('data-bc-seln')
     };
   });
-  check('选中元素挂着第 19 批的呼吸动画（bcSelBreath）',
-    Boolean(sel) && sel.animationName.includes('bcSelBreath'), JSON.stringify(sel && sel.animationName));
+  check('选中元素**完全没有动画**（第 20 批：逐帧改绘制属性 = 每帧重铺整块，这就是 50~60% GPU）',
+    Boolean(sel) && (!sel.animationName || sel.animationName === 'none'),
+    JSON.stringify(sel && sel.animationName));
   check('选中元素**不再有** filter（去掉 drop-shadow 栅格化）',
     Boolean(sel) && (sel.filter === 'none' || sel.filter === ''), sel && sel.filter);
   check('橙色 2px 框还在（视觉没丢）',
-    Boolean(sel) && parseFloat(sel.outlineWidth) >= 1.9, sel && sel.outlineWidth);
+    Boolean(sel) && parseFloat(sel.outlineWidth) >= 1.9 && /249,\s*115,\s*22/.test(sel.outlineColor || ''),
+    sel && JSON.stringify({ w: sel.outlineWidth, c: sel.outlineColor }));
+  check('内侧有白色对比线（靠对比度显眼，不靠闪烁）',
+    Boolean(sel) && /inset/.test(sel.boxShadow || '') && /255,\s*255,\s*255/.test(sel.boxShadow || ''),
+    sel && sel.boxShadow);
 
-  // ── ② 呼吸关键帧只许动 outline-* ─────────────────────────────────────────
+  // ── ② 画布内不许有动画落在"选中元素"身上（含子孙以外的自身） ───────────────
   const kf = await win.evaluate(() => {
     const anims = document.getAnimations();
     const out = [];
@@ -91,6 +97,13 @@ async function main() {
       const target = eff && eff.target;
       const inCanvas = Boolean(target && target.closest && target.closest('.canvas'));
       if (!inCanvas) continue;
+      if (target && target.getAttribute && target.getAttribute('data-bc-sel') === '1') {
+        const kfs = eff.getKeyframes ? eff.getKeyframes() : [];
+        const ps = new Set();
+        for (const f of kfs) for (const k of Object.keys(f)) ps.add(k);
+        out.push({ name: a.animationName || '', props: [...ps], sel: true, kind: a.constructor && a.constructor.name, tp: a.transitionProperty || '' });
+        continue;
+      }
       const frames = eff.getKeyframes ? eff.getKeyframes() : [];
       const props = new Set();
       for (const f of frames) for (const k of Object.keys(f)) props.add(k);
@@ -98,15 +111,15 @@ async function main() {
     }
     return out;
   });
-  const breath = kf.find((x) => x.name.includes('bcSelBreath'));
-  // ⚠ getKeyframes() 会带 offset / easing / composite / computedOffset 这几个元数据键，
-  //   不是"被动画的属性"，必须排除，否则永远红。
-  const META = new Set(['offset', 'easing', 'composite', 'computedOffset']);
-  const badProps = breath ? breath.props.filter((p) => !META.has(p) && !/^outline/.test(p)) : ['no-animation'];
-  check('呼吸关键帧里没有任何"要重画整块"的属性（只允许 outline-*）',
-    Boolean(breath) && badProps.length === 0,
-    JSON.stringify({ name: breath && breath.name, props: breath && breath.props }));
 
+  // 选中元素上允许有动画，但只许动**合成器属性**（transform / translate / scale / rotate / opacity）；
+  // 一旦动 outline / box-shadow / filter / background-* 等绘制属性，就是每帧重铺整块 = GPU 灾难。
+  const COMPOSITOR = new Set(['opacity', 'transform', 'translate', 'scale', 'rotate', 'offset', 'easing', 'composite', 'computedOffset']);
+  const selAnim = kf.filter((x) => x.sel);
+  const painted = selAnim.flatMap((x) => x.props.filter((q) => !COMPOSITOR.has(q)));
+  check('选中元素上只许有合成器动画（transform / opacity），不许动任何绘制属性',
+    painted.length === 0,
+    painted.length ? painted.join(' | ') : ('动画 ' + selAnim.length + ' 个，全部是合成器属性'));
   // ── ③ 行内合并外框：只动 opacity ─────────────────────────────────────────
   const frame = await win.evaluate(() => {
     const el = document.querySelector('.canvas-inline-sel');
@@ -135,13 +148,14 @@ async function main() {
         if (r.type !== CSSRule.KEYFRAMES_RULE) continue;
         for (const k of [...r.cssRules]) {
           const text = k.style && k.style.cssText ? k.style.cssText : '';
-          if (/(^|;)\s*filter\s*:/.test(text)) bad.push(`${r.name}@${k.keyText}`);
+          // filter / outline 都是"重画整块"的绘制属性：逐帧变一次 = 每帧重铺一屏
+          if (/(^|;)\s*(filter|outline)\w*\s*:/.test(text)) bad.push(`${r.name}@${k.keyText}`);
         }
       }
     }
     return bad;
   });
-  check('没有任何 @keyframes 在动 filter（防以后再加回来）',
+  check('没有任何 @keyframes 在动 filter / outline（防以后再加回来；要动只能动 transform / opacity）',
     filterKf.length === 0, filterKf.slice(0, 3).join(' | '));
 
   // ── ⑤ >5 个选中：一律不动画（第 47 批的"防卡顿"口径要留着） ───────────────

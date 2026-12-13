@@ -1,7 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTabStore, isEmptyProject, type ProjectTab } from '@store/tabStore';
 import { useScene } from '@store/sceneStore';
-import { pageCount } from '@shared/scenePages';
+import type { SceneGraph } from '@lib/types';
+import { activePageOf, pageCount } from '@shared/scenePages';
+import { siteOf } from '@shared/siteMap';
+import { bcImgRef } from '@lib/bcImgRef';
 import { showToast } from '@lib/toast';
 import { TipsTicker } from './TipsTicker';
 import { Icon } from './Icon';
@@ -42,6 +45,20 @@ import { useTabDrag } from '@lib/tabDrag';
  */
 type Phase = 'idle' | 'in-sink' | 'in-burst' | 'in-ready' | 'out-fade' | 'out-merge' | 'out-rise';
 
+/**
+ * 这个工程该拿什么当"项目图标"（v0.4.7 第 20 批）。
+ *
+ * 用户原话：「有 favicon 的网页项目，标题栏的前面本来修改项目名称的铅笔图标就变成设置的 favicon。」
+ *
+ * 优先级：**当前页自己的 favicon** > 全局 favicon（`site.globalIcon`）> 空（继续显示铅笔）。
+ * 为什么当前页优先：标签栏此时代表的是"正在编辑的这一页"，
+ * 而各页本来就可以各有各的图标（多页工程常见：首页用 A、后台页用 B）。
+ */
+function tabIconOf(scene: SceneGraph): string {
+  const pageIcon = activePageOf(scene)?.icon ?? '';
+  return String(pageIcon || siteOf(scene).globalIcon || '').trim();
+}
+
 export function ProjectTabBar() {
   const tabs = useTabStore((s) => s.tabs);
   const activeTabId = useTabStore((s) => s.activeTabId);
@@ -65,6 +82,12 @@ export function ProjectTabBar() {
    * 非激活标签用它自己存档里的 scene（tabStore 的标签自带 scene 副本）。
    */
   const livePages = useScene((s) => pageCount(s.scene));
+  /**
+   * 当前标签的图标：从**实时场景**取（用户在「页面信息」里换了 favicon，
+   * 标签栏要立刻跟着变；selector 返回字符串，不会因为场景对象变化而白重渲染）。
+   * 非激活标签用它自己存档里的 scene（见下面 tabIconOf(tab.scene)）。
+   */
+  const liveTabIcon = useScene((s) => tabIconOf(s.scene));
   const [pageModal, setPageModal] = useState<{ tabId: string; mode: MultiPageModalMode; name: string } | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -333,6 +356,8 @@ export function ProjectTabBar() {
             const isActive = tab.id === activeTabId;
             const isEditing = editingId === tab.id;
             const dist = Math.abs(idx - activeIdx);
+            // 这一张标签要显示 favicon 吗（快照标签永远是相机，不参与）
+            const tabIcon = tab.kind === 'snapshot' ? '' : (isActive ? liveTabIcon : tabIconOf(tab.scene));
             return (
               <div
                 key={tab.id}
@@ -342,9 +367,9 @@ export function ProjectTabBar() {
                   + (tab.kind === 'snapshot' ? ' is-snapshot' : '')
                   + (closingId === tab.id ? ' is-closing' : '')
                   + (enteringIds.has(tab.id) ? ' is-entering' : '')
-                  + (drag?.id === tab.id ? ' is-dragging' : '')
+                  + (drag?.id === tab.id && drag.armed ? ' is-dragging' : '')
                   + (drag?.settling && drag.id === tab.id ? ' is-settling' : '')
-                  + (drag && drag.id !== tab.id ? ' is-shifting' : '')}
+                  + (drag && drag.armed && drag.id !== tab.id ? ' is-shifting' : '')}
                 style={{
                   ...(isExiting ? { ['--rise-i']: String(dist) } as React.CSSProperties : {}),
                   ...(offsetOf(idx, tab.id) ? { transform: offsetOf(idx, tab.id) } : {})
@@ -366,9 +391,21 @@ export function ProjectTabBar() {
                   <button
                     className="tab-rename-btn-front"
                     onClick={(e) => startRename(e, tab)}
-                    title="重命名此项目"
+                    /* 第 20 批：设了 favicon 就把铅笔换成图标 —— 但**点击行为不变**（还是改项目名），
+                       所以 title 写清"这颗图标同时也是改名入口"，否则用户会以为它是"换图标"按钮。 */
+                    title={tabIcon ? '项目图标：点击修改项目名' : '重命名此项目'}
                   >
-                    <Icon name="pencil" size={12} />
+                    {tabIcon
+                      /* 用行内尺寸而不是新写一条 .tab-* 样式：
+                         我的新样式分片属于 inspector 域，写 tabbar 的选择器会越界
+                         （probe-css-domains 的前缀归位检查会报）。 */
+                      ? <img
+                          className="tab-rename-ico"
+                          src={bcImgRef(tabIcon)}
+                          alt=""
+                          style={{ width: 14, height: 14, borderRadius: 3, objectFit: 'contain', display: 'block' }}
+                        />
+                      : <Icon name="pencil" size={12} />}
                   </button>
                 )}
 

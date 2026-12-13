@@ -25,7 +25,7 @@ import {
   type BackupImportResult, type ImportMode
 } from '@shared/backup';
 // v0.4.7 第 18 批：网站结构（导出 zip 里的目录结构跟着它走）
-import { normalizeRelPath, normalizeDirPath } from '@shared/siteMap';
+import { normalizeRelPath, normalizeDirPath, type SiteFile } from '@shared/siteMap';
 
 const DB_NAME = 'blockcanvas';
 const DB_VERSION = 1;
@@ -539,6 +539,8 @@ export function createBrowserBc(version: string, stage: string) {
       html: string; scene: unknown; projectName?: string;
       pages?: { id?: string; path: string; html: string }[];
       site?: Partial<import('../shared/siteMap').SiteConfig>;
+      /** v0.4.7 第 20 批：结构里的 css / js / 空文件夹（见下方 ③b 的写法） */
+      files?: SiteFile[];
     }) => {
       const base = safeName(payload.projectName ?? 'site');
       const list = payload.pages && payload.pages.length > 1 ? payload.pages : null;
@@ -579,6 +581,29 @@ export function createBrowserBc(version: string, stage: string) {
         return out;
       };
       for (const p of pages) entries.push({ name: p.name, data: new TextEncoder().encode(rewrite(p.html)) });
+
+      /**
+       * ③b 结构里的非页面文件（v0.4.7 第 20 批）：css / js 写空文本条目，文件夹写 `dir/` 条目。
+       *
+       * 为什么值得实现（而不是跳过）：zip 里**没有目录条目也能解出目录**，但这样一来
+       * "用户专门建的空文件夹"就丢了 —— 解压出来少一层，与桌面端导出的目录对不上。
+       * 代价极小：`name` 以 `/` 结尾、`data` 为零字节，是 ZIP 规范里表示目录的标准写法，
+       * 现有 `zipCreateStore`（method 0 存储）原样支持，不用动解压/压缩逻辑。
+       *
+       * ⚠ 网页版做不到的部分（保持跳过，不破坏已有 zip 逻辑）：favicon 若指向本机绝对路径
+       * （HTML 里是 `bc-img://file/…`），浏览器没有这个协议也没有那个文件 —— zip 里那条
+       * `rel="icon"` 会像桌面端"没带素材"时一样指向空处。TODO（若以后网页端也要自包含）：
+       * 在 `assetNamesInHtml` 之外再扫 `bc-img://file/`，把对应 Blob 从素材库塞进 zip 并改写 href。
+       */
+      for (const f of payload.files ?? []) {
+        if (f.kind === 'folder') {
+          const dir = normalizeDirPath(String(f.path ?? ''), '');
+          if (dir) entries.push({ name: `${dir}/`, data: new Uint8Array(0) });
+          continue;
+        }
+        const rel = normalizeRelPath(String(f.path ?? ''), { fallback: '' });
+        if (rel) entries.push({ name: rel, data: new TextEncoder().encode(String(f.content ?? '')) });
+      }
 
       const zip = zipCreateStore(entries);
       downloadBlob(new Blob([zip as unknown as BlobPart], { type: 'application/zip' }), base + '.zip');

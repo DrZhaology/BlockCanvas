@@ -36,7 +36,7 @@ async function launch(extraArgs = [], opts = {}) {
   const win = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
-    w.setSize(1440, 900); w.center();
+    w.setSize(1440, 900); 
   });
   const errs = [];
   win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
@@ -135,7 +135,7 @@ async function main() {
     // var 菜单不出窗口：把窗口缩到很小、对着最右下角的输入项打开，菜单矩形必须仍在窗口内
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
-      w.setSize(1000, 640); w.center();
+      w.setSize(1000, 640); 
     });
     await sleep(500);
     const clamped = await win.evaluate(async () => {
