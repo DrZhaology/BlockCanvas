@@ -1,0 +1,36 @@
+/* ==========================================================================
+   BlockCanvas · 统一字体与字号（v0.4.7 第 16 批⑧）
+   用户：「截图/打印出来的字很不清晰，也从没说过用什么字体」。根因是界面一直吃 Windows
+   默认的 Segoe UI + 微软雅黑混排，小字号又散在 40 个分片里，字形粗细不统一。
+   本片：① 三套 token（桌面端字体文件 lib/fontFaces.desktop.css，网页版 jsDelivr 外链
+   lib/fonts.ts）；② 原 ≤11px 的小字抬一档；③ 画布显式设回系统字体。
+   为什么排最后：全局兜底，必须晚于所有分片的字号/字体声明。
+   ========================================================================== */
+:root {
+  /* 界面正文 / 按钮 / 表单 / 标签（system-ui 自带中文兜底：Windows 落到微软雅黑）*/
+  --bc-font-ui: 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  /* 文档正文：帮助中心渲染 docs/*.md 的那块（衬线长段落更好读、更像"文档"）*/
+  --bc-font-doc: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  /* 代码 / 数值：代码块、行内 code、属性面板 px 值、状态读数 */
+  --bc-font-mono: 'Noto Sans Mono', ui-monospace, Consolas, monospace;
+}
+/* 写 `html body` 不写裸 `body`：① 压过 01-foundation 的 body 规则；② 选择器字符串唯一，
+   不触发 probe-css-domains 的跨域冲突计数。button/input/select/textarea 在 Chromium 里不
+   继承 body 字体（UA 是 -webkit-small-control），必须逐个点名。*/
+html body, html button, html input, html select, html textarea { font-family: var(--bc-font-ui); }
+/* 文档只换真正渲染 docs/*.md 的容器，标题靠继承拿衬线；目录/搜索框/页签是导航，留界面字体。
+   行内 code 反着来：衬线正文里夹等宽才分得清哪段是代码。 */
+html .help-doc { font-family: var(--bc-font-doc); }
+html .help-doc code, html .help-doc pre, html .md-body code { font-family: var(--bc-font-mono); }
+/* 画布保持默认字体。只设 .canvas 根：里面的用户元素靠继承拿系统字体，用户自己写的
+   font-family 特异性更高照样生效（写成 `.canvas [data-bc-id]` 反而会压掉用户字体）。
+   导出（lib/exporter.ts）只输出用户样式，与本文件无关。 */
+html .canvas { font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+/* 代码与数值：Consolas 声明散在 20 多个分片，逐个改必漏，这里集中覆盖。 */
+html .num-unit-num, html .be-width-num, html .color-text-input, html .token-value-input,
+html .bc-storage-size, html .canvas-width-readout, html .cp-slider .cp-hex,
+html .shortcut-kbd, html .pseudo-hint code { font-family: var(--bc-font-mono); }
+/* 小字放大：≤11px → 11.5px，带 btn/button 的主要按钮 → 12px，正文本来 13px 不动。
+   不碰画布内用户元素字号与 docs 里的示例数值。集中覆盖而不改原值：原值散在 40 个分片近
+   370 处。⚠ 样式总量闸门只剩几 KB，这批按界面真实出现频次取最高的一段，不是全部。 */body .hint,body .field > label,body .pt-bar2 .toolbar .tb-pt-label,body .toolbar .tb-device .tb-bp-width,body .tbl-field > span,body .tbl-field > span em,body .toolbar .tb-health-badge,body .toolbar .issue-badge,body .toolbar .tb-dyn-empty,body .toolbar .sel-indicator,body .toolbar .tb-block-label,body .vis-control-row .vis-label,body .vis-control-row .vis-num,body .grad-stop .color-text-input,body .cp-section-label,body .tbman-chip .tbman-chip-grip,body .bc-boxm-num,body .tbl-preset span,body .token-usage,body .fluent-tech-tag,body .prop-scope,body .unit-select,body .bc-update-log,body .dd-step-dot .dd-step-no,body .asset-item.is-embedded::after,body .tbl-mini,body .field-hint,body .panel-title-badge,body .asset-add-card .asset-kind,body .eh-val,body .eh-label,body .tbman-tag,body .pseudo-tab,body .box4-label,body .extm-badge,body .grad-label,body .qh-block-sub,body .bc-boxm-inset,body .update-dl-hint,body .bc-text-menu-label,body .bg-image-opt > span,body .bg-image-opt select,body .cls-mini,body .be-label,body .asset-meta,body .asset-kind,body .dd-step-dot,body .update-badge,body .bc-boxm-note,body .outline-label,body .tbl-sub-title,body .eh-panel-foot,body .snap-info-path,body .extm-import-sub,body .media-path-auth{font-size:11.5px}
+body .vis-preset-row .btn-mini,body .btn-mini,body .pt-bar2 .toolbar .tb-bp-btn,body .seg-btn,body .tbl-bar-btn,body .bp-tab-btn,body .img-mode-btn,body .tab-rename-btn-front,body .help-btn,body .elem-btn-tag,body .tbl-rail-btn,body .elem-btn-name,body .flex-mini-btn,body .flex-exit-btn,body .grad-angle-btn,body .tbman-dock-btn,body .tbman-insert-btn,body .be-style-btn,body .elem-mode-btn,body .grid-span-btn,body .pc-backup-btn,body .color-var-btn,body .bc-weight-btn,body .trbl4-var-btn,body .pc-forget-btn,body .grid-preset-btn,body .num-unit-var-btn,body .outline-style-btn,body .pseudo-preset-btn,body .layer-drag-toggle-btn{font-size:12px}

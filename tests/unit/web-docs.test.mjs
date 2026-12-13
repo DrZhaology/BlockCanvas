@@ -61,7 +61,7 @@ console.log('\n── ② main 分支 404 → 自动换 alpha ──');
   ok('失败后换到 alpha', calls[1] && calls[1].includes('@alpha/'), calls[1]);
 }
 
-console.log('\n── ③ 全挂 / 正文过短 → 返回空（调用方保持内置版） ──');
+console.log('\n── ③ 全挂 / 正文过短 → 返回空（**第 16 批起不再有内联兜底**，界面显示"无法查看"） ──');
 {
   WD.clearDocCache();
   stubFetch(() => 'throw');
@@ -82,6 +82,39 @@ console.log('\n── ④ 失败结果也缓存（不会每次进手册都重试
   const n = calls.length;
   await WD.fetchDocsFromCdn([DOCS[0]]);
   ok('第二次直接返回 null（不再发请求）', calls.length === n, `${n} → ${calls.length}`);
+}
+
+console.log('\n── ⑤ 用户点「重试」要先清掉失败缓存（第 16 批新增） ──');
+{
+  WD.clearDocCache();
+  const calls = stubFetch(() => '404');
+  await WD.fetchDocsFromCdn([DOCS[0]]);
+  const n = calls.length;
+  const got = await WD.retryDocsFromCdn([DOCS[0]]);
+  ok('重试**真的重新发请求**（不是又拿缓存里那条失败）', calls.length > n, `${n} → ${calls.length}`);
+  ok('重试仍然失败时也返回空（界面继续显示无法查看）', Object.keys(got).length === 0, JSON.stringify(got));
+
+  WD.clearDocCache();
+  let down = true;
+  stubFetch((u) => (down ? 'throw' : BODY('重试成功')));
+  await WD.fetchDocsFromCdn([DOCS[0]]);
+  down = false;
+  const got2 = await WD.retryDocsFromCdn([DOCS[0]]);
+  ok('网络恢复后重试能拿到正文', String(got2.intro || '').includes('重试成功'), String(got2.intro || '').slice(0, 20));
+}
+
+console.log('\n── ⑥ 网页替身必须是空串（防"文档又被塞回单文件产物"） ──');
+{
+  const WEB = await import(pathToFileURL(resolve(ROOT, 'src/renderer/lib/docBundled.web.ts')).href);
+  const keys = ['intro', 'manual', 'history'];
+  ok('docBundled.web 导出的三份正文都是空串',
+    keys.every((k) => WEB.BUNDLED_DOCS[k] === ''), JSON.stringify(WEB.BUNDLED_DOCS).slice(0, 60));
+  const src = await import('node:fs');
+  const webCfg = src.readFileSync(resolve(ROOT, 'vite.web.config.ts'), 'utf-8');
+  ok('网页构建把 @lib/docBundled 指向了替身（且排在 @lib 之前）',
+    webCfg.indexOf("'@lib/docBundled'") >= 0
+    && webCfg.indexOf("'@lib/docBundled'") < webCfg.indexOf("'@lib':"),
+    'vite.web.config.ts');
 }
 
 console.log(`\n===== ${pass}/${pass + fails.length} 通过 =====`);

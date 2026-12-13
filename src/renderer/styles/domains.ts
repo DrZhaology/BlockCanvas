@@ -107,7 +107,10 @@ export const DOMAIN_OF = {
   // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 视频首帧 / 音频波形）
   '54-v047-assets2.css': 'element',
   // v0.4.7 第 10 批：标签栏动效（浮入/向下退出/分裂/焦点过渡）+ 标签条左侧按钮
-  '55-v047-tabanim.css': 'shell'
+  '55-v047-tabanim.css': 'shell',
+  // v0.4.7 第 16 批⑧：统一字体三 token（界面/文档/代码数值）+ 小字放大 + 画布回落系统字体
+  // （主域记 theme：它是全局设计 token，跟 00-theme-tokens 同类，不属于任何单个面板）
+  '58-v047-fonts.css': 'theme'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

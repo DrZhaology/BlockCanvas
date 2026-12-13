@@ -294,6 +294,20 @@
   scrollbar-gutter: stable;
   padding: 22px 28px 60px;
 }
+/* v0.4.7 第 16 批④：网页产物不再内联三份文档，全走 jsDelivr；取不到时用这张卡片顶替正文。 */
+.help-doc-fail {
+  max-width: 440px; margin: 46px auto 0; padding: 24px 20px; text-align: center;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--bg-panel);
+}
+.help-doc-fail-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.help-doc-fail-body { margin-top: 8px; font-size: 12.5px; line-height: 1.7; color: var(--text-muted); }
+.help-doc-fail-retry {
+  margin-top: 14px; height: 30px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--hover-accent); color: var(--accent);
+  font-size: 12.5px; font-weight: 600;
+}
+.help-doc-fail-retry:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.help-doc-fail-retry:disabled { opacity: 0.55; cursor: default; }
 .help-doc { max-width: 900px; margin: 0 auto; color: var(--text); font-size: 13.5px; line-height: 1.78; }
 /* v0.4.7 第 13 批：切换文章时给内容一个短入场（用户："切换文章时卡一下，需补过渡动画"）。
    配合 HelpCenter 里 <div key={docKey}> 的重挂载：换文章才播，滚动内部更新不播。

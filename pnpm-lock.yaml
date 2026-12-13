@@ -24,6 +24,15 @@ importers:
         specifier: ^5.0.2
         version: 5.0.15(@types/react@18.3.31)(react@18.3.1)
     devDependencies:
+      '@fontsource/noto-sans-mono':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/noto-sans-sc':
+        specifier: 5.3.2
+        version: 5.3.2
+      '@fontsource/noto-serif-sc':
+        specifier: 5.3.2
+        version: 5.3.2
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.1
@@ -472,6 +481,15 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/noto-sans-mono@5.3.1':
+    resolution: {integrity: sha512-uxrJ5uV9J/5Z0B2N2Qt3XfyzH8zzmYpENXkpLqtPxLlpD12o1Ri/9ngUtPWkzqqVMy+TUOsnFW6WWAb83w9kpQ==}
+
+  '@fontsource/noto-sans-sc@5.3.2':
+    resolution: {integrity: sha512-xtDKISO6CeW/gY7TlhAl6DGonszf4cxSqUyqeEOev+JjnKyJBVvnGq9ldXCyypcO3np86qI48Y8EYSwQ++sj2w==}
+
+  '@fontsource/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-GuZLZldJB/EcFzseWfESEhXlEFzYAArysSylwrrzYSQHnNLSsiSrydyoLRo2FrBJq8VI/BaGZa8TyQzrxVkDwA==}
 
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
@@ -2232,6 +2250,12 @@ snapshots:
 
   '@esbuild/win32-x64@0.25.0':
     optional: true
+
+  '@fontsource/noto-sans-mono@5.3.1': {}
+
+  '@fontsource/noto-sans-sc@5.3.2': {}
+
+  '@fontsource/noto-serif-sc@5.3.2': {}
 
   '@isaacs/fs-minipass@4.0.1':
     dependencies:

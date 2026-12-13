@@ -6,12 +6,15 @@
 //
 // 四条设计取舍（都是踩过的坑）：
 //
-// 1. **必须带兜底**：jsDelivr 在国内时快时慢、断网就全挂。所以产物里那份 `?raw`
-//    内联文本**留着当兜底**（用户看到的是"先内置版，CDN 回来再无缝替换"），
-//    而不是"CDN 挂了就白屏"。这条比"体积省 300KB"重要得多。
+// 1. **v0.4.7 第 16 批改了兜底策略**（用户："这三份文档都特别大，直接把它们从单文件的 HTML
+//    中删除，不要再加入了，直接通过那个 CDN 来读；如果超时了很久、读不到，那么就直接放弃，
+//    显示无法查看"）：网页版**不再**回落到内联副本 —— 内联正文已经从网页产物里删掉了
+//    （见 `docBundled.web.ts`）。所以这里拿不到就是"拿不到"，交给界面显示失败态。
+//    桌面端根本不会走这条路径（它读本地/内联，一步都不联网）。
 // 2. **先 main 再 alpha**：仓库默认分支才是发给用户的那份文档；alpha 只有我们自己
-//    领先时才不同。两档都 404 就保持内联版。
-// 3. **超时要短**（4s）：文档是"点开就想看"的东西，等 10s 不如直接给内置版。
+//    领先时才不同。两档都 404 才算失败。
+// 3. **超时要短**（5s 封顶，两个 ref 合计）：文档是"点开就想看"的东西，
+//    等 10 秒不如直接告诉用户"没连上，可以重试"。
 // 4. **不 import docSearch**：这个模块只用调用方传进来的 { key, fileName }，自己不认识
 //    三份文档是谁 —— 于是它不依赖 `?raw`，可以在 Node 里用桩 fetch 直接单测
 //    （见 tests/unit/web-docs.test.mjs）。
@@ -23,7 +26,11 @@ const CDN_BASES = [
   'https://cdn.jsdelivr.net/gh/DrZhaology/BlockCanvas@alpha/'
 ];
 
-const FETCH_TIMEOUT_MS = 4000;
+/**
+ * 单次请求的超时。两个来源各试一次 → 最坏 10s 就彻底放弃（用户："超时了很久就直接放弃"）。
+ * 第 16 批从 4s 提到 5s：4s 在国内 CDN 抖动时太容易误杀，而 5s×2 仍在"能等"的范围里。
+ */
+const FETCH_TIMEOUT_MS = 5000;
 
 export interface DocSource {
   key: string;
@@ -70,7 +77,7 @@ async function fetchOne(fileName: string): Promise<string | null> {
   return null;
 }
 
-/** 拉多份文档（并行）；返回拿到的那些，没拿到的键不出现 → 调用方保持内置版 */
+/** 拉多份文档（并行）；返回拿到的那些，没拿到的键不出现 → 调用方显示"无法查看" */
 export async function fetchDocsFromCdn<T extends DocSource>(
   docs: readonly T[]
 ): Promise<Partial<Record<T['key'], string>>> {
@@ -83,4 +90,16 @@ export async function fetchDocsFromCdn<T extends DocSource>(
 /** 给页面用的包装：与 docSearch.DOCS 的形状对齐（key 是 DocKey） */
 export function fetchAllDocsFromCdn(): Promise<Partial<Record<'intro' | 'manual' | 'history', string>>> {
   return import('./docSearch').then((m) => fetchDocsFromCdn(m.DOCS));
+}
+
+/**
+ * 去掉缓存后再拉一次（界面上的「重试」按钮用）。
+ * 为什么单独给一个函数：`fetchOne` 会把失败也记进缓存（避免自动重试风暴），
+ * 用户主动点重试时必须先清掉那条失败记录。
+ */
+export function retryDocsFromCdn(
+  docs: readonly DocSource[]
+): Promise<Partial<Record<string, string>>> {
+  for (const d of docs) cache.delete(d.fileName);
+  return fetchDocsFromCdn(docs) as Promise<Partial<Record<string, string>>>;
 }

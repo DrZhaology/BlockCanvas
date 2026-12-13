@@ -31,6 +31,29 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      /**
+       * v0.4.7 第 16 批④：三份文档从**单文件网页产物**里彻底删掉，改由 jsDelivr 运行时读。
+       *
+       * 用户："这三份文档都特别大，直接把它们从单文件的 HTML 中删除，不要再加入了，
+       * 直接通过 CDN 来读；如果超时了很久、读不到，那么就直接放弃，显示无法查看。"
+       * 做法：桌面端继续 `?raw` 内联（打包版断网也能看），网页构建把 `@lib/docBundled`
+       * 换成 `docBundled.web.ts`（三个空串）。
+       * ⚠ 这一条必须排在 `@lib` 之前：alias 是按前缀匹配的，`@lib` 先命中就换不掉了。
+       */
+      '@lib/docBundled': resolve(__dirname, 'src/renderer/lib/docBundled.web.ts'),
+      /**
+       * v0.4.7 第 16 批⑧：桌面端的本地字体 @font-face 换成空模块。
+       *
+       * 为什么必须换：网页版是单文件产物（下面 assetsInlineLimit 100MB），只要某个
+       * CSS 里出现 url(./xxx.woff2)，那 6.5MB 字体就会被 base64 内联进 index.html
+       * （实测未截掉时产物 2.5MB → 10.8MB）。用户口径是「网页端通过 jsDelivr 连字体
+       * 文件，不要内嵌」——所以这里把 lib/fontFaces.desktop 整个截掉，网页版改由
+       * lib/fonts.ts 在运行时插 CDN <link>。
+       *
+       * ⚠ 必须排在 `@renderer` **之前**（alias 是前缀匹配、先命中先赢）；写成相对路径
+       * './lib/...' 也匹配不到，所以 main.tsx 里用的是 '@renderer/lib/fontFaces.desktop'。
+       */
+      '@renderer/lib/fontFaces.desktop': resolve(__dirname, 'src/renderer/lib/fontFaces.web.ts'),
       '@renderer': resolve(__dirname, 'src/renderer'),
       '@comp': resolve(__dirname, 'src/renderer/components'),
       '@store': resolve(__dirname, 'src/renderer/store'),

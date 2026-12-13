@@ -1,6 +1,9 @@
-import README_BUNDLED from '../../../README.md?raw';
-import MANUAL_BUNDLED from '../../../docs/使用手册.md?raw';
-import HISTORY_BUNDLED from '../../../docs/开发历程.md?raw';
+/**
+ * ⚠ 必须用 `@lib/` 前缀而不是相对路径：网页构建（`vite.web.config.ts`）靠 alias 把
+ * `@lib/docBundled` 换成 `docBundled.web.ts`（三个空串）。写成 `'./docBundled'` 就匹配不上，
+ * 三份大文档会重新内联进网页那个单文件产物里（第 16 批的核心要求就是"别内联"）。
+ */
+import { BUNDLED_DOCS } from '@lib/docBundled';
 import type { IconName } from '../components/Icon';
 
 // BlockCanvas · 三份内置文档的检索索引
@@ -19,9 +22,9 @@ export interface DocDef {
 }
 
 export const DOCS: DocDef[] = [
-  { key: 'intro', label: '项目介绍', icon: 'home', bundled: README_BUNDLED, fileName: 'README.md' },
-  { key: 'manual', label: '使用手册', icon: 'book', bundled: MANUAL_BUNDLED, fileName: 'docs/使用手册.md' },
-  { key: 'history', label: '开发历程', icon: 'history', bundled: HISTORY_BUNDLED, fileName: 'docs/开发历程.md' }
+  { key: 'intro', label: '项目介绍', icon: 'home', bundled: BUNDLED_DOCS.intro, fileName: 'README.md' },
+  { key: 'manual', label: '使用手册', icon: 'book', bundled: BUNDLED_DOCS.manual, fileName: 'docs/使用手册.md' },
+  { key: 'history', label: '开发历程', icon: 'history', bundled: BUNDLED_DOCS.history, fileName: 'docs/开发历程.md' }
 ];
 
 export interface DocSection {
