@@ -199,7 +199,7 @@
   color: var(--text-muted);
   font-weight: 600;
 }
-.btn-mini { font-size: 11px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); cursor: pointer; font-family: inherit; }
+.btn-mini { font-size: 11.5px; padding: 4px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); cursor: pointer; font-family: inherit; }
 .btn-mini:hover { border-color: var(--accent); }
 
 /* ===== 模板右键预览覆盖层（大图） ===== */

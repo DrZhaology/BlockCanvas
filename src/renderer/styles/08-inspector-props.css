@@ -29,29 +29,10 @@
   height: 100%;
   overflow: hidden;
 }
-.elem-top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 8px;
-  margin-bottom: 6px;
-  background: var(--panel-soft);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  flex-shrink: 0;
-}
-.elem-target-hint {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.elem-target-hint b { color: var(--accent); font-family: 'Consolas', monospace; }
+/* v0.4.7 第 16 批：元素面板顶部那条横条（目标提示 + 继承开关）改成了
+   「.elem-pill-target 胶囊 + 操作条里的胶囊按钮」，.elem-top-bar / .elem-target-hint
+   已经不在 DOM 里，相关规则整块删除（样式总量闸门只降不升）。
+   `.elem-main-wrap` 保留：它仍是元素网格的滚动容器外壳。 */
 .elem-inherit-wrap {
   display: flex;
   align-items: center;
@@ -59,12 +40,13 @@
   flex-shrink: 0;
 }
 .elem-inherit-wrap .elem-inherit-btn {
-  height: 22px;
-  padding: 0 8px;
+  /* v0.4.7 第 16 批：22px 太小（1.5 倍缩放下像牙签），抬到 26px */
+  height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-panel);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   cursor: pointer;
   display: inline-flex;
@@ -81,14 +63,8 @@
   font-weight: 600;
 }
 
-/* 左侧布局下的元素顶部栏：纵向紧凑排布，保证 160px~230px 窄面板下 100% 完整显示 */
-.workspace[data-layout='left'] .elem-top-bar,
-.workspace:not([data-layout='bottom']) .elem-top-bar {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  padding: 4px 6px;
-}
+/* 左侧布局下的操作行：纵向紧凑排布，保证 160px~230px 窄面板下 100% 完整显示。
+   （第 16 批：原来这段同时管 .elem-top-bar；那条横条已不存在，只留下按钮的行内布局） */
 .workspace[data-layout='left'] .elem-inherit-wrap,
 .workspace:not([data-layout='bottom']) .elem-inherit-wrap {
   display: flex;
@@ -98,20 +74,15 @@
 }
 .workspace[data-layout='left'] .elem-mode-btn,
 .workspace:not([data-layout='bottom']) .elem-mode-btn {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   text-align: center;
 }
 .workspace[data-layout='left'] .elem-inherit-wrap .elem-inherit-btn,
 .workspace:not([data-layout='bottom']) .elem-inherit-wrap .elem-inherit-btn {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   justify-content: center;
-}
-
-/* 底部布局下元素面板的顶部微调 */
-.workspace[data-layout='bottom'] .element-panel .elem-top-bar {
-  margin-bottom: 4px;
 }
 
 /* ============ 布局助手（Flex & Grid 可视化封装） ============ */

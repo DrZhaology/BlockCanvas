@@ -271,19 +271,9 @@
    检测方式：比较"子元素外接矩形是否越出父盒子"，只算真实出血（主动 overflow 裁切不算）。
    ========================================================================== */
 
-/* —— ① 左侧布局元素面板顶栏 —— */
-.workspace:not([data-layout='bottom']) .elem-top-bar {
-  flex-wrap: wrap;
-  min-width: 0;
-}
-/* 注意：左布局顶栏是 column flex —— 主轴是「高」，宽度必须用 width:100%，
-   写 flex-basis 只会控制高度（这是第一版修不好的原因）。 */
-.workspace:not([data-layout='bottom']) .elem-target-hint {
-  display: block;
-  width: 100%;
-  flex: 0 0 auto;
-  min-width: 0;
-}
+/* —— ① 左侧布局元素面板顶栏 ——
+   v0.4.7 第 16 批：顶部那条「目标 / 模式 / 继承」横条已拆成「目标胶囊 + 胶囊按钮」，
+   原来的 .elem-top-bar / .elem-target-hint 已不在 DOM 里，相关规则一并删除。 */
 .workspace:not([data-layout='bottom']) .elem-inherit-wrap {
   flex-wrap: wrap;
   min-width: 0;

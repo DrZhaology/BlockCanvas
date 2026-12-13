@@ -439,8 +439,14 @@ export function AssetGallery() {
         </div>
       </div>
 
-      {/* 统一多选条（第 13 批）：开多选后就顶替「多选」按钮，0 个也要显示 */}
+      {/*
+        统一多选条（第 13 批）：开多选后就顶替「多选」按钮，0 个也要显示。
+        v0.4.7 第 16 批（用户："多选的这个操作栏会跟我们新增的胶囊操作按钮冲突，写好适配"）：
+        多选条也走 RailPortal —— 底部布局时它进顶部那条常驻操作条（占满一整行），
+        和胶囊按钮不再挤在一起；左侧布局时它就地渲染，按钮靠 flex-wrap 换行，绝不溢出面板。
+      */}
       {selectMode && (
+        <RailPortal>
         <SelectionBar
           className="asset-selbar"
           count={selItems.length}
@@ -471,6 +477,7 @@ export function AssetGallery() {
             </>
           )}
         />
+        </RailPortal>
       )}
 
       <div className="asset-section">

@@ -303,55 +303,73 @@ export function ElementPanel() {
     : '画布根（最外层）';
 
   return (
-    <div className={"panel element-panel" + (tab === 'templates' ? ' tpl-mode' : '') + (isBottom ? ' has-rail' : '')}>
-      {/* 左列（底部布局才真的分两栏；左侧布局下这两层都是 display:contents，等于不存在） */}
-      <div className="elem-rail">
-        {/*
-          v0.4.7 第 15 批（用户：「三个板块的切换按钮特别小，操作按钮还在它们下面，需要滚动才能看到」）：
-          左列拆成**两条固定竖条** —— ① 最左是三个大页签（永不滚动）；
-          ② 紧挨其右侧是「本区操作」按钮列（只有它可能滚）。以前是一条 132px 的单列，
-          页签 46×26 挤在顶部、操作按钮排在下面溢出，用户得先滚动才点得到按钮。
-        */}
-        <div className="elem-rail-tabs">
-          <div className="inspector-tabs">
-            {/* v0.4.7 第 14 批（用户："左侧菜单顶部三个板块的切换按钮也要有类似右侧菜单的切换动画"）：
-                和 Inspector 同一条滑动指示条；底部布局里页签是竖排的，所以按 Y 滑。 */}
-            <span
-              className="elem-tab-ind"
-              aria-hidden="true"
-              data-vertical={isBottom ? '1' : undefined}
-              style={isBottom
-                ? { height: '33.333%', transform: `translateY(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }
-                : { width: '33.333%', transform: `translateX(${['element', 'templates', 'assets'].indexOf(tab) * 100}%)` }}
-            />
-            <button
-              className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
-              onClick={() => changeTab('element')}
-              title="可插入的 HTML 元素"
-            >元素</button>
-            <button
-              className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
-              onClick={() => changeTab('templates')}
-              title="预设组件模板库"
-            >模板</button>
-            {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
-            <button
-              className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
-              onClick={() => changeTab('assets')}
-              title="素材库：工程里用过的图片、视频、音频"
-            >素材</button>
-          </div>
+    <div
+      className={"panel element-panel"
+        + (tab === 'templates' ? ' tpl-mode' : '')
+        + (isBottom ? ' is-bottom' : ' is-left')}
+    >
+      {/*
+        v0.4.7 第 16 批（用户重规划底部/左侧布局）：底部布局 = **最左**三个大页签（竖排、永不滚动）
+        + 右侧内容列顶部一条**常驻胶囊操作条**（目标信息 + 本区操作按钮都在里面），内容在下面自己滚，
+        按钮再也不会被滚出视野；左侧布局 = 页签横排在上、操作按钮紧接其下一行（可换行、不做胶囊），
+        内容在下方随面板滚动。两种布局共用同一份 DOM，差别只在 CSS 的排布方向。
+        第 15 批那版是「132px 竖列里塞页签 + 操作按钮」，又窄又挤、还吃掉了右侧内容宽度。
+      */}
+      <div className="elem-tabs">
+        <div className="inspector-tabs">
+          {/* v0.4.7 第 14 批（用户："左侧菜单顶部三个板块的切换按钮也要有类似右侧菜单的切换动画"）：
+              和 Inspector 同一条滑动指示条；底部布局里页签是竖排的，所以按 Y 滑。 */}
+          <span
+            className="elem-tab-ind"
+            aria-hidden="true"
+            data-vertical={isBottom ? '1' : undefined}
+            style={isBottom
+              ? { height: '33.333%', transform: `translateY(${TAB_SEQ.indexOf(tab) * 100}%)` }
+              : { width: '33.333%', transform: `translateX(${TAB_SEQ.indexOf(tab) * 100}%)` }}
+          />
+          <button
+            className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
+            onClick={() => changeTab('element')}
+            title="可插入的 HTML 元素"
+          >
+            <Icon name="grid" size={isBottom ? 17 : 14} /><span>元素</span>
+          </button>
+          <button
+            className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
+            onClick={() => changeTab('templates')}
+            title="预设组件模板库"
+          >
+            <Icon name="layers" size={isBottom ? 17 : 14} /><span>模板</span>
+          </button>
+          {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
+          <button
+            className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
+            onClick={() => changeTab('assets')}
+            title="素材库：工程里用过的图片、视频、音频"
+          >
+            <Icon name="image" size={isBottom ? 17 : 14} /><span>素材</span>
+          </button>
         </div>
-        {isBottom && (
-          <div className="elem-rail-side">
-            <div className="elem-rail-label">本区操作</div>
-            <div className="elem-rail-actions" ref={setRailActionsEl} />
-          </div>
-        )}
       </div>
 
-      {/* 底部布局：子面板把"本区操作按钮"portal 进左列（单实例，状态不变） */}
-      <PanelRailSlot.Provider value={isBottom ? railActionsEl : null}>
+      <div className="elem-col">
+        {/*
+          操作条：底部布局 = 常驻浮条（内容在它下面滚，永不滚出视野）；左侧布局 = 普通一行按钮。
+          子面板（元素 / 模板 / 素材）把各自的操作按钮 RailPortal 到这里 —— 全程序只有一份实例。
+          「目标」也在这一条里，改成胶囊（用户："这么长一个横条，右侧其实很多区域都是空的"）。
+        */}
+        <div className="elem-actionbar" ref={setRailActionsEl}>
+          {tab === 'element' && (
+            <span className="elem-pill-target" title="当前选中的元素（新建元素会放进它里面）">
+              <Icon name="pin" size={12} />
+              <span className="elem-pill-label">目标</span>
+              <b>{targetLabel}</b>
+            </span>
+          )}
+        </div>
+
+        {/* 子面板把"本区操作按钮"portal 到上面那条操作条（单实例，状态不变） */}
+        <PanelRailSlot.Provider value={railActionsEl}>
 
       {/*
         v0.4.5 第十六批（用户反馈「下方元素插入栏没有切换板块的动画」）：
@@ -362,37 +380,31 @@ export function ElementPanel() {
       <div className="elem-tab-anim" key={tab} data-dir={tabDir > 0 ? 'right' : 'left'}>
       {tab === 'element' && (
         <div className="elem-main-wrap">
-          <div className="elem-top-bar">
-            <div className="elem-target-hint">
-              <span><Icon name="pin" size={13} /> 目标:</span>
-              <b>{targetLabel}</b>
+          {/* 元素区的操作按钮（展示模式 / 同级继承 / 帮助）—— 它们最终都落在上面的操作条里 */}
+          <RailPortal>
+            <div className="elem-inherit-wrap">
+              <button
+                className="elem-mode-btn"
+                onClick={cycleLabelMode}
+                title="切换元素按钮展示模式（中文+标签 / 仅中文 / 仅HTML标签）"
+              >
+                <Icon name="tag" size={13} /> {labelMode === 'both' ? '中文+标签' : labelMode === 'zh' ? '仅中文' : '仅代码标签'}
+              </button>
+              <button
+                className={"elem-inherit-btn" + (autoInherit ? ' active' : '')}
+                onClick={() => setAutoInherit(!autoInherit)}
+                title="点击切换插入继承模式"
+              >
+                {autoInherit
+                  ? <span><Icon name="bolt" size={12} /> 同级继承: 开</span>
+                  : <span><Icon name="block" size={12} /> 独立新建: 关</span>}
+              </button>
+              <HelpButton
+                title="插入时同级样式继承"
+                content={'开启（推荐）：在已有子元素的容器内插入同类型子元素时，新元素自动套用同级已有的选择器与样式。\n\n关闭：新插入的元素保持默认纯净样式。\n\n画布最外层不受影响，永远独立新建。'}
+              />
             </div>
-            {/* 底部布局：这一排"本区操作"会被 portal 进左列（RailPortal 在没有插槽时原地渲染） */}
-            <RailPortal>
-              <div className="elem-inherit-wrap">
-                <button
-                  className="elem-mode-btn"
-                  onClick={cycleLabelMode}
-                  title="切换元素按钮展示模式（中文+标签 / 仅中文 / 仅HTML标签）"
-                >
-                  <Icon name="tag" size={13} /> {labelMode === 'both' ? '中文+标签' : labelMode === 'zh' ? '仅中文' : '仅代码标签'}
-                </button>
-                <button
-                  className={"elem-inherit-btn" + (autoInherit ? ' active' : '')}
-                  onClick={() => setAutoInherit(!autoInherit)}
-                  title="点击切换插入继承模式"
-                >
-                  {autoInherit
-                    ? <span><Icon name="bolt" size={12} /> 同级继承: 开</span>
-                    : <span><Icon name="block" size={12} /> 独立新建: 关</span>}
-                </button>
-                <HelpButton
-                  title="插入时同级样式继承"
-                  content={'开启（推荐）：在已有子元素的容器内插入同类型子元素时，新元素自动套用同级已有的选择器与样式。\n\n关闭：新插入的元素保持默认纯净样式。\n\n画布最外层不受影响，永远独立新建。'}
-                />
-              </div>
-            </RailPortal>
-          </div>
+          </RailPortal>
           <div className="element-body">
             {GROUPS.map((g) => (
               <div key={g.title} className="element-group">
@@ -467,6 +479,7 @@ export function ElementPanel() {
       {tab === 'assets' && <AssetGallery />}
       </div>
       </PanelRailSlot.Provider>
+      </div>
     </div>
   );
 }

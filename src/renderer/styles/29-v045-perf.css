@@ -560,7 +560,9 @@ html[data-bc-dark] .help-doc mark.hc-hit {
    于是"所有东西挤到左边"。所以包装层必须自己变成 `flex: 1 1 0` 的
    纵向 flex 容器，把"撑满"这件事继续传给里面的内容。
    ========================================================================== */
-.element-panel > .elem-tab-anim {
+/* v0.4.7 第 16 批：内容列的父级从 `.element-panel` 变成了 `.elem-col`
+   （面板改成「页签 + 内容列」两层），撑满链要跟着换一层，否则 basis 0 又会把内容压扁。 */
+.elem-col > .elem-tab-anim {
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
@@ -576,16 +578,16 @@ html[data-bc-dark] .help-doc mark.hc-hit {
    左侧布局里 `.element-panel` 是普通块盒、高度 auto → 子项 basis 0 被压成 0 高再被裁掉，
    于是"元素 / 素材"空白，只有模板（内容自然高）还能看见。
    这里把左侧布局恢复成"外层 .panel 滚动、内容自然高"的老行为。 */
-.workspace[data-layout='left'] .element-panel > .elem-tab-anim,
-.workspace[data-layout='left'] .element-panel > .elem-tab-anim > .asset-gallery,
-.workspace[data-layout='left'] .element-panel > .elem-tab-anim > .elem-main-wrap {
+.workspace[data-layout='left'] .elem-col > .elem-tab-anim,
+.workspace[data-layout='left'] .elem-col > .elem-tab-anim > .asset-gallery,
+.workspace[data-layout='left'] .elem-col > .elem-tab-anim > .elem-main-wrap {
   flex: none;
   min-height: auto;
   height: auto;
   overflow: visible;
 }
 /* 素材库根节点自己也要能撑满（它不在 .elem-main-wrap 里） */
-.element-panel > .elem-tab-anim > .asset-gallery {
+.elem-col > .elem-tab-anim > .asset-gallery {
   flex: 1 1 0;
   min-height: 0;
 }

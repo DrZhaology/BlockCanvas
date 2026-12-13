@@ -70,11 +70,14 @@
   border-color: var(--danger);
   color: #fff;
 }
+/* v0.4.7 第 16 批（用户："有些按钮还是太小，特别是在大屏情况下…希望你放大"）：
+   最小号按钮 24px → 26px，内边距与字号同步微调。它出现在素材导入、属性行这些常用位置，
+   24px 在 1.5 倍缩放下确实偏小；仍保持"密集区"规格，不抢正文的视觉层级。 */
 .btn-mini {
-  height: 24px;
-  padding: 0 9px;
+  height: 26px;
+  padding: 0 11px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .btn-ghost {
   background: transparent;

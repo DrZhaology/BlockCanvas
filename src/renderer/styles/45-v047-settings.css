@@ -83,14 +83,14 @@ html[data-vtslide] .fluent-settings-page .set-detail {
   line-height: 1.6;
 }
 .fluent-action-btn {
-  min-height: 32px;
-  padding: 0 14px;
+  min-height: 34px;
+  padding: 0 15px;
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 10px;
   background: var(--bg-panel, #fff);
   color: var(--accent, #1e88e5);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 140ms var(--ease-out, ease), border-color 140ms var(--ease-out, ease);
@@ -113,19 +113,21 @@ html[data-bc-dark] .fluent-action-btn { background: #1b2231; border-color: #2a34
    所以夹在一堆 Fluent 卡片里像"上个世纪的按钮"。
    这里补上基线，与 `.fluent-action-btn` 同一套语言（白底、8/10px 圆角、悬停主题色描边）。
    ============================================================================ */
+/* v0.4.7 第 16 批⑦：用户「大屏下这些小按钮还是太小」——32→34px、字号 12.5→13px。
+   只抬高度不拉宽：这些是"点一下就好"的动作，宽度跟字走，撑满反而更难看。 */
 .fluent-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 34px;
+  padding: 0 13px;
   border: 1px solid var(--border, #dfe4ec);
   border-radius: 10px;
   background: var(--bg-panel, #fff);
   color: var(--text, #1f2937);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -166,10 +168,10 @@ html[data-bc-dark] .fluent-action-btn { background: #1b2231; border-color: #2a34
   max-width: 380px;
 }
 .portrait-accept-ctrl .fluent-btn {
-  height: 30px;
-  min-height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
   border-radius: 8px;
 }
 .portrait-accept-ctrl .fluent-btn.is-ghost {

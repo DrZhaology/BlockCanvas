@@ -3,93 +3,83 @@
    （由单文件 styles.css 拆分而来；分片顺序 = 级联顺序，勿调整 import 顺序。
      新增样式：优先写进语义对应的分片末尾；跨轮追加统一进 14-v04x-append.css。）
    ========================================================================== */
-/* ============ 底部布局：元素面板（元素 | 模板）============
-   用户选择方案「分类等宽卡片·铺满整行」：
-   每个分类 = 一张等宽卡片，横铺满整条底部面板；卡片内的按钮随卡片宽/高
-   自适应排成多列并填满整块高度，不再出现大半块空白。
-   页签（元素/模板）竖排在左，内容区在右，二者都填满面板高。 */
+/* ============================================================================
+   v0.4.7 第 16 批 —— 元素面板重排（用户重规划「底部布局 / 左侧布局」）
+   ----------------------------------------------------------------------------
+   底部布局：最左三个**大页签**（竖排、永不滚）+ 右侧内容列；内容列顶部是一条**常驻
+     操作条**（「目标」胶囊 + 本区操作胶囊按钮），按钮不跟内容滚，永远够得着。
+   左侧布局：页签横排在上，操作按钮紧接其下一行（可换行、**不做胶囊**），内容在下方滚。
+   两种布局共用同一份 DOM（.elem-tabs / .elem-col / .elem-actionbar / .elem-tab-anim），
+   只差排布方向与「操作条是否浮动」。第 15 批把按钮塞进 132px 竖列，既挤又窄、还白吃
+   右侧内容宽度，已被用户否掉。
+   ========================================================================== */
+
+/* —— 共用骨架 —— */
+.element-panel { display: flex; flex-direction: column; }
+.elem-tabs { display: flex; flex-direction: row; flex-shrink: 0; }
+.elem-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.elem-actionbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  min-width: 0;
+}
+/* 操作条里的按钮由子面板 portal 进来；让包装层"消失"，按钮直接成为操作条的子项 */
+.elem-actionbar .elem-inherit-wrap { display: contents; }
+.elem-actionbar .help-wrap { flex: 0 0 auto; }
+
+/* 「目标」胶囊：以前是一条占满整行、右侧大半是空的横条（用户："右侧其实很多区域都是空的"） */
+.elem-pill-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 46%;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.elem-pill-target .elem-pill-label {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  letter-spacing: .02em;
+  /* 不加 nowrap 时，面板一窄「目标」会被压成竖排两个字（左侧布局截图复核发现） */
+  white-space: nowrap;
+}
+.elem-pill-target b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* —— 底部布局 —— */
 .workspace[data-layout='bottom'] .element-panel {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 8px;
-  overflow: hidden;            /* 卡片内部排布交给 .element-body，面板自身不出滑块 */
+  gap: 10px;
+  overflow: hidden;
   border-top: 1px solid var(--border);
   border-right: none;
   padding: 8px 12px 10px;
 }
-.workspace[data-layout='bottom'] .element-panel .inspector-tabs {
-  flex-direction: column;
-  gap: 3px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  border-right: 1px solid var(--border);
-  border-bottom: none;
-  padding-right: 8px;
-  justify-content: space-between;
-}
-.workspace[data-layout='bottom'] .element-panel .inspector-tab {
-  width: 46px;
-  padding: 4px 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-panel);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
-}
-.workspace[data-layout='bottom'] .element-panel .inspector-tab.active {
-  border-color: var(--accent);
-  background: var(--hover-accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-/* v0.4.7 第 13 批：底部面板改成「左侧统一按钮列 + 右侧纯内容」。
-   左列 = 三个页签竖排 + 本区操作按钮（元素：展示模式 / 同级继承；模板：搜索 / 口袋；
-   素材：多选 / 导入）。子面板用 RailPortal 把按钮 portal 进来，按钮只有一个实例。
-   左侧布局下 `.elem-rail` 是 `display: contents`，等于它不存在（行为与以前一致）。
-   v0.4.7 第 15 批（用户：「三个板块的切换按钮特别小，操作按钮还在它们下面，需要滚动才能看到。
-   我要最左边竖排三个大按钮固定住，操作按钮紧挨着这三个大按钮的右侧，也是一条竖条」）：
-   左列再拆成两条并列的竖条 —— `.elem-rail-tabs`（大页签，永不滚动）
-   与 `.elem-rail-side`（「本区操作」按钮列，只有它可以滚）。 */
-.element-panel .elem-rail,
-.element-panel .elem-rail-tabs { display: contents; }
-.workspace[data-layout='bottom'] .element-panel .elem-rail {
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 8px;
-  /* 两条竖条的宽度固定、不参与伸缩：面板变宽只让右侧内容区变大 */
+.workspace[data-layout='bottom'] .element-panel .elem-tabs {
   flex: 0 0 auto;
   min-height: 0;
-}
-.workspace[data-layout='bottom'] .element-panel .elem-rail-tabs {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 64px;
-  width: 64px;
-  min-width: 0;
-  min-height: 0;
-  padding-right: 8px;
+  padding-right: 10px;
   border-right: 1px solid var(--border);
 }
-.workspace[data-layout='bottom'] .element-panel .elem-rail-side {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  /* 只有这一条允许滚：模板区的搜索框 + 口袋按钮比较多，元素/素材区都装得下 */
-  flex: 0 0 132px;
-  width: 132px;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 8px;
-  border-right: 1px solid var(--border);
-}
-.workspace[data-layout='bottom'] .element-panel .elem-rail .inspector-tabs {
+.workspace[data-layout='bottom'] .element-panel .inspector-tabs {
   flex-direction: column;
   /* gap 必须是 0：纵向指示条按 33.333% 定位，留缝就会与当前页签错开 */
   gap: 0;
@@ -101,60 +91,126 @@
   padding-right: 0;
   justify-content: stretch;
 }
-.workspace[data-layout='bottom'] .element-panel .elem-rail .inspector-tab {
-  width: 100%;
+.workspace[data-layout='bottom'] .element-panel .inspector-tab {
+  width: 72px;
   height: auto;
-  /* 三个大按钮：等分整条左列高度（矮面板下也保持 34px 的可点面积） */
+  /* 三个大按钮：等分整条左列高度，图标在上、文字在下 */
   flex: 1 1 0;
-  min-height: 34px;
+  min-height: 52px;
   padding: 0;
-  border-radius: 8px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  font-family: inherit;
   font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) ease, color var(--dur-fast, 120ms) ease,
+              border-color var(--dur-fast, 120ms) ease;
+}
+.workspace[data-layout='bottom'] .element-panel .inspector-tab:hover {
+  background: var(--tab-hover);
+  color: var(--text);
+}
+/* 激活态只上"淡色底 + 主题色文字"，**不描边也不用底部内阴影**：纵向滑动指示条已经贴在
+   右缘，再加一圈蓝边或一条横线就是两道线（截图复核时发现的）。 */
+.workspace[data-layout='bottom'] .element-panel .inspector-tab.active {
+  background: var(--hover-accent);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+.workspace[data-layout='bottom'] .element-panel .inspector-tab span { line-height: 1; }
+
+/* 操作条：底部布局是**常驻浮条**（内容在它下面滚，永不被滚出视野） */
+.workspace[data-layout='bottom'] .element-panel .elem-actionbar {
+  padding: 0 0 6px;
+  flex-wrap: wrap;
+}
+/* 胶囊化：操作条里的一切按钮都长成小胶囊（用户："和按钮一样的胶囊形式"） */
+.workspace[data-layout='bottom'] .elem-actionbar .elem-mode-btn,
+.workspace[data-layout='bottom'] .elem-actionbar .elem-inherit-btn,
+.workspace[data-layout='bottom'] .elem-actionbar .bc-sel-toggle,
+.workspace[data-layout='bottom'] .elem-actionbar .asset-import-btn,
+.workspace[data-layout='bottom'] .elem-actionbar .tpl-pocket-btn,
+.workspace[data-layout='bottom'] .elem-actionbar .elem-pill-target {
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+}
+.workspace[data-layout='bottom'] .elem-actionbar .elem-mode-btn:hover,
+.workspace[data-layout='bottom'] .elem-actionbar .elem-inherit-btn:hover,
+.workspace[data-layout='bottom'] .elem-actionbar .bc-sel-toggle:hover,
+.workspace[data-layout='bottom'] .elem-actionbar .asset-import-btn:hover,
+.workspace[data-layout='bottom'] .elem-actionbar .tpl-pocket-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.workspace[data-layout='bottom'] .elem-actionbar .tpl-search-row {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+.workspace[data-layout='bottom'] .elem-actionbar .tpl-search-input {
+  height: 28px;
+  width: 100%;
+  min-width: 0;
+  border-radius: 999px;
+}
+/* 多选条进操作条时占满一整行（它自己的按钮很多，胶囊化只会挤成一团） */
+.workspace[data-layout='bottom'] .elem-actionbar .asset-selbar {
+  flex: 1 1 100%;
+  margin: 0;
+  position: static;
+}
+
+/* —— 左侧布局 —— */
+.workspace[data-layout='left'] .element-panel { gap: 8px; }
+.workspace[data-layout='left'] .element-panel .elem-tabs { flex: 0 0 auto; }
+.workspace[data-layout='left'] .element-panel .inspector-tabs {
+  flex-direction: row;
+  flex: 1 1 auto;
+  border-right: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted-bg);
+  border-radius: 10px 10px 0 0;
+}
+.workspace[data-layout='left'] .element-panel .inspector-tab {
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
+  font-size: 12.5px;
 }
-/* 第 15 批：它是操作竖条自己的标题（不再是"页签下面那一段"的分隔线），所以去掉上边框 */
-.elem-rail-label {
-  font-size: 10px;
-  letter-spacing: .04em;
-  color: var(--text-muted);
-  padding: 0;
-  flex-shrink: 0;
-}
-.workspace[data-layout='bottom'] .elem-rail-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+/* 左侧布局：操作按钮在页签下面一行，随内容滚动（**不做胶囊**，用户明确要求）。
+   目标胶囊**不占整行**：面板只有 360px 宽，独占一行会白扔半行、把三个按钮挤成三行。 */
+.workspace[data-layout='left'] .element-panel .elem-actionbar {
+  flex-direction: row;
+  flex-wrap: wrap;
   gap: 6px;
-  min-width: 0;
+  padding-bottom: 2px;
 }
-.workspace[data-layout='bottom'] .elem-rail-actions .elem-inherit-wrap {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
+/* 左侧布局面板只有 360px 宽：46% 留给目标胶囊只剩 150px，「目标」两字会被压成竖排 */
+.workspace[data-layout='left'] .element-panel .elem-pill-target { max-width: 62%; }
+/* 「?」不进换行流：它跟在两个大按钮后面会被挤到第三行、孤零零占一行。
+   钉在操作条右上角（目标胶囊右侧本来就是空的），一行就够。 */
+.workspace[data-layout='left'] .element-panel .elem-actionbar { position: relative; }
+.workspace[data-layout='left'] .element-panel .elem-actionbar .help-wrap {
+  position: absolute;
+  top: 1px;
+  right: 0;
 }
-/* 左列里的按钮统一成"整宽、单行、省略号"——否则 132px 里会挤成两行或溢出 */
-.workspace[data-layout='bottom'] .elem-rail-actions .elem-mode-btn,
-.workspace[data-layout='bottom'] .elem-rail-actions .elem-inherit-btn,
-.workspace[data-layout='bottom'] .elem-rail-actions .bc-sel-toggle,
-.workspace[data-layout='bottom'] .elem-rail-actions .asset-import-btn,
-.workspace[data-layout='bottom'] .elem-rail-actions .tpl-pocket-btn {
-  width: 100%;
-  height: 26px;
-  padding: 0 6px;
-  justify-content: center;
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.workspace[data-layout='bottom'] .elem-rail-actions .tpl-search-row,
-.workspace[data-layout='bottom'] .elem-rail-actions .tpl-search-input {
-  width: 100%;
-  min-width: 0;
-}
-.workspace[data-layout='bottom'] .elem-rail-actions .help-wrap { align-self: flex-start; margin-left: 0; }
 
 /* 样式继承独立控制卡（带胶囊切换与 ? 帮助说明） */
 .elem-inherit-box {
@@ -437,7 +493,7 @@
 }
 .workspace[data-layout='bottom'] .element-group .group-title {
   margin: 0 0 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   flex-shrink: 0;
 }
@@ -591,7 +647,7 @@
 }
 .tpl-sub-caret.open { transform: rotate(90deg); }
 .tpl-sub-cat-badge {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #ffffff;
   background: linear-gradient(135deg, #6366f1, #8b5cf6);
@@ -619,7 +675,7 @@
 }
 .tpl-group-caret.open { transform: rotate(90deg); }
 .tpl-group-name { font-size: 13px; font-weight: 700; color: var(--text); }
-.tpl-group-meta { font-size: 11px; color: var(--text-muted); }
+.tpl-group-meta { font-size: 11.5px; color: var(--text-muted); }
 .tpl-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -671,7 +727,7 @@
 }
 .tpl-card-desc {
   padding: 0 10px 9px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   line-height: 1.4;
 }
