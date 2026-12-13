@@ -181,8 +181,10 @@ export function ElementPanel() {
    * 悬停讲解卡。
    * 用户要求：「已经触发了一个卡片，再次移到别的卡片上也要对应显示那个卡片的信息；
    * 快速移动如果只差一点点就不显示 → 阈值放宽」。
-   * 所以：卡已开着 → 换卡立即切换；卡没开 → 260ms（原来 500ms）后开；
-   * 移开 → 180ms 宽限再关（允许在相邻按钮之间滑动）。
+   * v0.4.7 第 19 批（用户真机反馈）：「鼠标应该放在插入元素的这个按钮上 0.5 秒后才显示那个提示，
+   * 现在是放上去就显示了」→ 首次出现的延迟改回 **500ms**（第 14 批为了"顺手"压到 260ms，
+   * 但真机上鼠标扫过一排按钮会一直弹卡，反而更烦）。
+   * 卡已经开着时移到别的按钮上：**立即**换内容（这是第 14 批明确要的手感，保留）。
    */
   const showElemTip = (def: ElementDef, el: HTMLElement) => {
     clearHoverClose();
@@ -197,7 +199,7 @@ export function ElementPanel() {
       });
     };
     if (tipView) { open(def); return; }
-    hoverTimer.current = window.setTimeout(() => open(def), 260);
+    hoverTimer.current = window.setTimeout(() => open(def), 500);
   };
   const hideElemTip = () => {
     clearHoverTimer();
@@ -458,10 +460,14 @@ export function ElementPanel() {
         </div>
       )}
 
-      {/* hover 元素讲解卡（fixed，不挤布局）—— v0.4.7 第 14 批与素材信息卡统一成同一类卡片 */}
+      {/* hover 元素讲解卡（fixed，不挤布局）—— v0.4.7 第 14 批与素材信息卡统一成同一类卡片。
+          ⚠ 第 19 批：**不能再挂 `.bc-mx-pop`** —— 那套关键帧动的是 transform（scale + 位移），
+          会把这里内联的 `translateY(-100%)`（"卡片挂在鼠标上方"）在动画期间覆盖掉，
+          于是卡片先画在下面、动画结束又跳回上面 = 用户说的"闪一下到别的位置、有点瞬移"。
+          现在进出场走 `.ele-tip` 自己的**只动 opacity** 的规则（见 09 号分片）。 */}
       {tab === 'element' && tipPresence.mounted && tipView && (
         <div
-          className="ele-tip bc-info-card bc-mx-pop"
+          className="ele-tip bc-info-card"
           data-state={tipPresence.state}
           style={{
             left: tipView.x,

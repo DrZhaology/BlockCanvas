@@ -1079,19 +1079,16 @@
      大于5个，只显示橙色边框，防止卡顿。」
    现在：
      · 数量 ≤5（data-bc-seln='1'）→ 交给 43-v046-selbox.css 的 bcSelBreath；
-     · 数量 >5（data-bc-seln='0'）→ 这里继续压成静态框 + 极轻固定光晕。
+     · 数量 >5（data-bc-seln='0'）→ 这里继续压成**静态框**（v0.4.7 第 19 批：连固定光晕也去掉了，
+       它是 `filter: drop-shadow`，会把元素整块重新栅格化 —— 见 25 号分片那条注释）。
    ⚠ 别再写成无条件的 `!important` —— 那会把单选的闪烁一起掐掉（v0.4.7 的 bug）。 */
 .canvas [data-bc-sel="1"][data-bc-seln='0'] {
   animation: none !important;
-  filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5));
+  filter: none;
 }
 .canvas-inline-sel[data-bc-seln='0'] {
   animation: none !important;
-  filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5));
-}
-@keyframes bcSelOnce {
-  from { filter: drop-shadow(0 0 10px rgba(249, 115, 22, 0.9)); }
-  to   { filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5)); }
+  filter: none;
 }
 
 /* —— F1：外轮廓预览改成直角 ——

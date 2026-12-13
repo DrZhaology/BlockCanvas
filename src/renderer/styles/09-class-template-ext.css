@@ -183,9 +183,15 @@
   pointer-events: none;
   font-size: 12px;
   line-height: 1.55;
-  /* 统一浮层动效：纯淡入（位置由内联 transform 决定，不能用带位移的 bcPopIn） */
-  animation: bcFadeIn var(--dur-pop) var(--ease-standard) both;
+  /* 统一浮层动效：只动 opacity（v0.4.7 第 19 批）。
+     位置由内联 left/top + `translateY(-100%)` 决定 —— 任何**带 transform 的**进场动画
+     都会在动画期间盖住那个内联 transform，卡片就会"先画在下面再跳上来"（用户看到瞬移）。
+     所以这里按 data-state 只做淡入淡出；换卡片时 left/top 用 120ms 过渡，不做硬跳。 */
+  transition: left var(--dur-fast, 120ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)),
+              top var(--dur-fast, 120ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1));
 }
+.ele-tip[data-state='open'] { animation: bcMxFadeIn var(--dur-fast, 120ms) var(--ease-out, ease-out); }
+.ele-tip[data-state='closing'] { animation: bcMxFadeOut var(--dur-fast, 120ms) var(--ease-in, ease-in) forwards; }
 .ele-tip-tag {
   font-family: 'Consolas', monospace;
   font-weight: 700;

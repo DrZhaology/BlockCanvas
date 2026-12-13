@@ -1,23 +1,25 @@
 /* ============================================================================
    v0.4.6 第 47 批 · 画布选中框：橙框 + 呼吸闪烁（≤5 个）/ 只橙框（>5 个）
+   v0.4.7 第 19 批 · **性能修复**：呼吸不再用 drop-shadow 滤镜
    ----------------------------------------------------------------------------
-   用户原话：
-     「选中元素的橙色选中框不明显了，按照下面的改：
-      1~5 个元素，所有选中的元素橙色边框+闪烁，这样显眼；
+   用户第 47 批的原话：
+     「选中元素的橙色选中框不明显了，1~5 个元素橙色边框+闪烁，这样显眼；
       大于5个，只显示橙色边框，防止卡顿。」
 
-   为什么需要这一版：
-     25-v044-storage-ui.css 里当初写的是"橙色描边 + 很轻的固定光晕"，注释里还记着
-     v0.4.5 因为"多选时每个元素都在跑无限动画，满屏橙色闪光既刺眼又费 GPU"
-     把呼吸闪烁删掉了 —— 于是单元素选中时也不闪，用户在复杂页面里根本看不出选没选中。
+   第 47 批的做法是给元素挂 `filter: drop-shadow(...)` 呼吸。当时的判断（"只动 filter，
+   合成器即可完成，代价很小"）**是错的**，第 19 批用户实测：只选中**一个**元素，
+   GPU 就吃到 70%；选中 + 播放视频基本拉满。根因：
+     · `filter` 不是合成器属性 —— 每一帧都要把元素（含图片/视频帧）连阴影**重新栅格化**；
+     · 大元素（整块铺满画布）等于每帧重画一整屏，粒子/视频那种尺寸更是灾难。
+   所以现在：
+     · **呼吸只动 `outline-color` 与 `outline-offset`** —— 绘制区域只有那圈 2px 边框，
+       不碰滤镜、不重建合成层；
+     · 行内合并外框（`.canvas-inline-sel`，是我们自己的一层 div）改成**只动 `opacity`**，
+       那是真正的合成器属性；
+     · `>5` 个档位仍然一律不动画（保留第 47 批的"防卡顿"口径）。
 
-   现在的做法：**按选中数量分流**，兼顾"看得见"和"不卡"：
-     · 1~5 个：橙框 + 呼吸光晕（每帧只改 filter，合成层，代价很小）；
-     · >5 个 ：只留橙框，不加任何动画（十几个元素各跑一个 drop-shadow 动画会掉帧，
-              这也正是当初删掉它的原因）。
-
-   ⚠ 数量由 CanvasNode 写到根节点 `data-bc-seln`（1 = 闪烁档，0 = 仅边框档），
-     用属性切换而不是"多个类名"，避免和 body.bc-sel-plain（用户手动选的蓝色细线档）打架。
+   ⚠ 数量由 CanvasNode 写到元素上 `data-bc-seln`（1 = 呼吸档，0 = 仅边框档），
+     用属性切换而不是类名，避免和 body.bc-sel-plain（用户手动选的蓝色细线档）打架。
    ========================================================================== */
 
 /* ── 基础：橙色 2px 框（不变，两种档位共用） ───────────────────────────────── */
@@ -26,24 +28,18 @@
   outline-offset: -2px;
 }
 
-/* ── 1~5 个：加呼吸光晕（"闪烁"要做成呼吸，不是硬闪，硬闪很廉价） ─────────────
-   只动 filter：合成器即可完成，不触发布局/重绘，5 个元素同时跑也稳。
-   周期 1.1s —— 比 v0.4.5 那版（1.6s）快一点，扫一眼就能确认"选中了"。 */
+/* ── 1~5 个：呼吸（只动 outline，不碰 filter） ───────────────────────────────
+   周期 1.1s：与第 47 批一致，扫一眼就能确认"选中了"。
+   `outline-width` 保持 2px 不变 —— 只换颜色与 1px 偏移，视觉上是"边框一亮一暗"。 */
 @keyframes bcSelBreath {
-  0%, 100% {
-    filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.55))
-            drop-shadow(0 0 1px rgba(249, 115, 22, 0.7));
-  }
-  50% {
-    filter: drop-shadow(0 0 11px rgba(249, 115, 22, 0.95))
-            drop-shadow(0 0 3px rgba(249, 115, 22, 1));
-  }
+  0%, 100% { outline-color: #f97316; outline-offset: -2px; }
+  50%      { outline-color: rgba(249, 115, 22, 0.6); outline-offset: -3px; }
 }
 .canvas [data-bc-sel='1'][data-bc-seln='1']:not([data-bc-sel-plain]) {
   animation: bcSelBreath 1.1s ease-in-out infinite;
 }
 
-/* ── >5 个：只边框（去掉光晕与动画，"防止卡顿"） ──────────────────────────── */
+/* ── >5 个：只边框（去掉动画，"防止卡顿"） ─────────────────────────────────── */
 .canvas [data-bc-sel='1'][data-bc-seln='0'] {
   animation: none;
   filter: none;
@@ -64,14 +60,20 @@ body.bc-alt-down .canvas [data-bc-sel='1'] {
 }
 body.bc-alt-down .canvas-inline-sel { display: none; }
 
-/* ── 行内元素合并外框（Canvas 那层画的）跟同一套节奏 ─────────────────────────
-   它是 `.canvas-inline-sel` 一个 div，跟着"有闪烁"的档位一起呼吸。 */
+/* ── 行内元素合并外框：我们自己的 div，只动 opacity（纯合成器，零重绘） ────────
+   它本来就有 `outline + inset box-shadow` 的静态外观（14 号分片），
+   以前靠 `filter: drop-shadow` 呼吸 —— 现在换成透明度，观感一样、代价归零。 */
 .canvas-inline-sel[data-bc-seln='1'] {
-  animation: bcSelBreath 1.1s ease-in-out infinite;
+  animation: bcSelFrameBreath 1.1s ease-in-out infinite;
+  filter: none;
 }
 .canvas-inline-sel[data-bc-seln='0'] {
   animation: none;
-  filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5));
+  filter: none;
+}
+@keyframes bcSelFrameBreath {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.62; }
 }
 body.bc-sel-plain .canvas-inline-sel { animation: none; filter: none; }
 
@@ -80,6 +82,6 @@ body.bc-sel-plain .canvas-inline-sel { animation: none; filter: none; }
   .canvas [data-bc-sel='1'],
   .canvas-inline-sel {
     animation: none !important;
-    filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5));
+    filter: none;
   }
 }

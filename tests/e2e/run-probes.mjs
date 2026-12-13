@@ -136,7 +136,10 @@ const PROBES = [
   // 会话页当前页焦点 + 新建页动画 / 返回首页）
   'probe-v047-pt17',
   // v0.4.7 第 18 批：网站结构（页面/素材目录结构 + a 标签相对链接 + 导出文件夹 + 覆盖清理）
-  'probe-v047-site'
+  'probe-v047-site',
+  // v0.4.7 第 19 批：性能（选中框只许动 outline/opacity，不许动 filter）+ 元素讲解卡 500ms/不瞬移
+  'probe-perf-select',
+  'probe-elem-tip'
 ];
 
 const args = process.argv.slice(2);
