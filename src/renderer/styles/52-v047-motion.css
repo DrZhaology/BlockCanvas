@@ -118,16 +118,5 @@ html[data-bc-anim='off'] .bc-mx-media { animation: none; }
 .asset-collapse[data-open='1'] > * { overflow: visible; }
 .asset-collapse[data-open='0'] { grid-template-rows: 0fr; opacity: 0; }
 html[data-bc-anim='off'] .asset-collapse { transition: none; }
-
-/* 空态更紧凑（用户：提示太高，把下面的全局素材挤出屏幕） */
-.asset-empty-mini {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px dashed var(--border, #e2e8f0);
-  border-radius: var(--r-2, 10px);
-  color: var(--text-muted, #64748b);
-  font-size: 12px;
-  line-height: 1.4;
-}
+/* v0.4.7 第 16 批：`.asset-empty-mini`（带虚线框的空态提示条）已删除 —— 用户指出它和加号卡片
+   上下各带一个边框、两框叠在一起很丑；现在改成 .asset-empty-row 一行（卡片 + 右侧文字，无框）。 */

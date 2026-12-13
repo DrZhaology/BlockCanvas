@@ -101,13 +101,52 @@ function forgetOriginalName(key: string): void {
   writeAssetMeta(map);
 }
 
+/** 类型的给人看的说法（没有原始文件名时就靠它编号） */
+const KIND_CN: Record<string, string> = { image: '图片', video: '视频', audio: '音频', other: '文件' };
+
+/**
+ * 这个磁盘名看起来是不是"内容哈希"（`<16位hex>.<ext>` 或压缩产物 `<16位hex>-c85.jpg`）。
+ * 是 → 绝不能显示给用户看（用户原话："不要直接透露出来，不要让用户担忧"）；
+ * 不是（比如老版本直接入库的 `clip.mp4`）→ 它本身就是人话，照原名显示。
+ */
+function looksHashed(name: string): boolean {
+  return /^[0-9a-f]{16}(\.[a-z0-9]+)?$/i.test(name) || /^[0-9a-f]{16}-c\d+\.[a-z0-9]+$/i.test(name);
+}
+
 /**
  * 给一批磁盘名算出"给人看的名字"。
+ *
+ * 规则（v0.4.7 第 16 批补的第三条，用户："素材里直接显示对应的真实文件名称，
+ * 不要用这个哈希值，你可以后台存储，但是不要直接透露出来"）：
+ *   ① 有原始文件名 → 用它；
+ *   ② 没有（历史导入的素材，那时还没有元数据）→ 按**类型 + 序号**编号：
+ *      「图片 3」「视频 2」，序号按导入时间（旧素材用文件 mtime）排，稳定可读；
+ *   ③ 磁盘名本身不是哈希（老版本直接把原文件名当库键那种）→ 原名照用。
  * 同名不同内容：按 importedAt（其次磁盘名）排序，第 2 个起加「 (2)」「 (3)」。
  */
 function withDisplayNames(keys: string[], meta: AssetMetaMap): Map<string, string> {
   const base = new Map<string, string>();
-  for (const k of keys) base.set(k, String(meta[k]?.originalName || '').trim() || k);
+  const unnamed: string[] = [];
+  for (const k of keys) {
+    const orig = String(meta[k]?.originalName || '').trim();
+    if (orig) { base.set(k, orig); continue; }
+    if (looksHashed(k)) { unnamed.push(k); continue; }
+    base.set(k, k);
+  }
+  // ② 没有名字的那批：按类型分组，组内按导入时间编号
+  unnamed.sort((a, b) => {
+    const ta = meta[a]?.importedAt || '';
+    const tb = meta[b]?.importedAt || '';
+    if (ta !== tb) return ta.localeCompare(tb);
+    return a.localeCompare(b);
+  });
+  const counters = new Map<string, number>();
+  for (const k of unnamed) {
+    const kind = kindOfName(k);
+    const n = (counters.get(kind) ?? 0) + 1;
+    counters.set(kind, n);
+    base.set(k, `${KIND_CN[kind] ?? '素材'} ${n}`);
+  }
   const groups = new Map<string, string[]>();
   for (const k of keys) {
     const n = base.get(k)!.toLowerCase();
@@ -319,7 +358,8 @@ export function listAssetCache(): CachedAsset[] {
     const display = withDisplayNames(keys, meta);
     const out: CachedAsset[] = rows.map((r) => ({
       name: r.name,
-      originalName: String(meta[r.name]?.originalName || '').trim() || r.name,
+      // ⚠ 这里**不能**回落成磁盘名：哈希名不该出现在任何给人看的字段里（第 16 批）
+      originalName: String(meta[r.name]?.originalName || '').trim() || (looksHashed(r.name) ? '' : r.name),
       displayName: display.get(r.name) || r.name,
       url: `${ASSET_PREFIX}${r.name}`,
       thumbUrl: r.kind === 'image' ? assetThumbUrl(r.name) : null,

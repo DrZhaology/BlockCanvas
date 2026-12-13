@@ -120,24 +120,49 @@ export function AssetGrid(props: {
   // 第 15 批（用户：「悬停信息卡要有进出动画，延迟改成 0.5 秒；已经显示出来后移到另一张卡上
   // 切换内容不要重播进场动画；显示的时候右键要把信息卡收起来」）：
   // 节奏改成与全程序统一的 HOVER_OPEN_MS / HOVER_CLOSE_MS，不再自造 260/220 两个数。
-  const [hover, setHover] = useState<{ a: GridAsset; x: number; y: number; below: boolean } | null>(null);
+  const [hover, setHover] = useState<{ a: GridAsset; x: number; y: number } | null>(null);
   const hoverPresence = usePresence(Boolean(hover));
-  const hoverLastRef = useRef<{ a: GridAsset; x: number; y: number; below: boolean } | null>(null);
+  const hoverLastRef = useRef<{ a: GridAsset; x: number; y: number } | null>(null);
   if (hover) hoverLastRef.current = hover;
   const hoverView = hover ?? hoverLastRef.current;
   const hoverTimer = useRef(0);
   const hoverCloseTimer = useRef(0);
+  /** 挂载后按真实尺寸夹进视口（信息卡宽度固定 264，高度随行数变，必须量一次） */
+  const hoverCardRef = useRef<HTMLDivElement | null>(null);
+  const [hoverFix, setHoverFix] = useState<{ x: number; y: number } | null>(null);
 
+  /**
+   * v0.4.7 第 16 批（用户：「信息卡片出现的位置一定要在缩略图的旁边，不要把缩略图给挡住了」）：
+   * 以前是"卡片下方 6px / 上方 6px"，正好压在缩略图上。改成**左右两侧贴边**：
+   * 右侧放得下就放右侧，否则放左侧，都不行（极窄窗口）才退回上下，并且夹在视口内。
+   */
   const showInfo = useCallback((a: GridAsset, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom > 150;
-    setHover({
-      a,
-      x: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 276)),
-      y: below ? r.bottom + 6 : r.top - 6,
-      below
-    });
+    const W = 264;
+    const pad = 8;
+    const right = r.right + pad;
+    const left = r.left - pad - W;
+    let x: number;
+    if (right + W <= window.innerWidth - pad) x = right;
+    else if (left >= pad) x = left;
+    else x = Math.max(pad, Math.min(r.left, window.innerWidth - W - pad));
+    // 纵向先对齐卡片顶部；真实高度等挂载后再夹（见下面的 layoutEffect）
+    const y = Math.max(pad, Math.min(r.top, window.innerHeight - 160));
+    setHoverFix(null);
+    setHover({ a, x, y });
   }, []);
+
+  useLayoutEffect(() => {
+    if (!hoverPresence.mounted) { setHoverFix(null); return; }
+    const el = hoverCardRef.current;
+    const src = hoverLastRef.current;
+    if (!el || !src) return;
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    const x = Math.max(pad, Math.min(src.x, window.innerWidth - r.width - pad));
+    const y = Math.max(pad, Math.min(src.y, window.innerHeight - r.height - pad));
+    setHoverFix((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  }, [hoverPresence.mounted]);
 
   const enterCard = (a: GridAsset, e: React.MouseEvent) => {
     window.clearTimeout(hoverCloseTimer.current);
@@ -270,36 +295,32 @@ export function AssetGrid(props: {
   /**
    * v0.4.7 第 15 批（用户："空的工程/全局素材段要有一个单独的加号卡片，点了就往这一段导入"）：
    * 空态以前**提前 return**，把末尾那张「＋」卡片一起跳过了 —— 于是空工程根本没有导入入口。
-   * 现在空态也走进正常网格（只有加号卡片 + 一行说明），加号卡片才是导入的入口。
+   *
+   * v0.4.7 第 16 批（用户："导入素材的这个大卡片按钮和下方那个提示的边框重叠了，
+   * 保留核心的一个就行；把插入按钮放在最左侧，右边写一下这个提示。
+   * 插入了图片提示就消失，插入图片的那个按钮继续在"）：
+   * 空态改成**一行**：[加号卡片][提示文字]，两者不再各自带边框上下叠着。
+   * 一旦有素材，提示整行消失，加号卡片退回网格末尾（与卡片同格宽）。
    */
   if (items.length === 0) {
     return (
       <div className={'asset-grid-wrap' + (props.className ? ' ' + props.className : '')}>
-        <div
-          className="asset-gallery-grid"
-          style={cols ? ({ ['--asset-cols']: String(cols) } as React.CSSProperties) : undefined}
-          data-cols={cols || undefined}
-        >
+        <div className="asset-empty-row">
           {onAdd && (
             <button
               type="button"
               className="asset-item asset-add-card is-empty-slot"
               onClick={onAdd}
-              title={addLabel ?? '导入素材到这里'}
               aria-label={addLabel ?? '导入素材'}
             >
               <span className="asset-thumb"><Icon name="plus" size={22} /></span>
               <span className="asset-meta"><span className="asset-kind">导入素材…</span></span>
             </button>
           )}
-        </div>
-        {/* 说明放网格下方：用户要求「提示高度小一点，否则下面的全局素材都看不到」 */}
-        <div className="asset-empty-mini">
-          <Icon name="image" size={14} />
-          <span>
-            {emptyText ?? '这里还没有素材。'}
+          <div className="asset-empty-copy">
+            <span className="asset-empty-title">{emptyText ?? '这里还没有素材。'}</span>
             {emptyHint ? <span className="asset-empty-hint">{emptyHint}</span> : null}
-          </span>
+          </div>
         </div>
       </div>
     );
@@ -313,6 +334,12 @@ export function AssetGrid(props: {
 
   return (
     <div className={'asset-grid-wrap' + (props.className ? ' ' + props.className : '')}>
+      {/*
+         v0.4.7 第 16 批（用户："鼠标浮上去会先出现'左键插入 · 右键更多'那个原始提示，
+         然后我们自己的信息卡才出来，信息卡还被挤上去 —— 把这个原始提示删掉"）：
+         原生 `title` 是浏览器自己的浮层，位置与时机都不受控，且必然和我们画的 `.bc-info-card` 打对台。
+         卡片上的信息全部交给信息卡，这里只留 `aria-label` 给读屏。
+      */}
       <div
         className="asset-gallery-grid"
         ref={gridRef}
@@ -362,7 +389,7 @@ export function AssetGrid(props: {
                 setMenuFix(null);
                 setMenu({ x: e.clientX, y: e.clientY, asset: a });
               }}
-              title={`${nameOf(a)}${a.bytes ? '\n' + fmtSize(a.bytes) : ''}${a.refs ? `\n当前工程引用 ${a.refs} 处` : ''}${a.embedded ? '\n已嵌入工程文件' : ''}\n左键插入 · 右键更多`}
+              aria-label={`${nameOf(a)}：${KIND_LABEL[a.kind] ?? '文件'}${a.bytes ? ' · ' + fmtSize(a.bytes) : ''}`}
             >
               <span className="asset-thumb">
                 <AssetThumb item={a} />
@@ -372,8 +399,9 @@ export function AssetGrid(props: {
               </span>
               <span className="asset-meta">
                 {/* v0.4.7 第 14 批（用户："左下角的图片/视频/音频改成显示文件名称"）：
-                    类型已经由缩略图 / 主题色区分，这里显示文件名，放不下用省略号。 */}
-                <span className="asset-kind" title={nameOf(a)}>{nameOf(a)}</span>
+                    类型已经由缩略图 / 主题色区分，这里显示文件名，放不下用省略号。
+                    ⚠ 也不要再挂 title：鼠标停下来时它会再弹一次，和上面那条同一个问题。 */}
+                <span className="asset-kind">{nameOf(a)}</span>
                 <span className="asset-size">{fmtSize(a.bytes)}</span>
               </span>
             </button>
@@ -404,16 +432,13 @@ export function AssetGrid(props: {
           进/出场都走 .bc-mx-pop + usePresence；换卡时内容立即跟着换。 */}
       {hoverPresence.mounted && hoverView && createPortal(
         <div
+          ref={hoverCardRef}
           className="bc-info-card bc-mx-pop"
           data-state={hoverPresence.state}
-          style={{
-            left: hoverView.x,
-            top: hoverView.y,
-            ...(hoverView.below ? {} : { transform: 'translateY(-100%)' })
-          }}
+          style={{ left: (hoverFix ?? hoverView).x, top: (hoverFix ?? hoverView).y }}
           role="tooltip"
         >
-          <div className="bc-info-card-title" title={nameOf(hoverView.a)}>{nameOf(hoverView.a)}</div>
+          <div className="bc-info-card-title">{nameOf(hoverView.a)}</div>
           <div className="bc-info-card-row"><b>类型</b>{KIND_LABEL[hoverView.a.kind] ?? '文件'}</div>
           <div className="bc-info-card-row"><b>大小</b>{fmtSize(hoverView.a.bytes) || '未知'}</div>
           <div className="bc-info-card-row"><b>状态</b>
@@ -424,7 +449,6 @@ export function AssetGrid(props: {
           {typeof hoverView.a.refs === 'number' && (
             <div className="bc-info-card-row"><b>引用</b>{hoverView.a.refs > 0 ? `当前工程 ${hoverView.a.refs} 处` : '还没插到页面'}</div>
           )}
-          <div className="bc-info-card-row"><b>状态</b>{hoverView.a.embedded ? '已嵌入工程文件' : '仅在素材库里'}</div>
           {hoverView.a.mtime && <div className="bc-info-card-row"><b>导入</b>{new Date(hoverView.a.mtime).toLocaleString()}</div>}
         </div>,
         document.body

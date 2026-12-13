@@ -1015,17 +1015,18 @@
   font-weight: 600;
   color: var(--text);
 }
+/* v0.4.7 第 16 批：小字抬一档（10 → 11），胶囊跟着长高 1px */
 .asset-gallery-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 15px;
+  min-width: 17px;
+  height: 16px;
   padding: 0 4px;
   border-radius: 14px;
   background: var(--panel-soft);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 .asset-gallery-grid {

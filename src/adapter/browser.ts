@@ -246,14 +246,44 @@ async function putAssetBytes(name: string, bytes: Uint8Array, originalName?: str
   return true;
 }
 
+/** 类型的给人看的说法（没有原始文件名时就靠它编号） */
+const KIND_CN: Record<string, string> = { image: '图片', video: '视频', audio: '音频', other: '文件' };
+
+/** 磁盘名是不是内容哈希（`<16位hex>.<ext>` / `<16位hex>-c85.jpg`）—— 是的话不能给人看 */
+function looksHashedName(name: string): boolean {
+  return /^[0-9a-f]{16}(\.[a-z0-9]+)?$/i.test(name) || /^[0-9a-f]{16}-c\d+\.[a-z0-9]+$/i.test(name);
+}
+
 /**
  * v0.4.7 第 15 批：给一批素材算显示名 —— 与桌面端 `src/main/assets.ts` 的 `withDisplayNames`
  * **同一口径**（同名不同内容按时间排序，第 2 个起加「 (2)」），否则同一个库在两端看起来不一样。
- * 旧记录没有 originalName 时回落成磁盘名，保证老数据不崩。
+ *
+ * 第 16 批补：没有原始文件名的历史素材**不再回落到哈希**（用户："不要直接透露出来"），
+ * 改成按类型编号「图片 3」「视频 2」；磁盘名本身就是人话的（老版本直接拿文件名当键）照旧。
  */
 function withDisplayNames<T extends { name: string; originalName?: string; mtime: string }>(rows: T[]): Map<string, string> {
   const base = new Map<string, string>();
-  for (const r of rows) base.set(r.name, String(r.originalName ?? '').trim() || r.name);
+  const unnamed: string[] = [];
+  for (const r of rows) {
+    const orig = String(r.originalName ?? '').trim();
+    if (orig) { base.set(r.name, orig); continue; }
+    if (looksHashedName(r.name)) { unnamed.push(r.name); continue; }
+    base.set(r.name, r.name);
+  }
+  const timeOf = new Map(rows.map((r) => [r.name, r.mtime] as [string, string]));
+  unnamed.sort((a, b) => {
+    const ta = timeOf.get(a) ?? '';
+    const tb = timeOf.get(b) ?? '';
+    if (ta !== tb) return ta.localeCompare(tb);
+    return a.localeCompare(b);
+  });
+  const counters = new Map<string, number>();
+  for (const n of unnamed) {
+    const kind = kindOfAssetName(n);
+    const i = (counters.get(kind) ?? 0) + 1;
+    counters.set(kind, i);
+    base.set(n, `${KIND_CN[kind] ?? '素材'} ${i}`);
+  }
   const groups = new Map<string, string[]>();
   for (const r of rows) {
     const k = base.get(r.name)!.toLowerCase();
@@ -264,7 +294,6 @@ function withDisplayNames<T extends { name: string; originalName?: string; mtime
   for (const r of rows) out.set(r.name, base.get(r.name)!);
   for (const list of groups.values()) {
     if (list.length <= 1) continue;
-    const timeOf = new Map(rows.map((r) => [r.name, r.mtime] as [string, string]));
     list.sort((a, b) => {
       const ta = timeOf.get(a) ?? '';
       const tb = timeOf.get(b) ?? '';
@@ -564,7 +593,8 @@ export function createBrowserBc(version: string, stage: string) {
       const display = withDisplayNames(rows);
       return rows.map((a) => ({
         name: a.name,
-        originalName: String(a.originalName ?? '').trim() || a.name,
+        // 哈希名不进任何给人看的字段（第 16 批）
+        originalName: String(a.originalName ?? '').trim() || (looksHashedName(a.name) ? '' : a.name),
         displayName: display.get(a.name) || a.name,
         url: URL.createObjectURL(a.blob),
         thumbUrl: null,

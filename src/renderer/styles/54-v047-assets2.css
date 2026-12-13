@@ -128,6 +128,9 @@ html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
 .bc-selbar {
   display: flex;
   align-items: center;
+  /* v0.4.7 第 16 批（用户："左侧菜单的时候多选功能的按钮全部横向排列，全部会溢出菜单，外面完全看不到"）：
+     多选条里的按钮放不下就换行，绝不横向溢出到面板外（左侧布局面板只有 240~320px 宽）。 */
+  flex-wrap: wrap;
   gap: 8px;
   padding: 6px 8px;
   margin-bottom: 6px;
@@ -144,16 +147,20 @@ html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
 .bc-selbar-count { color: var(--text-2, #475569); white-space: nowrap; }
 .bc-selbar-count b { color: var(--accent, #1e88e5); font-weight: 700; }
 .bc-selbar-extra,
-.bc-selbar-actions { display: flex; align-items: center; gap: 6px; }
+.bc-selbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+/* 第 16 批：窄面板里 `margin-left:auto` 会把右侧那组推到溢出，改成"放不下就换到下一行" */
 .bc-selbar-actions { margin-left: auto; }
+/* 左侧布局面板只有 200~320px 宽：按钮再小一档，7 颗才排得进 4 行（不然一路堆到面板外）。 */
+.workspace[data-layout='left'] .bc-sel-btn { height: 27px; padding: 0 7px; font-size: 11.5px; }
 
+/* v0.4.7 第 16 批：按钮统一放大一档（用户："有些按钮还是太小…"). 28 → 30。 */
 .bc-sel-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 12px;
   border: 1px solid var(--border, #e2e8f0);
   border-radius: var(--r-1, 8px);
   background: var(--bg-panel, #fff);
@@ -185,8 +192,8 @@ html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 13px;
   border: 1px solid var(--border, #e2e8f0);
   border-radius: var(--r-1, 8px);
   background: var(--bg-panel, #fff);
@@ -365,6 +372,36 @@ html[data-bc-dark] .asset-item.is-embedded {
   height: 46px;
   max-height: 46px;
 }
+
+/* v0.4.7 第 16 批（用户："导入素材的这个大卡片按钮和下方那个提示的边框重叠了…
+   把插入按钮放在最左侧，右边写一下这个提示；插入了图片提示就消失，按钮继续在"）：
+   空态 = 一行：[加号卡片][提示文字]。提示不再单独画一个带边框的框（那就是"重叠"的来源），
+   有素材之后这一整行消失，加号卡片退回网格末尾。 */
+.asset-empty-row {
+  display: flex;
+  align-items: center;
+  /* 窄面板（左侧布局 200~320px）放不下"卡片 + 右侧文字"→ 让提示整块掉到下一行 */
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.asset-empty-row .asset-add-card.is-empty-slot {
+  flex: 0 0 132px;
+  width: 132px;
+  max-width: none;
+}
+.asset-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* 有 140px 就并排，不够就整块换行占满一行（否则窄面板里被挤成一行一两个字） */
+  flex: 1 1 140px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+}
+.asset-empty-copy .asset-empty-title { color: var(--text-2, #475569); }
+.asset-empty-copy .asset-empty-hint { font-size: 11.5px; line-height: 1.45; }
 
 /* ⑥ 悬停信息卡（素材 / 元素面板共用这一类） */
 .bc-info-card {
