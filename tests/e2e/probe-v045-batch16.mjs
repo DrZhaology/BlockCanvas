@@ -36,15 +36,17 @@ async function main() {
     .map((f) => readFileSync(resolve(ROOT, 'src/renderer/styles', f), 'utf8'))
     .join('\n');
   const css29 = readFileSync(resolve(ROOT, 'src/renderer/styles/29-v045-perf.css'), 'utf8');
+  const css07 = readFileSync(resolve(ROOT, 'src/renderer/styles/07-panels-bottom.css'), 'utf8');
   const css10 = readFileSync(resolve(ROOT, 'src/renderer/styles/10-settings-projects.css'), 'utf8');
   const css28 = readFileSync(resolve(ROOT, 'src/renderer/styles/28-v045-zindex.css'), 'utf8');
 
   check('元素面板的切换动画包装层会撑满剩余宽度（不再挤到左边）',
-    /\.element-panel > \.elem-tab-anim\s*\{[^}]*flex:\s*1 1 0/.test(css29)
-    && /\.element-panel > \.elem-tab-anim\s*\{[^}]*min-width:\s*0/.test(css29),
+    // v0.4.7 第 16 批：包装层从面板直接子节点挪到 `.elem-col` 里（操作条是它的兄弟）
+    /\.elem-col > \.elem-tab-anim\s*\{[^}]*flex:\s*1 1 0/.test(css29)
+    && /\.elem-col > \.elem-tab-anim\s*\{[^}]*min-width:\s*0/.test(css29),
     'flex: 1 1 0 + min-width: 0');
-  check('元素面板包装层带切换动画（bcSwapIn）',
-    /\.element-panel > \.elem-tab-anim\s*\{[^}]*animation:\s*bcSwapIn/.test(css29), 'ok');
+  check('元素面板包装层带切换动画（进场 + 方向相位）',
+    /\.elem-tab-anim\[data-dir='right'\]\s*\{[^}]*animation:\s*bcInspInFromRight/.test(css07), 'ok');
   check('首页「页面设置」板块也有切换动画',
     /\.eh-panel-tabbody\s*\{[^}]*animation:\s*bcSwapIn/.test(allCss), '规则存在即可（不绑定文件）');
 
@@ -93,19 +95,23 @@ async function main() {
   // ==========================================================================
   const layout = await win.evaluate(() => {
     const panel = document.querySelector('.element-panel');
-    const tabs = document.querySelector('.element-panel .inspector-tabs');
-    const wrap = document.querySelector('.element-panel > .elem-tab-anim');
+    const tabs = document.querySelector('.element-panel .elem-tabs');
+    // v0.4.7 第 16 批：内容层从"面板直接子节点"挪到 `.elem-col`（操作条是它的兄弟节点）
+    const wrap = document.querySelector('.element-panel > .elem-col > .elem-tab-anim');
     if (!panel || !wrap) return { missing: true };
     const p = panel.getBoundingClientRect();
     const t = tabs ? tabs.getBoundingClientRect() : null;
     const w = wrap.getBoundingClientRect();
     const cs = getComputedStyle(wrap);
+    const col = document.querySelector('.element-panel > .elem-col');
     return {
       panelW: Math.round(p.width),
       tabsW: t ? Math.round(t.width) : 0,
       wrapW: Math.round(w.width),
       flex: cs.flex,
-      dir: cs.flexDirection,
+      // 内容列（`.elem-col`）才是那个纵向 flex 容器：操作条在上、内容在下
+      dir: col ? getComputedStyle(col).flexDirection : '',
+      colW: col ? Math.round(col.getBoundingClientRect().width) : 0,
       // 期望：包装层宽度 ≈ 面板宽 - 页签宽 - gap - padding
       fills: w.width > p.width * 0.6
     };
@@ -113,7 +119,7 @@ async function main() {
   check('元素面板内容区撑满剩余宽度（不再全部挤到左边）',
     !layout.missing && layout.fills === true,
     JSON.stringify(layout));
-  check('包装层是纵向 flex 容器（内容按列排，与原来一致）',
+  check('内容列是纵向 flex 容器（操作条在上、内容在下）',
     !layout.missing && layout.dir === 'column', String(layout.dir));
 
   // 截图留证：元素面板（人工复核布局）
@@ -130,13 +136,14 @@ async function main() {
   // C. 板块切换会重新挂载并播动画
   // ==========================================================================
   const tabAnim = await win.evaluate(async () => {
-    const before = document.querySelector('.element-panel > .elem-tab-anim');
+    const sel = '.element-panel > .elem-col > .elem-tab-anim';
+    const before = document.querySelector(sel);
     const csBefore = before ? getComputedStyle(before).animationName : '';
     // 点「模板」
     const tplBtn = [...document.querySelectorAll('.element-panel .inspector-tab')].find((b) => /模板/.test(b.textContent || ''));
     tplBtn?.click();
     await new Promise((r) => setTimeout(r, 120));
-    const after = document.querySelector('.element-panel > .elem-tab-anim');
+    const after = document.querySelector(sel);
     const csAfter = after ? getComputedStyle(after).animationName : '';
     // 再切回元素
     const elBtn = [...document.querySelectorAll('.element-panel .inspector-tab')].find((b) => /元素/.test(b.textContent || ''));
@@ -144,14 +151,15 @@ async function main() {
     await new Promise((r) => setTimeout(r, 120));
     return { csBefore, csAfter, remounted: before !== after };
   });
-  check('切到「模板」板块时内容重新挂载并播放 bcSwapIn',
-    tabAnim.remounted === true && tabAnim.csAfter.includes('bcSwapIn'),
+  // 第 16 批把板块切换动画换成"带方向感的进场"（bcInspInFromLeft/Right），与右侧页签同一套手感
+  check('切到「模板」板块时内容重新挂载并播进场动画',
+    tabAnim.remounted === true && /bc(InspectInFrom|InspInFrom|SwapIn)/.test(tabAnim.csAfter),
     JSON.stringify(tabAnim));
 
   // 切回「元素」后布局仍然正常（防止动画层把布局带坏）
   const layoutAfter = await win.evaluate(() => {
     const panel = document.querySelector('.element-panel');
-    const wrap = document.querySelector('.element-panel > .elem-tab-anim');
+    const wrap = document.querySelector('.element-panel > .elem-col > .elem-tab-anim');
     if (!panel || !wrap) return { missing: true };
     return {
       fills: wrap.getBoundingClientRect().width > panel.getBoundingClientRect().width * 0.6,

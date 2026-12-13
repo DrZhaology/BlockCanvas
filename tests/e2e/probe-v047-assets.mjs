@@ -87,24 +87,40 @@ async function main() {
   ok('缩略图真的渲染出来了', panel.firstThumb === true, String(panel.firstThumb));
 
   // ── ①a v0.4.7 第 15 批：空段也必须有自己的「＋」加号卡片（否则空工程没有导入入口）──
+  // v0.4.7 第 16 批：空态改成**一行** —— [加号卡片][右侧提示文字]，两者不再各带边框上下叠着。
   const emptySlot = await win.evaluate(() => {
     const projSec = document.querySelectorAll('.asset-section')[0];
-    const add = projSec?.querySelector('.asset-add-card');
-    const r = add?.getBoundingClientRect();
+    const add = projSec?.querySelector('.asset-add-card.is-empty-slot');
+    const copy = projSec?.querySelector('.asset-empty-copy');
+    const ra = add?.getBoundingClientRect();
+    const rc = copy?.getBoundingClientRect();
     return {
       projCount: (projSec?.querySelector('.asset-section-count')?.textContent || '').trim(),
       hasAdd: Boolean(add),
-      addH: r ? Math.round(r.height) : 0,
-      addW: r ? Math.round(r.width) : 0,
+      addH: ra ? Math.round(ra.height) : 0,
+      addW: ra ? Math.round(ra.width) : 0,
       globAdd: Boolean(document.querySelectorAll('.asset-section')[1]?.querySelector('.asset-add-card')),
-      emptyHint: Boolean(projSec?.querySelector('.asset-empty-mini'))
+      // 有素材的段（全局 42 个）：提示整行消失，加号卡片继续在网格末尾
+      globCopy: Boolean(document.querySelectorAll('.asset-section')[1]?.querySelector('.asset-empty-copy')),
+      hasRow: Boolean(projSec?.querySelector('.asset-empty-row')),
+      hasCopy: Boolean(copy),
+      addLeftmost: Boolean(ra && rc) && ra.left < rc.left,
+      sameRow: Boolean(ra && rc)
+        && Math.abs((ra.top + ra.height / 2) - (rc.top + rc.height / 2)) <= 14,
+      copyBorder: copy ? getComputedStyle(copy).borderTopWidth : 'n/a',
+      copySlots: projSec?.querySelectorAll('.asset-empty-row').length || 0
     };
   });
   ok('空的「项目素材」段仍有加号卡片（可点，占满一格）',
     emptySlot.projCount === '0' && emptySlot.hasAdd && emptySlot.addH >= 60 && emptySlot.addW >= 60,
     JSON.stringify(emptySlot));
   ok('「全局素材」段末尾也有加号卡片', emptySlot.globAdd === true);
-  ok('空态说明仍然收在下面一行（没有把加号卡片顶掉）', emptySlot.emptyHint === true);
+  ok('有素材的段里提示整行消失（加号卡片继续在）', emptySlot.globAdd === true && emptySlot.globCopy === false,
+    JSON.stringify({ globAdd: emptySlot.globAdd, globCopy: emptySlot.globCopy }));
+  ok('空态是一行：加号卡片在最左、提示文字在它右边同一行（不再各带一个框上下叠）',
+    emptySlot.hasRow && emptySlot.hasCopy && emptySlot.addLeftmost && emptySlot.sameRow
+      && emptySlot.copyBorder === '0px' && emptySlot.copySlots === 1,
+    JSON.stringify(emptySlot));
 
   // ── ①b v0.4.7 第 15 批：素材名显示原始文件名（磁盘名只是内容哈希）──────────
   const names = await win.evaluate(async () => {
@@ -408,7 +424,7 @@ async function main() {
   await sleep(200);
 
   // ── ⑤d 多选 + 批量删除（第 13 批起走统一多选条：.bc-sel-toggle / .bc-selbar）──
-  await win.locator('.elem-rail-actions .bc-sel-toggle, .bc-sel-toggle').first().click();
+  await win.locator('.element-panel .bc-sel-toggle').first().click();
   await sleep(300);
   await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(0).click();
   await win.locator('.asset-section').nth(1).locator('.asset-item[data-name^="seed"]').nth(1).click();
@@ -484,7 +500,7 @@ async function main() {
     stats: [...document.querySelectorAll('.asset-stat-grid .webdata-stat')].map((s) => (s.textContent || '').trim()),
     grid: document.querySelectorAll('.asset-global-wrap .asset-item').length,
     skel: document.querySelectorAll('.asset-global-wrap .asset-skel').length,
-    empty: (document.querySelector('.asset-global-wrap .asset-empty-mini')?.textContent || '').trim(),
+    empty: (document.querySelector('.asset-global-wrap .asset-empty-row')?.textContent || '').trim(),
     importBtn: [...document.querySelectorAll('.fluent-action-btn')].some((b) => (b.textContent || '').includes('导入素材'))
   }));
   ok('设置里有「素材库」一节（全局素材管理）',

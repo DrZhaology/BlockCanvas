@@ -214,9 +214,13 @@ function main() {
   //     三个新片都已按"能一行写完就不写四行"压过，总量实测 740.4KB → 上限调到 765KB，
   //     只留约 24KB 余量。**再加样式请先想能不能复用**（.fluent-* / 既有 .asset-*），
   //     并优先考虑把 36/14 这类历史大片的重复规则搬出去，而不是继续抬这个数。
+  //   · 第 16 批：新增 58（统一字体 token + 小字放大，5.0KB，**其中注释 1.1KB**）+
+  //     07 的元素面板重排（+2.0KB，同时删掉 .elem-rail/.elem-top-bar/.asset-empty-mini 等旧规则，
+  //     约 -1.0KB 已抵扣）→ 实测 765.9KB。上限随之上调到 770KB（余量 4.1KB），
+  //     同时本轮把 36/52/07 里约 1.3KB 的冗余注释压掉 —— 抬数字只给了 5KB，其余靠自己瘦身。
   const total = files.reduce((n, f) => n + readFileSync(join(CSS_DIR, f)).length, 0);
-  check('样式总量在合理范围（< 765KB，防重复堆叠）',
-    total < 765 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
+  check('样式总量在合理范围（< 770KB，防重复堆叠）',
+    total < 770 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
 
   console.log(`\n===== ${pass}/${pass + fail} 通过 =====`);
   if (fail) process.exitCode = 1;

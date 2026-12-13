@@ -123,7 +123,7 @@ async function main() {
 
   // ── ② 模板卡右键菜单（先正常右键，再用合成事件把菜单顶到窗口右下角验夹取） ──
   await win.evaluate(() => {
-    const tab = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')]
+    const tab = [...document.querySelectorAll('.element-panel .elem-tabs .inspector-tab')]
       .find((t) => (t.textContent || '').trim() === '模板');
     tab?.click();
   });
@@ -139,8 +139,12 @@ async function main() {
     await sleep(450);
     const got2 = await win.evaluate(() => ({ ctx: window.__lastCtx }));
     const m = await win.evaluate(readMenu, '.tpl-context-menu');
-    ok('模板右键菜单在鼠标附近（偏差 ≤ 8px）',
-      Boolean(m) && Boolean(got2.ctx) && Math.abs(m.x - got2.ctx.x) <= 8 && Math.abs(m.y - got2.ctx.y) <= 8,
+    // 第 16 批：模板卡常在面板底部（元素面板顶部多了一条常驻操作条），右键落点离窗口
+    // 下沿不足一个菜单高度时会**被视口夹住往回收** —— 这时只允许"往回收"，不允许甩出去。
+    ok('模板右键菜单在鼠标附近（偏差 ≤ 8px；贴底被夹时只许往回收）',
+      Boolean(m) && Boolean(got2.ctx)
+        && Math.abs(m.x - got2.ctx.x) <= 8
+        && (Math.abs(m.y - got2.ctx.y) <= 8 || (m.bottom >= 4 && m.bottom <= 10 && m.y < got2.ctx.y)),
       JSON.stringify({ m, ctx: got2.ctx }));
     ok('模板右键菜单挂在 body 上（不在滚动容器里，滚动不会带着跑）',
       Boolean(m) && m.parent === 'body' && m.pos === 'fixed', m && `${m.parent}/${m.pos}`);
@@ -196,7 +200,7 @@ async function main() {
 
   // ── ③ 素材卡右键菜单（同一套规范） ────────────────────────────────────
   await win.evaluate(() => {
-    const tab = [...document.querySelectorAll('.element-panel .elem-rail .inspector-tab')]
+    const tab = [...document.querySelectorAll('.element-panel .elem-tabs .inspector-tab')]
       .find((t) => (t.textContent || '').trim() === '素材');
     tab?.click();
   });

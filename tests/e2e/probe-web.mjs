@@ -94,8 +94,12 @@ async function main() {
 
   check('页面真的渲染出来了（不是白屏）',
     await page.locator('.app').count() > 0, '');
-  check('没有发起任何外部网络请求（完全离线可用）',
-    external.length === 0, external.slice(0, 3).join(', '));
+  // v0.4.7 第 16 批：网页版**故意**外链两样东西 —— 字体（jsDelivr @fontsource）与三份文档
+  // （jsDelivr gh）。除此之外不该有任何外部请求（其余资源全部内联进单文件）。
+  const allowedExternal = /^https:\/\/cdn\.jsdelivr\.net\/(npm\/@fontsource\/|gh\/DrZhaology\/BlockCanvas@)/;
+  const unexpected = external.filter((u) => !allowedExternal.test(u));
+  check('除了字体与文档的 CDN 外链，没有别的外部请求（其余全部内联）',
+    unexpected.length === 0, unexpected.slice(0, 3).join(', ') || `font/doc=${external.length} 条`);
 
   const host = await page.evaluate(() => ({
     attr: document.documentElement.getAttribute('data-bc-host'),
@@ -579,23 +583,31 @@ async function main() {
     check('导入链路（没有导出文件可回灌）', false, '上一步没拿到 .bcbak');
   }
 
-  // ── 手册：第 13 批起文档不打包，从 jsDelivr 读 GitHub 仓库；不可达时回退内置版 ──
+  // ── 手册：第 16 批起网页版**不再内联**三份文档（只走 jsDelivr）；拿不到就显示「无法查看」──
   // 放在所有设置页步骤**之后**：打开手册会离开设置页，放前面会把后面的断言带崩。
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('menu:help')));
-  await sleep(3000);   // 留出 CDN 的超时窗口（本机 jsDelivr 常常超时 → 正好验回退）
+  await sleep(3000);   // 留出 CDN 的超时窗口（本机 jsDelivr 常常超时 → 正好验失败态）
   const help = await page.evaluate(() => {
     const doc = document.querySelector('.help-doc');
+    const fail = document.querySelector('.help-doc-fail');
     const txt = (doc?.textContent || '').replace(/\s+/g, '');
     return {
-      opened: Boolean(document.querySelector('.help-doc')),
+      opened: Boolean(doc),
       len: txt.length,
       head: txt.slice(0, 30),
-      rendered: Boolean(doc?.querySelector('h1, h2'))
+      rendered: Boolean(doc?.querySelector('h1, h2')),
+      failed: Boolean(fail),
+      failTitle: (fail?.querySelector('.help-doc-fail-title')?.textContent || '').trim(),
+      hasRetry: Boolean(fail?.querySelector('.help-doc-fail-retry'))
     };
   });
-  check('网页版手册能打开（在线文档拉不到时回退到产物内联版，不白屏）',
-    help.opened && help.len > 800, `${help.len} 字 / ${help.head}`);
-  check('回退后的正文是真实 markdown 渲染结果（有标题节点）', help.rendered === true);
+  check('网页版手册：拉到 CDN 正文，或给出「无法查看」卡片（不再回退内联版）',
+    (help.opened && help.len > 800 && help.rendered)
+      || (help.failed && help.failTitle.includes('打不开') && help.hasRetry),
+    JSON.stringify(help));
+  check('没有正文时页面不是空白（失败卡片 + 重试按钮都在）',
+    help.opened || (help.failed && help.hasRetry),
+    JSON.stringify({ opened: help.opened, failed: help.failed, retry: help.hasRetry }));
 
   // ── ⑤ 没有运行时错误 ──────────────────────────────────────────────
   const realErrs = errs.filter((e) => !/ResizeObserver|Script error/i.test(e));
