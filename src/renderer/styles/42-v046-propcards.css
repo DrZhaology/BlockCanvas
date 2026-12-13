@@ -298,9 +298,16 @@ html[data-bc-dark] .ghost-prop-card {
 }
 
 .insp-tab-body { position: relative; }
-/* 新内容晚 80ms 进：旧内容的克隆先走，两层不会同时占着视线（用户报的"重叠"） */
-.insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 240ms cubic-bezier(.2, .9, .25, 1) 80ms both; }
-.insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 240ms cubic-bezier(.2, .9, .25, 1) 80ms both; }
+/*
+ * v0.4.7 第 16 批（用户："切换的时候文字还是会出现一点点轻微的重叠。飞出的文字不要再减速了，
+ * 让它直接快速飞出；新进来的内容用缓入 —— 快速进来，最后缓慢停下来"）：
+ *   · 出场：140ms + `cubic-bezier(.4, 0, 1, 1)`（末段速度最大 = 不减速，直接飞出去）；
+ *   · 进场：等出场**播完**（延迟 140ms）再开始，220ms + `cubic-bezier(.05, .65, .05, 1)`
+ *     （一上来就是高速，末端才慢慢收住）。
+ * 两层不再同时可见 → 那一点点"文字叠字"消失。以前是"出场 220ms 还在跑，进场 80ms 就开了"。
+ */
+.insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 220ms cubic-bezier(.05, .65, .05, 1) 140ms both; }
+.insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 220ms cubic-bezier(.05, .65, .05, 1) 140ms both; }
 @keyframes bcInspInFromRight {
   from { opacity: 0; transform: translateX(20px); }
   to { opacity: 1; transform: none; }
@@ -324,8 +331,9 @@ html[data-bc-dark] .ghost-prop-card {
   overflow: hidden;
   will-change: transform, opacity;
 }
-.insp-tab-ghost.is-out-left { animation: bcInspOutLeft 220ms cubic-bezier(.45, 0, .75, .4) forwards; }
-.insp-tab-ghost.is-out-right { animation: bcInspOutRight 220ms cubic-bezier(.45, 0, .75, .4) forwards; }
+/* 出场：140ms、末段最快（不减速）——"直接飞出去" */
+.insp-tab-ghost.is-out-left { animation: bcInspOutLeft 140ms cubic-bezier(.4, 0, 1, 1) forwards; }
+.insp-tab-ghost.is-out-right { animation: bcInspOutRight 140ms cubic-bezier(.4, 0, 1, 1) forwards; }
 @keyframes bcInspOutLeft {
   from { opacity: 1; transform: none; }
   to { opacity: 0; transform: translateX(-28px); }

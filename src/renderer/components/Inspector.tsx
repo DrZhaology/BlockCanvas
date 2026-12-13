@@ -78,7 +78,8 @@ export function Inspector() {
       host.appendChild(ghost);
       void ghost.offsetWidth;
       ghost.classList.add(dir > 0 ? 'is-out-left' : 'is-out-right');
-      window.setTimeout(() => ghost.remove(), 300);
+      // 出场动画 140ms（第 16 批提速、不减速）；留 60ms 余量再摘掉，别和动画抢时间
+      window.setTimeout(() => ghost.remove(), 200);
     }
     setInspectorTabRaw(t);
   };
