@@ -59,6 +59,10 @@ if (-not (Test-Path (Join-Path $appDir 'BlockCanvas.exe'))) {
   throw "[3/5] 没有生成 $appDir\BlockCanvas.exe，打包失败。"
 }
 
+Write-Host '[3.5/5] copy LICENSE next to the exe...' -ForegroundColor Cyan
+$lic = Join-Path $root 'LICENSE'
+if (Test-Path $lic) { Copy-Item -Force $lic (Join-Path $appDir 'LICENSE.txt') }
+
 Write-Host '[4/5] copy data/extensions/ from source into app dir...' -ForegroundColor Cyan
 $srcExt = Join-Path $root 'data\extensions'
 if (Test-Path $srcExt) {

@@ -1489,7 +1489,7 @@ export function Settings(props: Props) {
                   <span className="fluent-tech-tag">React 18</span>
                   <span className="fluent-tech-tag">TypeScript</span>
                   <span className="fluent-tech-tag">Zustand</span>
-                  <span className="fluent-tech-tag">MIT License</span>
+                  <span className="fluent-tech-tag">AGPL-3.0</span>
                 </div>
               </div>
             </>

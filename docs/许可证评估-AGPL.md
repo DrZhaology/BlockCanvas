@@ -161,7 +161,27 @@ AGPL 不会从这家公司"收钱"，也不会阻止他们用。它只是让"拿
 
 ---
 
-## 8. 换证行动清单（拍板后按序执行，预计一轮搞定）
+## 8. 换证行动清单（**已于 2026-12-18 执行完毕，v0.4.8**）
+
+> ⚠ 执行时把版本号从 0.4.7 提到了 **0.4.8**（`version.json` + `package.json` 同步），
+> 因为宣传页、README 里写的都是"v0.4.8 起由 MIT 变更"，版本号不跟着走会对不上。
+
+- [x] `LICENSE` 换 AGPL-3.0 全文（正文一字未改；只在最上面加了项目头 + 版权 + "为什么换"三行说明 + SPDX 标识）
+- [x] `package.json`：`"license": "AGPL-3.0-only"`
+- [x] `README.md`：徽章 MIT→AGPL-3.0；「许可证」段重写成"不需要做什么 / 需要开源 / 不允许什么"三块；
+      项目声明里的 MIT 表述全部改写；补上"导出的网站不受 AGPL 约束"
+- [x] `Settings.tsx` 关于页：技术标签 `MIT License` → `AGPL-3.0`
+- [x] 打包：`electron-builder.yml` 的 `files` 加 `LICENSE`（进 asar）；`build-exe.ps1` 第 3.5 步把 `LICENSE` 复制成
+      程序目录下的 `LICENSE.txt`（解压 zip 就能看到全文）
+- [x] 宣传页（`E:\Canvas\BlockCanvas终极宣传网页`）：6 处 MIT 全换、结尾区/下载区/FAQ 写明"改了许可证"
+- [ ] 打包产物里的 Release 页说明（发 v0.4.8 时写："自 v0.4.8 起改为 AGPL-3.0；此前版本仍为 MIT"）
+- [ ] 收第一个外部 PR 前定 CLA / 贡献许可（想要"AGPL + 商业双授权"就必须先有这条）
+- [ ] 确认 OPC 大赛对许可证/知识产权归属的要求
+
+---
+
+## 原清单（存档）
+（拍板后按序执行，预计一轮搞定）
 
 - [ ] `LICENSE` 换 AGPL-3.0 全文（`https://www.gnu.org/licenses/agpl-3.0.txt`），保留版权行
 - [ ] `package.json`：`"license": "AGPL-3.0-only"`

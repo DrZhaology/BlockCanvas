@@ -22,6 +22,8 @@ electronDist: node_modules/electron/dist
 files:
   - out/**
   - package.json
+  # v0.4.8：许可证跟着程序走（解压 zip / 打开 asar 都能看到全文）
+  - LICENSE
   - '!node_modules/**'
   - '!src/**'
   - '!docs/**'

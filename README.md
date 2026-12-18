@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
+  <a href="#"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" /></a>
   <img alt="Electron" src="https://img.shields.io/badge/Electron-33-47848F" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-3178C6" />
   <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB" />
@@ -390,7 +390,11 @@ extensions/
 
 ## 📄 许可证
 
-[MIT](LICENSE) —— 自由使用、修改、再分发、商用。
+[GNU AGPL-3.0](LICENSE)（**v0.4.8 起由 MIT 变更**）。
+
+一句话读懂：**自己用、改了自己用、用它导出的网站，都不受限制**；
+把改过的程序分发出去、或者把改过的版本挂到网上给别人用，就要一并开放源码。
+此前发布的 MIT 版本不追溯（已经拿到旧版的仍可按 MIT 使用）。详见 [许可证评估与说明](docs/许可证评估-AGPL.md)。
 
 ---
  **此项目正在参加[江苏省OPC创新创业大赛](https://www.opcjs.com/)青少年AI黑客松专项活动** 
@@ -402,16 +406,26 @@ extensions/
 ### 项目定位
 BlockCanvas 是一个由 **个人开发者发起** 并 **长期维护** 的 **开源** 项目。  
 目前项目 **不以商业化为目标** ，主要用于学习、实验和个人工具探索。  
-欢迎学习、交流与反馈，但请注意：本项目采用 MIT 许可证，任何人都可以自由使用、修改、分发，包括用于商业目的。
+欢迎学习、交流与反馈。本项目从 **v0.4.8** 起采用 **GNU AGPL-3.0**（在此之前是 MIT）。
 
 ### 许可证
-本项目采用 [MIT 许可证](LICENSE)。
 
-这意味着你可以自由使用、复制、修改、合并、发布、分发，甚至用于商业目的，  
-唯一的要求是 **保留原始版权声明和 MIT 许可证文本** 。
+本项目从 **v0.4.8** 起采用 [GNU AGPL-3.0](LICENSE)（SPDX：`AGPL-3.0-only`）；v0.4.8 之前的版本是 MIT。
 
-项目目前由个人开发者维护，不以商业化为目标，  
-但这不影响 MIT 许可证赋予任何人的商业使用权利。
+**不需要你做任何事的情况**：
+
+- 下载官方版本自己用（做网站、学习、折腾）；
+- 自己改代码、只在本机用，不发给别人；
+- **用它导出的网站 / HTML / CSS** —— 那是你的作品，可以随便商用、闭源、再分发，不受 AGPL 约束。
+
+**需要一并开放源码的情况**：
+
+- 修改后**分发**（打包、上传、卖拷贝、发 fork）：整个作品仍按 AGPL 授权，并提供对应源码；
+- 修改后**放到网上给别人用**（在线版 / SaaS）：要向使用者提供获取该版本源码的途径（第 13 条）。
+
+不允许的是**拿它去做闭源分发或闭源网络服务**。收费、提供支持、做定制都是允许的。
+
+如果哪份文档还写着 MIT，那是指 v0.4.8 之前的版本；以本文件与 `LICENSE` 为准。
 
 ### 维护与更新
 本项目是一个 **长期项目** ，我会 **持续迭代** 和 **改进** 。
