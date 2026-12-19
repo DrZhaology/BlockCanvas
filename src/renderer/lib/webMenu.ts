@@ -59,6 +59,10 @@ export interface MenuAction {
   hint?: string;
   disabled: boolean;
   sep?: boolean;
+  /** v0.4.8：「功能」菜单的小节标题（页面功能 / 高级功能）—— 不可点击、不进键盘选项 */
+  heading?: boolean;
+  /** v0.4.8：灰字提示（例如"当前没有可进入的功能页面"）—— 不可点击 */
+  note?: boolean;
   fire: () => void;
 }
 

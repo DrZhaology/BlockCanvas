@@ -4,6 +4,8 @@ import { Icon } from '@comp/Icon';
 import { ElementPanel } from '@comp/ElementPanel';
 import { Canvas } from '@comp/Canvas';
 import { CanvasOverlays } from '@comp/CanvasOverlays';
+import { TouchAdjustButton } from '@comp/canvas/TouchAdjustButton';
+import { ExportProgressOverlay } from '@comp/ExportProgressOverlay';
 import { Inspector } from '@comp/Inspector';
 import { LayerTree } from '@comp/LayerTree';
 import { ErrorBoundary } from '@comp/ErrorBoundary';
@@ -37,7 +39,7 @@ import { SnapshotInfoPanel } from '@comp/SnapshotBar';
 import { LoadingScreen } from '@comp/LoadingScreen';
 import { useLoadScreen } from '@store/loadStore';
 import { useShellLayout } from '@lib/shellMode';
-import { useInputMode } from '@lib/inputMode';
+import { useInputMode, useTouchCapable, useActiveInput } from '@lib/inputMode';
 import { useTouchCanvas } from '@lib/useTouchCanvas';
 import { useAltMode, setAltMode } from '@lib/altMode';
 import { PortraitBar1, PortraitBar2 } from '@comp/portrait/PortraitBars';
@@ -110,6 +112,16 @@ export default function App() {
    */
   const shell = useShellLayout();
   const inputMode = useInputMode();
+  /**
+   * v0.4.8：这台机器有没有手指（与"首选输入方式""窗口宽度"都无关的第三个判断）。
+   * 只用来决定"触摸手势 / 触摸手柄该不该在横屏下也出现"，不改布局、不改按钮尺寸。
+   */
+  const touchCap = useTouchCapable();
+  /**
+   * v0.4.8：此刻这次操作来自手指还是鼠标。与"机器有没有手指"分开 —— 触屏笔记本
+   * 用鼠标时仍是 pointer，只有真的用手指（pointerType=touch/pen）才切成 touch。
+   */
+  const activeInput = useActiveInput();
   // 窄屏下的抽屉：'left' 元素面板 / 'right' 属性面板 / null 都收起
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   /** v0.4.6 竖屏：下方图层面板（只能通过「属性」离开，见 PortraitLayers） */
@@ -204,19 +216,28 @@ export default function App() {
   const [leftWidth, setLeftWidth] = usePersistentState<number>(LEFT_WIDTH_KEY, LEFT_WIDTH_DEFAULT);
   const [zoom, setZoom] = useState(1);
   /* v0.4.6 竖屏：画布触屏手势层 —— 长按选中 / 长按加选 / 单指平移 / 双指缩放。
-     只在 stack 形态挂上；宽屏一条老逻辑都不动（见 lib/useTouchCanvas.ts 顶部说明）。
+     v0.4.8 拆轴：挂载条件从"窗口窄"改成"窗口窄 **或** 这台机器有手指"，
+     并且宽屏档只接 touch/pen（`touchOnly`），鼠标事件原样放过 —— 见 lib/useTouchCanvas.ts 顶部。
      ⚠ v0.4.6 第 46 批改：Alt 模式**不再关掉**手势层。以前"开了 Alt 就整个让位给桌面逻辑"，
      可触摸屏没有 hover —— 元素既选不上也拖不动。现在手势层照常：长按=单选（altMode 档位
      不允许加选）、单指=平移、双指=缩放；"改位置 / 改宽高"由画布上的触摸手柄显式触发。 */
   const altOn = useAltMode();
   /**
-   * 切回宽屏（电脑窗口）时**自动关掉 Alt 模式**（v0.4.7，用户要求）：
-   * 桌面本来就靠键盘上的 Alt 键，开关留着只会让人以为"Alt 一直按着"。
+   * 触摸调整（= 触摸版 Alt）在宽屏下的自动收尾（v0.4.8，用户要求）：
+   * 桌面本来就靠键盘上的 Alt 键；用户切回鼠标操作时，按钮消失、这个模式也跟着关。
    */
   useEffect(() => {
-    if (shell.layout !== 'stack' && altOn) setAltMode(false);
-  }, [shell.layout, altOn]);
-  useTouchCanvas({ enabled: shell.layout === 'stack', zoom, onZoomChange: setZoom, altMode: altOn });
+    // 宽屏下只要切到鼠标操作，就关掉"触摸调整"（它是对标键盘 Alt 的触摸模式）。
+    // 竖屏仍保留原来的「更多 → Alt 模式」，不在这里收。
+    if (shell.layout === 'split' && activeInput === 'pointer' && altOn) setAltMode(false);
+  }, [shell.layout, activeInput, altOn]);
+  useTouchCanvas({
+    enabled: shell.layout === 'stack' || touchCap,
+    touchOnly: shell.layout !== 'stack',
+    zoom,
+    onZoomChange: setZoom,
+    altMode: altOn
+  });
   /**
    * v0.4.6 第 43 批：竖屏「情境栏」（第三层菜单）要显示哪些按钮。
    *
@@ -980,7 +1001,7 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-shell={shell.layout} data-input={inputMode} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined} data-ptabs={ptPrefs.panelSide}>
+    <div className="app" data-shell={shell.layout} data-input={inputMode} data-input-now={activeInput} data-touch={touchCap ? '1' : undefined} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined} data-ptabs={ptPrefs.panelSide}>
       {/* v0.4.6 竖屏重做：竖屏**顶部完全清空**（用户："把整个上方的所有东西全部删除"）。
           自绘标题栏（Logo / 菜单 / 三个窗口按钮）只在并排形态渲染，DOM 里也不留。 */}
       {shell.layout === 'split' && <TitleBar />}
@@ -1159,6 +1180,9 @@ export default function App() {
                     />
                   </ErrorBoundary>
                   <CanvasOverlays />
+                  {/* v0.4.8：触摸调整（触摸版 Alt）—— 只在宽屏 + 当前确实用手指操作时出现。
+                      位置跟着 .canvas-area：底部布局时在底部菜单上面；左侧布局时在右下（右菜单左侧）。 */}
+                  <TouchAdjustButton show={shell.layout === 'split' && !readonly && activeInput === 'touch'} />
                   {layout === 'bottom' && (
                     <div
                       className={"panel-resizer panel-resizer-horizontal" + (pocketExpanded ? " is-disabled" : "")}
@@ -1298,6 +1322,7 @@ export default function App() {
       <BackupModal />
       {/* v0.4.7 第 20 批：网站结构从「弹窗」升级成**全屏文件管理器页**（左结构 / 右预览） */}
       <SiteExplorer open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
+      <ExportProgressOverlay />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}
       <LoadingScreen />

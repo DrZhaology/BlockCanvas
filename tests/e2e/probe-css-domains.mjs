@@ -226,9 +226,12 @@ function main() {
   //     ⚠ 下一轮动样式前先看这里：面板类样式优先复用 `.bc-sitemap-*` 的骨架，
   //     别再为"另一个弹窗"复制一遍遮罩/头部/底部三段。
   //   · 第 20 批：新增 61（页面信息卡片 3.4KB）+ 62（全屏网站结构页约 9KB）→ 实测 808.6KB，上限调到 820KB。
+  //   · 第 22 批（v0.4.8）：61 页面信息控件统一 + 62 网站结构页视觉翻新（约 +13KB）、
+  //     60 追加导出菜单/切换文件夹全屏弹窗/全屏进度（约 +4KB）、40 追加触摸调整按钮、
+  //     47 追加「功能」菜单小节 → 实测约 827KB，上限调到 840KB（余量约 13KB）。
   const total = files.reduce((n, f) => n + readFileSync(join(CSS_DIR, f)).length, 0);
-  check('样式总量在合理范围（< 820KB，防重复堆叠）',
-    total < 820 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
+  check('样式总量在合理范围（< 840KB，防重复堆叠）',
+    total < 840 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
 
   console.log(`\n===== ${pass}/${pass + fail} 通过 =====`);
   if (fail) process.exitCode = 1;

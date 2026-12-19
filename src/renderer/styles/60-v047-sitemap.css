@@ -292,3 +292,111 @@ html[data-bc-dark] .bc-sitemap-row:hover { background: rgba(255, 255, 255, .06);
 html[data-bc-dark] .bc-sitemap-input { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
 html[data-bc-dark] .bc-sitemap-btn { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
 html[data-bc-dark] .bc-sitemap-btn.is-primary { background: #1e88e5; border-color: #1e88e5; color: #fff; }
+/* ============================================================================
+   v0.4.8 · 多页项目导出二级菜单 + 切换文件夹全屏弹窗 + 全屏进度
+   （工具栏「导出/选择文件夹」→ 两项菜单；进度弹窗 z-index 覆盖全屏）
+   ========================================================================== */
+.tb-export-wrap { position: relative; display: inline-flex; align-items: center; }
+.tb-export-main { gap: 4px; }
+.tb-export-caret { margin-left: 2px; font-size: 10px; opacity: .9; }
+.tb-export-menu { min-width: 168px; }
+.tb-export-menu .tb-more-item { width: 100%; text-align: left; }
+
+/* ── 切换文件夹：全屏弹窗 ───────────────────────────────────────────────── */
+.exp-switch-scrim {
+  position: fixed; inset: 0; z-index: 9500;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  background: rgba(12, 18, 28, .46);
+  backdrop-filter: blur(3px);
+  animation: bcMxFadeIn 160ms var(--ease-out, ease-out);
+}
+.exp-switch-card {
+  width: min(680px, 100%);
+  max-height: 100%; overflow: auto;
+  padding: 24px 26px 20px;
+  border-radius: 18px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2328);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .28), 0 2px 8px rgba(15, 23, 42, .1);
+  animation: bcMxDialogIn 200ms var(--ease-out, cubic-bezier(.2, 0, 0, 1));
+}
+.exp-switch-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.exp-switch-ico {
+  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-weak, #e8f1fd); color: var(--accent, #1e88e5);
+}
+.exp-switch-title { font-size: 17px; font-weight: 700; line-height: 1.35; }
+.exp-switch-sub { margin-top: 2px; font-size: 12px; color: var(--text-muted, #6b7280); }
+.exp-switch-x {
+  margin-left: auto; width: 30px; height: 30px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-muted, #6b7280); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.exp-switch-x:hover { background: var(--bg-panel-2, #f4f6f8); color: var(--text); }
+.exp-switch-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 12px; margin-bottom: 10px;
+  border: 1px solid var(--border, #e3e6ea); border-radius: 11px;
+  background: var(--bg-panel-2, #f7f8fa);
+}
+.exp-switch-label { flex: 0 0 78px; font-size: 12px; color: var(--text-muted, #6b7280); }
+.exp-switch-path {
+  flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--text-muted, #6b7280);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+}
+.exp-switch-path.is-new { color: var(--text, #1f2328); }
+.exp-switch-pick { flex: 0 0 auto; white-space: nowrap; height: 32px; }
+.exp-switch-check {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px; margin-top: 4px; border-radius: 11px;
+  border: 1px solid var(--border, #e3e6ea); cursor: pointer;
+}
+.exp-switch-check.is-disabled { opacity: .55; cursor: default; }
+.exp-switch-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--accent, #1e88e5); }
+.exp-switch-check b { display: block; font-size: 13px; font-weight: 600; }
+.exp-switch-check em { display: block; margin-top: 3px; font-style: normal; font-size: 11.5px; line-height: 1.55; color: var(--text-muted, #6b7280); }
+.exp-switch-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.exp-switch-actions .btn-primary, .exp-switch-actions .btn-secondary { height: 36px; padding: 0 16px; border-radius: 10px; }
+
+/* ── 导出进度：全屏弹窗 ─────────────────────────────────────────────────── */
+.exp-prog-scrim {
+  position: fixed; inset: 0; z-index: 9450;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(12, 18, 28, .46); backdrop-filter: blur(3px);
+  animation: bcMxFadeIn 140ms var(--ease-out, ease-out);
+}
+.exp-prog-card {
+  width: min(480px, 100%); padding: 26px 26px 24px; border-radius: 18px;
+  background: var(--bg-panel, #fff); color: var(--text, #1f2328);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .28), 0 2px 8px rgba(15, 23, 42, .1);
+  animation: bcMxDialogIn 200ms var(--ease-out, cubic-bezier(.2, 0, 0, 1));
+}
+.exp-prog-ico {
+  width: 44px; height: 44px; border-radius: 12px; margin-bottom: 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-weak, #e8f1fd); color: var(--accent, #1e88e5);
+}
+.exp-prog-ico.is-done { background: #e8f8ee; color: #16a34a; }
+.exp-prog-ico.is-err { background: #fdecec; color: #dc2626; }
+.exp-prog-title { font-size: 16px; font-weight: 700; line-height: 1.4; margin-bottom: 14px; }
+.exp-prog-bar { height: 8px; border-radius: 999px; background: var(--bg-panel-2, #edf1f6); overflow: hidden; }
+.exp-prog-fill {
+  height: 100%; border-radius: 999px; background: var(--accent, #1e88e5);
+  transition: width 180ms ease;
+  animation: expProgGlow 1.2s ease-in-out infinite alternate;
+}
+.exp-prog-fill.is-err { background: #dc2626; animation: none; }
+@keyframes expProgGlow { from { opacity: .72; } to { opacity: 1; } }
+.exp-prog-meta { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--text-muted, #6b7280); }
+.exp-prog-detail { flex: 1 1 auto; min-width: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.exp-prog-pct { flex: 0 0 auto; font-weight: 600; color: var(--text, #1f2328); font-variant-numeric: tabular-nums; }
+.exp-prog-sub { margin-top: 8px; font-size: 11.5px; color: var(--text-muted, #6b7280); }
+html[data-bc-anim='off'] .exp-switch-scrim, html[data-bc-anim='off'] .exp-switch-card,
+html[data-bc-anim='off'] .exp-prog-scrim, html[data-bc-anim='off'] .exp-prog-card,
+html[data-bc-anim='off'] .exp-prog-fill { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .exp-switch-scrim, .exp-switch-card, .exp-prog-scrim, .exp-prog-card, .exp-prog-fill { animation: none; }
+}

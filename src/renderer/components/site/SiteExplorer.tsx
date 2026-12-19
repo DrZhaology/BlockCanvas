@@ -44,7 +44,7 @@ import {
 } from '@shared/siteMap';
 import { bcImgRef } from '@lib/bcImgRef';
 import { exportHTML } from '@lib/exporter';
-import { exportSiteFolder, pickSiteFolder } from '@lib/siteExport';
+import { exportSiteFolder, pickSiteFolder, exportHeadOfPage } from '@lib/siteExport';
 import { showToast } from '@lib/toast';
 import { SiteTodo } from './SiteTodo';
 
@@ -69,7 +69,8 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
    *    hook 数量一变整个 App 白屏）。
    */
   const tab = useTabStore((s) => s.tabs.find((t) => t.id === s.activeTabId));
-  const { mounted } = usePresence(open);
+  /** v0.4.8：进出场动画 —— 关闭后先播 200ms 退场，再由 usePresence 卸载 */
+  const { mounted, state } = usePresence(open, 200);
 
   const site = useMemo(() => siteOf(scene), [scene]);
   const pages = useMemo(() => collectPages(scene), [scene]);
@@ -457,10 +458,19 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
   /* 预览 HTML 也算在 hook 里 —— 必须在 early return 之前（hook 数量不能随挂载变化） */
   const previewHtml = useMemo(() => {
     if (!previewId) return '';
-    const g = useScene.getState().sceneAtPage(previewId);
-    if (!g) return '';
-    try { return exportHTML(g as never).html; } catch { return ''; }
-  }, [previewId, scene, refreshAt]);
+    /**
+     * ⚠ v0.4.8 修：不能用 `sceneAtPage(previewId)` —— 那套 API 是给"切页"用的，
+     * 目标正好是**当前活动页**时 `changed=false` 会返回 null，于是活动页永远预览不了
+     * （用户看到的现象："好像只能预览第一个页面，别的页面无法预览"）。
+     * 预览只需要拿那一页的 root，和"切不切页"无关，直接按页表取。
+     */
+    const target = pages.find((p) => p.id === previewId);
+    if (!target) return '';
+    try {
+      return exportHTML({ ...scene, root: target.root, selectedId: null, selectedIds: [] } as never,
+        exportHeadOfPage(scene, previewId)).html;
+    } catch { return ''; }
+  }, [previewId, scene, pages, refreshAt]);
   if (!mounted) return null;
 
   const projectName = tab?.name || '我的网页';
@@ -470,7 +480,7 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
 
 
   return createPortal(
-    <div className="sitex" ref={shellRef} data-renaming={renaming ? '1' : ''}>
+    <div className="sitex" ref={shellRef} data-renaming={renaming ? '1' : ''} data-state={state}>
       {/* ── 顶栏：返回上级 / 刷新 / 撤销 / 还原 + 地址栏 ── */}
       <div className="sitex-top">
         <button className="sitex-back" onClick={onClose} title="返回编辑器">← 返回</button>
@@ -583,6 +593,8 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
                       setSel((s) => (selected ? s.filter((x) => x.toLowerCase() !== row.path.toLowerCase()) : [...s, row.path]));
                     } else {
                       setSel([row.path]);
+                      // 点选即预览这一页（"右侧能预览当前选中的页面"）；不必只能双击行空白处
+                      if (row.kind === 'page' && row.pageId) setPreviewId(row.pageId);
                     }
                   }}
                   onDoubleClick={() => enter(row)}

@@ -9,15 +9,17 @@ import {
 import { dragSteps } from '@lib/drag';
 import { useHoverPop } from '@lib/hoverPop';
 import { widthLabel, widthToDevice, DEVICE_LIST, requestDevice, useEffectiveDevice, type DeviceId } from '@lib/device';
-import { runHealthCheck, hasBlocking } from '@lib/healthCheck';
+import { runHealthCheck } from '@lib/healthCheck';
 import { HealthWizard } from './HealthWizard';
 import { AnchoredPanel } from './AnchoredPanel';
 import { PortraitToolbar } from './portrait/PortraitToolbar';
 import { TaskButton } from './TaskButton';
 import { appAlert } from '@lib/appConfirm';
 // v0.4.7 第 18 批：导出的统一入口（网站结构面板与工具栏共用同一条流程）
-import { exportSiteFolder } from '@lib/siteExport';
+import { exportSiteFolder, exportHeadOfPage } from '@lib/siteExport';
 import { Icon, resolveIconName, type IconName } from './Icon';
+import { ExportMenu } from './ExportMenu';
+import { pageCount } from '@shared/scenePages';
 
 // BlockCanvas · 顶部工具栏（全按钮自由池 + 二级工具组）
 //
@@ -85,19 +87,8 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
    *   · **导出 HTML** → 仍然先体检（导出会写盘、会拷媒体、要拿到能用的成品）；
    *   · **预览** → 直接出，不拦；⚠ 按钮本身还在，想体检随时点。
    */
-  const runWithHealthGuard = (fn: () => void) => {
-    const res = runHealthCheck(useScene.getState().scene.root);
-    if (hasBlocking(res)) {
-      pendingAfterHealth.current = fn;
-      setHealthOpen(true);
-      return;
-    }
-    fn();
-  };
   const finishHealth = () => {
-    const fn = pendingAfterHealth.current;
     pendingAfterHealth.current = null;
-    if (fn) fn();
   };
 
   // 元素轮廓可视化：开启后所有画布元素显示暗蓝 dotted 边框（仅编辑器可见，不导出）
@@ -149,7 +140,11 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   };
 
   // —— 内建操作 ——
-  const doExport = () => runWithHealthGuard(exportNow);
+  /**
+   * v0.4.8：导出前体检不再强制（用户：「注意导出前体检不要强制」）。
+   * 体检入口仍留在工具栏的 ⚠ 按钮上，用户想查随时可查；导出本身直接走。
+   */
+  const doExport = () => { void exportNow(); };
   /** 预览**不过体检闸门**（见 runWithHealthGuard 的注释：预览是高频动作，拦它代价太大） */
   const doPreview = () => previewNow();
 
@@ -165,7 +160,9 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
     await exportSiteFolder();
   };
   const previewNow = async () => {
-    const result = exportHTML(useScene.getState().scene);
+    // v0.4.8：预览也用这一页的 title / description（不再显示默认的 "BlockCanvas 导出"）
+    const cur = useScene.getState().scene;
+    const result = exportHTML(cur, exportHeadOfPage(cur));
     // v0.4.6 竖屏：预览走**程序内**全屏 iframe（第一条栏留着「返回」可以退出）。
     // 手机上"交给系统浏览器"= 跳出应用，回来还得重新找会话，体验是断的。
     if (portrait) {
@@ -453,6 +450,8 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   const renderItem = (it: ToolbarItem) => {
     if (it.block) return <Fragment key={it.id}>{widgetMap[it.id] ?? null}</Fragment>;
     const op = opMap.get(it.id);
+    // v0.4.8：多页项目的导出按钮不再是"导出 HTML"，而是一颗带两级的「导出」菜单
+    if (op && it.id === 'export-html' && pageCount(scene) > 1) return <ExportMenu key={it.id} />;
     if (op) {
       return (
         <button

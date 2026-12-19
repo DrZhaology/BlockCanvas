@@ -30,6 +30,7 @@ import { useEffect, useState } from 'react';
 import { useScene } from '@store/sceneStore';
 import { useAltMode } from '@lib/altMode';
 import { useShellLayout } from '@lib/shellMode';
+import { useTouchCapable } from '@lib/inputMode';
 import type { AltEdge, AltMode } from './types';
 
 export type AltTouchTarget = { id: string; mode: AltMode; edge: AltEdge | null };
@@ -189,14 +190,23 @@ export function AltTouchHandles(props: {
 }
 
 /**
- * 自洽的挂载点：自己判断「竖屏 + Alt 模式开着」，Canvas 里只写一行。
+ * 自洽的挂载点：自己判断「该不该出触摸手柄」，Canvas 里只写一行。
  * 判断放这里而不是 Canvas，是为了让组装层保持干净（它也受 400 行预算约束）。
  */
-/** 是否该启用"触摸版 Alt"：竖屏 + Alt 模式开着（Canvas 和手柄层共享这一个判断） */
+/**
+ * 是否该启用"触摸版 Alt"（v0.4.8 拆轴）：
+ *   **Alt 模式开着** 且（窄窗外壳 **或** 这台机器有手指）。
+ *
+ * 以前只看 `data-shell='stack'`，于是"横屏 + 触摸屏"永远出不来手柄 ——
+ * 触摸屏没有 Alt 键、也没有 hover，等于元素在横屏下既挪不动也改不了尺寸
+ * （docs/架构-横竖屏与输入模式.md 里记的"平板下一个硬缺口"就是这条）。
+ * 现在手势能力跟着**设备有没有手指**走，跟布局宽度无关。
+ */
 export function useAltTouchOn() {
   const altOn = useAltMode();
   const shell = useShellLayout();
-  return shell.layout === 'stack' && altOn;
+  const touchCap = useTouchCapable();
+  return (shell.layout === 'stack' || touchCap) && altOn;
 }
 
 export function AltTouchLayer(props: {

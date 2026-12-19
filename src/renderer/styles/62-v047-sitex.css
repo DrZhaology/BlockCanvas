@@ -1,100 +1,167 @@
 /* ============================================================================
    v0.4.7 第 20 批 · 全屏「网站结构」页（文件管理器式排布 + 只读预览 + 代办菜单）
-   ----------------------------------------------------------------------------
-   用户这一轮的口述就是规格（见 components/site/SiteExplorer.tsx 头部注释）。
-   这里只守三条视觉纪律：
-     1. **全屏接管**：盖住顶部标签栏与左侧工具栏（用户选的方案），
-        所以 z-index 要高于标签栏与所有浮层，且自己铺满整块视口；
-     2. **表格式详细视图**：四列宽度由 JS 写进 grid-template-columns（可拖、跨目录共用），
-        这里只管单元格观感与另外三条"选中 / 悬停 / 正在预览"的状态色；
-     3. **零 !important**、零 filter 动画：这块界面全屏常驻，别引入逐帧重绘。
+   --- v0.4.8：视觉翻新（用户：「文件资源管理器的UI你先自己截图然后优化，现在还是很工程
+                页面的原始界面」）---
+   设计的出发点：像一款现代桌面应用的文件管理器（Fluent / Win11 资源管理器），而不是
+   把原生控件直接摊在灰底上。
+     ① 全屏覆盖：让出顶部 36px 标题栏，z-index 高于其他浮层；
+     ② 左右两块各自是一张圆角面板（留白 + 细描边 + 极浅阴影），中间细分隔条；
+     ③ 统一控件：按钮 30/32px 高、8-10px 圆角、柔和 hover；表头浅灰、行 38px 高、
+        选中态是整行 accent 蓝；文件图标做成彩色小徽章；空状态更友好；
+     ④ 所有动画只动 opacity / transform，尊重"减少动态效果"。
    ========================================================================== */
 
 .sitex {
   position: fixed;
-  /* ⚠ 必须让位给窗口标题栏：34-v046-visual.css:57-75 把 .bc-titlebar 抬到 z-index 9990，
-     口径是"全屏界面只盖到栏下面，窗口始终有自己的那条顶边"。
-     第一版写成 inset:0，结果自己的顶栏（返回/地址栏那一排）被压掉 36px 只剩一条白边。 */
   top: 36px;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 6600; /* 高于标签栏(30) / 浮层(5000+) —— 全屏页就是要把它们盖住 */
+  z-index: 6600;
   display: flex;
   flex-direction: column;
-  background: var(--bg, #f7f8fa);
-  color: var(--text, #1f2328);
-  font-family: var(--font-ui, system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif);
-  font-size: 12.5px;
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgba(56, 132, 255, .08), transparent 65%),
+    linear-gradient(180deg, #f3f6fa 0%, #eef2f7 100%);
+  color: var(--text, #1f2937);
+  font-family: var(--font-ui, 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif);
+  font-size: 13px;
+  letter-spacing: .005em;
 }
 
-/* ── 顶栏：返回 / 工具按钮 / 地址栏 ───────────────────────────────────── */
+/* ── 顶栏 ───────────────────────────────────────────────────────────────── */
 .sitex-top {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 10px;
-  background: var(--bg-panel, #fff);
-  border-bottom: 1px solid var(--border, #e3e6ea);
+  min-height: 52px;
+  padding: 8px 18px;
+  background: rgba(255, 255, 255, .86);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid rgba(211, 221, 234, .75);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset;
 }
 .sitex-back {
-  padding: 4px 10px;
-  border: 1px solid var(--border, #e3e6ea);
-  border-radius: 8px;
-  background: var(--bg-panel, #fff);
-  font-size: 12px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(56, 132, 255, .1);
+  color: var(--accent, #2563eb);
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s ease, border-color .14s ease;
 }
-.sitex-back:hover { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
-.sitex-top-sep { width: 1px; height: 18px; background: var(--border, #e3e6ea); margin: 0 2px; }
+.sitex-back:hover { background: rgba(56, 132, 255, .16); border-color: rgba(56, 132, 255, .3); }
+.sitex-top-sep { width: 1px; height: 20px; background: var(--border, #e3e8ef); margin: 0 3px; }
 .sitex-tb {
-  padding: 3px 9px;
-  border: 1px solid var(--border, #e3e6ea);
-  border-radius: 7px;
-  background: var(--bg-panel, #fff);
-  color: var(--text, #1f2328);
-  font-size: 11.5px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text, #1f2937);
+  font-size: 12.5px;
   cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s ease, color .14s ease, border-color .14s ease;
 }
-.sitex-tb:hover:not(:disabled) { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
-.sitex-tb:disabled { opacity: 0.45; cursor: default; }
-.sitex-export.is-busy { opacity: 0.6; }
-.sitex-bind { margin-left: auto; padding: 3px 9px; border: 1px dashed var(--border, #e3e6ea); border-radius: 7px; background: transparent; font-size: 11px; color: var(--text-muted, #6b7280); cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sitex-bind:hover { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.sitex-tb:hover:not(:disabled) { background: #eef4ff; color: var(--accent, #2563eb); border-color: rgba(56, 132, 255, .18); }
+.sitex-tb:disabled { opacity: .38; cursor: default; }
+.sitex-export.is-busy { opacity: .6; }
+.sitex-export {
+  height: 32px; padding: 0 14px; border-radius: 9px;
+  background: var(--accent, #2563eb); border-color: var(--accent, #2563eb);
+  color: #fff; font-weight: 600;
+}
+.sitex-export:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.sitex-bind {
+  height: 32px;
+  margin-left: 0;
+  padding: 0 12px;
+  border: 1px dashed var(--border, #cfd9e6);
+  border-radius: 9px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-muted, #6b7280);
+  cursor: pointer;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sitex-bind:hover { border-color: var(--accent, #2563eb); color: var(--accent, #2563eb); background: #f5f9ff; }
 
 /* 地址栏：像浏览器的条，按 "/" 分段，根目录是项目名 */
 .sitex-addr {
   flex: 1 1 auto;
   min-width: 0;
+  height: 34px;
   display: flex;
   align-items: center;
   gap: 0;
-  padding: 3px 10px;
-  border: 1px solid var(--border, #e3e6ea);
-  border-radius: 7px;
-  background: var(--bg-panel-2, #f4f6f8);
-  font-size: 11.5px;
+  padding: 0 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: #f4f7fb;
+  font-size: 12.5px;
   overflow: hidden;
   white-space: nowrap;
+  transition: border-color .14s ease, background-color .14s ease;
 }
-.sitex-addr-root { font-weight: 600; }
-.sitex-addr-part { border: 0; background: none; padding: 0 1px; font: inherit; color: inherit; cursor: pointer; }
-.sitex-addr-part:hover { color: var(--accent, #1e88e5); text-decoration: underline; }
-.sitex-addr-slash { color: var(--text-muted, #6b7280); margin: 0 1px; }
+.sitex-addr:hover { border-color: #c8d6e8; background: #f8fafd; }
+.sitex-addr-root { font-weight: 600; color: var(--text, #1f2937); }
+.sitex-addr-part { border: 0; background: none; padding: 0 2px; font: inherit; color: inherit; cursor: pointer; border-radius: 5px; }
+.sitex-addr-part:hover { color: var(--accent, #2563eb); background: rgba(56, 132, 255, .08); }
+.sitex-addr-slash { color: var(--text-muted, #94a3b8); margin: 0 2px; }
 
 /* ── 主体：左管理器 / 分栏条 / 右预览 ─────────────────────────────────── */
-.sitex-main { flex: 1 1 auto; display: flex; min-height: 0; }
-.sitex-left { display: flex; flex-direction: column; min-width: 260px; min-height: 0; flex: 0 1 var(--split, 52%); }
-.sitex-splitter {
-  flex: 0 0 6px;
-  cursor: col-resize;
-  background: var(--bg-panel, #fff);
-  border-left: 1px solid var(--border, #e3e6ea);
-  border-right: 1px solid var(--border, #e3e6ea);
+.sitex-main { flex: 1 1 auto; display: flex; min-height: 0; padding: 14px 14px 14px 14px; gap: 0; }
+.sitex-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 300px;
+  min-height: 0;
+  flex: 0 1 var(--split, 52%);
+  background: #fff;
+  border: 1px solid rgba(214, 224, 236, .9);
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+  overflow: hidden;
 }
-.sitex-splitter:hover { background: var(--accent-weak, #e8f1fd); }
-.sitex-right { flex: 1 1 auto; min-width: 220px; min-height: 0; display: flex; flex-direction: column; background: var(--bg-panel, #fff); }
+.sitex-splitter {
+  flex: 0 0 10px;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  border: 0;
+}
+.sitex-splitter::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 4px; height: 42px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #d6e0ec;
+  transition: background-color .14s ease, height .14s ease;
+}
+.sitex-splitter:hover::before { background: var(--accent, #2563eb); height: 64px; }
+.sitex-right {
+  flex: 1 1 auto;
+  min-width: 220px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid rgba(214, 224, 236, .9);
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+  overflow: hidden;
+}
 
 /* ── 操作栏 ───────────────────────────────────────────────────────────── */
 .sitex-ops {
@@ -102,69 +169,81 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--border, #e3e6ea);
-  background: var(--bg-panel, #fff);
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef2f7;
+  background: #fff;
 }
 .sitex-op {
-  padding: 3px 9px;
-  border: 1px solid var(--border, #e3e6ea);
-  border-radius: 7px;
-  background: var(--bg-panel, #fff);
-  color: var(--text, #1f2328);
-  font-size: 11.5px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text, #334155);
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
 }
-.sitex-op:hover:not(:disabled) { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
-.sitex-op:disabled { opacity: 0.4; cursor: default; }
-.sitex-op.is-danger:hover:not(:disabled) { border-color: #dc2626; color: #dc2626; }
-.sitex-op.is-primary { border-color: var(--accent, #1e88e5); background: var(--accent, #1e88e5); color: #fff; font-weight: 600; }
-.sitex-op.is-primary:hover:not(:disabled) { color: #fff; opacity: 0.92; }
+.sitex-op:hover:not(:disabled) { background: #eef4ff; color: var(--accent, #2563eb); }
+.sitex-op:active:not(:disabled) { background: #e0ecff; }
+.sitex-op:disabled { opacity: .35; cursor: default; }
+.sitex-op.is-danger:hover:not(:disabled) { background: #fef2f2; color: #dc2626; }
+.sitex-op.is-primary { border-color: var(--accent, #2563eb); background: var(--accent, #2563eb); color: #fff; font-weight: 600; }
+.sitex-op.is-primary:hover:not(:disabled) { color: #fff; opacity: .92; }
+.sitex-new .sitex-op {
+  background: rgba(56, 132, 255, .1);
+  color: var(--accent, #2563eb);
+  font-weight: 600;
+}
 .sitex-op-fill { flex: 1 1 auto; }
 .sitex-new, .sitex-unit { position: relative; }
 .sitex-menu {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
-  z-index: 5;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid var(--border, #e3e6ea);
-  border-radius: 8px;
-  background: var(--bg-panel, #fff);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  z-index: 9;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .06);
   display: flex;
   flex-direction: column;
 }
-.sitex-menu.is-right { left: auto; right: 0; min-width: 210px; }
+.sitex-menu.is-right { left: auto; right: 0; min-width: 240px; }
 .sitex-menu > button {
   text-align: left;
-  padding: 5px 8px;
+  padding: 8px 11px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
-  font-size: 11.5px;
-  color: inherit;
+  font-size: 12.5px;
+  color: var(--text, #1f2937);
   cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
 }
-.sitex-menu > button:hover { background: var(--accent-weak, #e8f1fd); color: var(--accent, #1e88e5); }
+.sitex-menu > button:hover { background: #eef4ff; color: var(--accent, #2563eb); }
 
 /* ── 详细视图表头 ─────────────────────────────────────────────────────── */
 .sitex-head {
   flex: 0 0 auto;
   display: grid;
-  padding: 0 8px;
-  height: 26px;
+  padding: 0 12px;
+  height: 34px;
   align-items: center;
-  border-bottom: 1px solid var(--border, #e3e6ea);
-  background: var(--bg-panel-2, #f4f6f8);
+  border-bottom: 1px solid #eef2f7;
+  background: #f8fafc;
   font-size: 11px;
-  color: var(--text-muted, #6b7280);
+  font-weight: 600;
+  letter-spacing: .03em;
+  color: var(--text-muted, #64748b);
   position: sticky;
   top: 0;
 }
-.sitex-th { position: relative; display: flex; align-items: center; height: 100%; padding-right: 6px; }
+.sitex-th { position: relative; display: flex; align-items: center; height: 100%; padding-right: 8px; }
 .sitex-th-grip {
   position: absolute;
   right: 0;
@@ -173,71 +252,75 @@
   width: 6px;
   cursor: col-resize;
 }
-.sitex-th-grip:hover { background: var(--accent-weak, #e8f1fd); }
+.sitex-th-grip:hover { background: linear-gradient(90deg, transparent, rgba(56, 132, 255, .4)); }
 
 /* ── 行 ───────────────────────────────────────────────────────────────── */
-.sitex-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 6px; }
+.sitex-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 8px 10px; background: #fff; }
 .sitex-row {
   display: grid;
   align-items: center;
-  padding: 0 8px;
-  height: 26px;
-  font-size: 12px;
+  padding: 0 4px 0 6px;
+  height: 38px;
+  font-size: 12.5px;
   cursor: default;
   user-select: none;
-  border-radius: 4px;
+  border-radius: 8px;
+  transition: background-color .12s ease;
 }
-.sitex-row:hover { background: var(--accent-weak, #eef4fd); }
-.sitex-row.is-sel { background: var(--accent, #1e88e5); color: #fff; }
-.sitex-row.is-sel .sitex-cat, .sitex-row.is-sel .sitex-cell { color: #fff; }
-.sitex-row.is-previewing:not(.is-sel) { outline: 1px solid var(--accent, #1e88e5); outline-offset: -1px; }
-.sitex-row.is-up { color: var(--text-muted, #6b7280); }
-.sitex-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.sitex-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sitex-row:hover { background: #f3f7fd; }
+.sitex-row.is-sel { background: var(--accent, #2563eb); color: #fff; box-shadow: 0 2px 8px rgba(37, 99, 235, .22); }
+.sitex-row.is-sel .sitex-cell, .sitex-row.is-sel .sitex-name { color: #fff; }
+.sitex-row.is-sel .sitex-ico { background: rgba(255, 255, 255, .22); color: #fff; }
+.sitex-row.is-previewing:not(.is-sel) { background: #eef5ff; box-shadow: inset 0 0 0 1px rgba(56, 132, 255, .45); }
+.sitex-row.is-up { color: var(--text-muted, #64748b); height: 32px; }
+.sitex-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.sitex-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .sitex-ico {
   flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
-  border-radius: 4px;
-  background: var(--bg-panel-2, #eef0f3);
-  color: var(--text-muted, #6b7280);
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 7px;
+  background: #f1f5f9;
+  color: #64748b;
 }
-.sitex-ico.is-html { background: #e8f1fd; color: #1e88e5; }
-.sitex-ico.is-css { background: #e9f6ff; color: #0284c7; }
-.sitex-ico.is-js { background: #fff7e6; color: #b45309; }
-.sitex-ico.is-dir { background: #fef3c7; color: #b45309; }
-.sitex-favi { flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain; border-radius: 3px; }
-.sitex-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; color: var(--text-muted, #6b7280); }
-.sitex-cell.is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sitex-ico.is-html { background: #e0edff; color: #2563eb; }
+.sitex-ico.is-css { background: #e0f2fe; color: #0284c7; }
+.sitex-ico.is-js { background: #fef3c7; color: #b45309; font-size: 9px; }
+.sitex-ico.is-dir { background: #fff4d6; color: #d97706; font-size: 13px; }
+.sitex-favi { flex: 0 0 auto; width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
+.sitex-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; color: var(--text-muted, #64748b); }
+.sitex-cell.is-num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 4px; }
 .sitex-rename {
   flex: 1 1 auto;
   min-width: 0;
-  height: 20px;
-  padding: 0 4px;
-  border: 1px solid var(--accent, #1e88e5);
-  border-radius: 4px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1.5px solid var(--accent, #2563eb);
+  border-radius: 6px;
   font: inherit;
   color: var(--text, #1f2328);
   background: #fff;
+  box-shadow: 0 0 0 3px rgba(56, 132, 255, .15);
+  outline: none;
 }
-/* 路径撞名提示：两个页面落到同一个导出路径时，主进程会静默改成 xxx-2.html，
-   用户只会看到"我的链接怎么指向了另一个文件"，所以这里必须当场说出来。 */
+/* 路径撞名提示 */
 .sitex-warn {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 6px 14px;
   background: #fff7ed;
   color: #b45309;
   border-bottom: 1px solid #fed7aa;
   font-size: 11.5px;
 }
-.sitex-empty { padding: 18px 14px; color: var(--text-muted, #6b7280); font-size: 12px; }
+.sitex-empty { padding: 34px 16px; color: var(--text-muted, #94a3b8); font-size: 12.5px; text-align: center; }
 
 /* ── 右：预览 ─────────────────────────────────────────────────────────── */
 .sitex-pv-head {
@@ -245,88 +328,162 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--border, #e3e6ea);
-  background: var(--bg-panel, #fff);
+  height: 42px;
+  padding: 0 14px;
+  border-bottom: 1px solid #eef2f7;
+  background: #fff;
 }
-.sitex-pv-title { font-weight: 600; }
-.sitex-pv-path { color: var(--text-muted, #6b7280); font-size: 11px; font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.sitex-pv-title { font-weight: 600; font-size: 13px; color: var(--text, #1f2937); }
+.sitex-pv-path {
+  color: var(--text-muted, #64748b);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f4f7fb;
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+}
 .sitex-frame { flex: 1 1 auto; width: 100%; border: 0; background: #fff; }
-.sitex-pv-empty { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-muted, #6b7280); }
-.sitex-pv-empty-t { font-size: 13px; color: var(--text, #1f2328); }
-.sitex-pv-empty-s { font-size: 11.5px; max-width: 340px; line-height: 1.6; }
+.sitex-pv-empty {
+  flex: 1 1 auto;
+  margin: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-muted, #64748b);
+  border: 1.5px dashed #dbe4ef;
+  border-radius: 14px;
+  background:
+    radial-gradient(500px 220px at 50% 0%, rgba(56, 132, 255, .06), transparent 70%),
+    #fafcff;
+}
+.sitex-pv-empty::before {
+  content: '◫';
+  width: 56px; height: 56px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 16px;
+  font-size: 26px;
+  color: var(--accent, #2563eb);
+  background: rgba(56, 132, 255, .1);
+}
+.sitex-pv-empty-t { font-size: 14px; font-weight: 600; color: var(--text, #1f2937); max-width: 380px; line-height: 1.6; }
+.sitex-pv-empty-s { font-size: 12px; max-width: 360px; line-height: 1.65; color: var(--text-muted, #64748b); }
 
 /* ── 代办菜单（左下，可折叠 / 可拖高度） ─────────────────────────────── */
 .sitex-todo-wrap {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--border, #e3e6ea);
-  background: var(--bg-panel, #fff);
-  min-height: 26px;
+  border-top: 1px solid #eef2f7;
+  background: #fbfcfe;
+  min-height: 34px;
 }
 .sitex-todo-head {
-  flex: 0 0 26px;
+  flex: 0 0 34px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
+  gap: 8px;
+  padding: 0 12px;
   cursor: default;
 }
-.sitex-todo-grip { width: 26px; height: 4px; border-radius: 2px; background: var(--border, #e3e6ea); cursor: row-resize; }
-.sitex-todo-grip:hover { background: var(--accent, #1e88e5); }
-.sitex-todo-toggle { border: 0; background: none; font: inherit; font-size: 11.5px; color: var(--text-muted, #6b7280); cursor: pointer; padding: 0; }
-.sitex-todo-toggle:hover { color: var(--accent, #1e88e5); }
-.sitex-todo-body { overflow: auto; padding: 0 10px 10px; }
-.sitex-todo { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
-.sitex-todo-col { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
-.sitex-todo-col.is-wide { min-width: 300px; }
-.sitex-todo-col.is-muted { max-width: 320px; }
-.sitex-todo-title { font-size: 11.5px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
-.sitex-q {
-  width: 14px; height: 14px; border-radius: 50%;
-  border: 1px solid var(--border, #e3e6ea);
-  font-size: 9px; line-height: 12px; text-align: center;
-  color: var(--text-muted, #6b7280); cursor: help;
+.sitex-todo-grip { width: 34px; height: 4px; border-radius: 2px; background: #d6e0ec; cursor: row-resize; }
+.sitex-todo-grip:hover { background: var(--accent, #2563eb); }
+.sitex-todo-toggle { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--text, #334155); cursor: pointer; padding: 0; }
+.sitex-todo-toggle:hover { color: var(--accent, #2563eb); }
+.sitex-todo-body { overflow: auto; padding: 2px 14px 14px; }
+.sitex-todo { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 18px; align-items: start; }
+.sitex-todo-col {
+  display: flex; flex-direction: column; gap: 7px; min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+  background: #fff;
 }
-.sitex-todo-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.sitex-fav { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; background: var(--bg-panel-2, #f4f6f8); }
-.sitex-fav-path { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted, #6b7280); font-family: var(--mono, ui-monospace, Consolas, monospace); }
-.sitex-todo-hint { font-size: 11px; color: var(--text-muted, #6b7280); line-height: 1.5; }
-.sitex-dirs { display: flex; flex-direction: column; gap: 3px; }
+.sitex-todo-title { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; color: var(--text, #1f2937); }
+.sitex-q {
+  width: 15px; height: 15px; border-radius: 50%;
+  border: 1px solid #d6e0ec;
+  font-size: 9px; line-height: 13px; text-align: center;
+  color: var(--text-muted, #64748b); cursor: help;
+}
+.sitex-todo-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.sitex-fav { width: 20px; height: 20px; object-fit: contain; border-radius: 4px; background: #f4f7fb; }
+.sitex-fav-path { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-muted, #64748b); font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.sitex-todo-hint { font-size: 11px; color: var(--text-muted, #64748b); line-height: 1.55; }
+.sitex-dirs { display: flex; flex-direction: column; gap: 5px; }
 .sitex-dir-row { display: flex; align-items: center; gap: 8px; }
-.sitex-dir-label { flex: 0 0 84px; font-size: 11.5px; color: var(--text-muted, #6b7280); }
+.sitex-dir-label { flex: 0 0 86px; font-size: 12px; color: var(--text-muted, #64748b); }
 .sitex-dir-locked {
+  flex: 1;
   font-family: var(--mono, ui-monospace, Consolas, monospace);
   font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--bg-panel-2, #f4f6f8);
-  color: var(--text-muted, #6b7280);
-  border: 1px dashed var(--border, #e3e6ea);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f4f7fb;
+  color: var(--text-muted, #64748b);
+  border: 1px solid #e6edf6;
 }
 .sitex-dir-select, .sitex-dir-custom {
-  height: 22px;
-  min-width: 150px;
-  padding: 0 6px;
-  border: 1px solid var(--border, #e3e6ea);
-  border-radius: 6px;
+  flex: 1; min-width: 90px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #d6e0ec;
+  border-radius: 7px;
   font: inherit;
-  font-size: 11.5px;
-  background: var(--bg-panel, #fff);
-  color: var(--text, #1f2328);
+  font-size: 12px;
+  background: #fff;
+  color: var(--text, #1f2937);
 }
-.sitex-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; cursor: pointer; }
+.sitex-switch { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; }
+
+/* ── 进出场动画 ────────────────────────────────────────────────────────
+   用户：「进入多页面管理页面的动画和退出动画做好。」
+   全屏页进入：淡入 + 轻微上浮/放大；退出反过来（usePresence 撑住 200ms）。 */
+.sitex[data-state='open'] {
+  animation: bcSitexIn 260ms var(--ease-out, cubic-bezier(.2, .9, .25, 1)) both;
+}
+.sitex[data-state='closing'] {
+  animation: bcSitexOut 200ms var(--ease-in, cubic-bezier(.4, 0, 1, 1)) forwards;
+  pointer-events: none;
+}
+@keyframes bcSitexIn {
+  from { opacity: 0; transform: translateY(18px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcSitexOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(12px) scale(.99); }
+}
+html[data-bc-anim='off'] .sitex[data-state='open'],
+html[data-bc-anim='off'] .sitex[data-state='closing'] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sitex[data-state='open'], .sitex[data-state='closing'] { animation-duration: 1ms; }
+}
+
+/* 深色主题 */
+html[data-bc-dark] .sitex { background: linear-gradient(180deg, #10151f 0%, #0d121b 100%); }
+html[data-bc-dark] .sitex-top { background: rgba(23, 31, 45, .88); border-color: #263244; }
+html[data-bc-dark] .sitex-left, html[data-bc-dark] .sitex-right,
+html[data-bc-dark] .sitex-pv-head, html[data-bc-dark] .sitex-ops, html[data-bc-dark] .sitex-list { background: #161e2c; border-color: #263244; }
+html[data-bc-dark] .sitex-head { background: #1b2536; border-color: #263244; }
+html[data-bc-dark] .sitex-todo-wrap { background: #121a28; border-color: #263244; }
+html[data-bc-dark] .sitex-todo-col { background: #161e2c; border-color: #263244; }
+html[data-bc-dark] .sitex-row:hover { background: #1d2a3c; }
+html[data-bc-dark] .sitex-pv-empty { background: #121a28; border-color: #2c3a50; }
+html[data-bc-dark] .sitex-addr { background: #121a28; border-color: #2a374a; }
+html[data-bc-dark] .sitex-dir-locked, html[data-bc-dark] .sitex-dir-select, html[data-bc-dark] .sitex-dir-custom,
+html[data-bc-dark] .sitex-menu, html[data-bc-dark] .sitex-pv-path { background: #1b2536; border-color: #2a374a; color: #cbd5e1; }
+html[data-bc-dark] .sitex-tb, html[data-bc-dark] .sitex-op { color: #cbd5e1; }
 
 /* 手机 / 窄屏：左右改成上下（预览在下面），否则两边都挤成一条线 */
 @media (max-width: 720px) {
-  .sitex-main { flex-direction: column; }
-  .sitex-left { flex-basis: auto; min-height: 0; height: 55%; }
-  .sitex-splitter { width: 100%; height: 6px; flex: 0 0 6px; cursor: row-resize; border-left: 0; border-right: 0; border-top: 1px solid var(--border, #e3e6ea); border-bottom: 1px solid var(--border, #e3e6ea); }
-  .sitex-right { min-height: 160px; }
-  .sitex-todo { gap: 12px; }
-  .sitex-todo-col, .sitex-todo-col.is-wide { min-width: 100%; }
+  .sitex-top { flex-wrap: wrap; padding: 8px 10px; }
+  .sitex-main { flex-direction: column; padding: 8px; }
+  .sitex-left { flex-basis: auto; min-height: 0; height: 55%; min-width: 0; }
+  .sitex-splitter { display: none; }
+  .sitex-right { margin-top: 8px; min-height: 160px; }
+  .sitex-todo { grid-template-columns: 1fr; }
 }
-
-/* 注：本页刻意**没有任何动画**（全屏常驻，动了就是白白吃 GPU）；
-   所以这里不需要 prefers-reduced-motion 兜底，也就不需要 !important。 */

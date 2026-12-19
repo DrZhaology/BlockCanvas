@@ -127,8 +127,9 @@ async function main() {
   check('两个 HTML 都是完整独立的文档（不是一个片段）',
     fullDoc(idxHtml) && fullDoc(aboutHtml),
     JSON.stringify({ idx: fullDoc(idxHtml), about: fullDoc(aboutHtml) }));
-  check('导出目录里有工程副本（HTML + bcproj 双写没丢）',
-    readdirSync(OUT_DIR).some((f) => f.toLowerCase().endsWith('.bcproj')),
+  // v0.4.8：导出目录必须是干净的网站项目，不再往里面放 .bc-site.json / .bcproj 副本
+  check('导出目录是干净的网站项目（没有 .bc-site.json / .bcproj）',
+    !readdirSync(OUT_DIR).some((f) => /\.bc-site\.json$|\.bcproj$/i.test(f)),
     JSON.stringify(readdirSync(OUT_DIR)));
 
   // ── 两页共用一张图：素材只许拷一份 ────────────────────────────────────

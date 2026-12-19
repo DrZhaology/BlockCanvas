@@ -6,7 +6,8 @@
 // 和"弹目录对话框 + 记导出目录 + 起任务"是两件事，拆开后各自都好读。
 //
 // 三条行为（对应需求清单第 18 批 2.4~2.6，改之前先读）：
-//   1. **覆盖 = 按清单删**：导出目录里写 `.bc-site.json`（本次写出的相对路径），
+//   1. **覆盖 = 按工程里的清单删**（v0.4.8）：导出清单存进工程文件（scene.site.lastExportFiles），
+//      导出目录本身保持干净（不再写 `.bc-site.json` / `.bcproj`）；
 //      下次导出只删清单里的文件，再清掉因此变空的目录 —— 用户自己放的文件绝不动。
 //   2. **素材按页算相对路径**：页面进了子目录，引用要写 `../assets/x.png`。
 //   3. **同名文件区分归属**：上一次导出写过的同名文件直接覆盖；清单里没有的（= 用户自己的）
@@ -20,7 +21,7 @@ import {
   type AssetKind, type SiteConfig, type SiteFile
 } from '../shared/siteMap';
 
-/** 导出目录里的"我方文件清单"文件名 */
+/** 旧版本留在导出目录里的"我方文件清单"文件名（只读兼容，新版不再写；遇到会顺手清掉） */
 const SITE_MANIFEST = '.bc-site.json';
 
 function readSiteManifest(outDir: string): string[] {
@@ -33,8 +34,7 @@ function readSiteManifest(outDir: string): string[] {
 }
 
 /** 删掉上次导出写过的文件（只删清单内、且确实在 outDir 里面的） */
-function cleanPreviousExport(outDir: string): { deleted: number; known: Set<string> } {
-  const files = readSiteManifest(outDir);
+function cleanPreviousExport(outDir: string, files: string[]): { deleted: number; known: Set<string> } {
   const known = new Set(files);
   let deleted = 0;
   for (const rel of files) {
@@ -73,6 +73,19 @@ function pruneEmptyDirs(dir: string, keep = dir): void {
       if (readdirSync(dir).length === 0) rmdirSync(dir);
     } catch { /* 忽略 */ }
   }
+}
+
+/**
+ * v0.4.8：按清单清理某个目录里"上次导出写过的文件"。
+ * 给「切换导出文件夹 → 是否清除旧文件夹内容」用：只删清单里的相对路径，
+ * 绝不整目录删除（用户自己放进去的文件必须完好）。
+ */
+export function cleanExportedFiles(outDir: string, files: string[]): number {
+  const { deleted } = cleanPreviousExport(outDir, files);
+  if (deleted > 0) {
+    try { pruneEmptyDirs(outDir); } catch { /* 忽略 */ }
+  }
+  return deleted;
 }
 
 /** 扩展名 → 素材种类（决定 `assetByKind` 时的子目录） */
@@ -171,6 +184,11 @@ export interface SiteWriteArgs {
   site: SiteConfig;
   /** false = 不清理上次导出的文件 */
   clean: boolean;
+  /**
+   * 上次导出写过的相对路径（文件 + 目录）。由渲染层从工程 `scene.site.lastExportFiles`
+   * 传进来；没传时兼容读旧导出目录里的 `.bc-site.json`（读完顺手删掉它）。
+   */
+  previousFiles?: string[];
   pages: SiteOutPage[];
   /**
    * 结构里的非页面文件（第 20 批）：css / js / 空文件夹。
@@ -183,8 +201,6 @@ export interface SiteWriteArgs {
   files?: SiteFile[];
   /** 进度回调（接到主进程任务条上） */
   onProgress?: (p: { detail?: string; pct?: number; total?: number }) => void;
-  /** 顺手存工程副本（返回落盘路径，空串 = 没存） */
-  writeProjectCopy?: (outDir: string) => string;
 }
 
 export interface SiteWriteResult {
@@ -198,15 +214,21 @@ export interface SiteWriteResult {
   crossDrive: number;
   cleaned: number;
   inlined: number;
-  projectPath: string;
+  /** 本次写出（并记进工程）的相对路径清单 —— 下次导出靠它清理 */
+  manifestFiles: string[];
 }
 
 export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteResult> {
-  const { outDir, projectDir, projectName, site, clean, pages, files, onProgress, writeProjectCopy } = args;
+  const { outDir, projectDir, site, clean, pages, files, onProgress } = args;
   mkdirSync(outDir, { recursive: true });
 
   /** 上次导出写过的相对路径（"覆盖旧内容"只删这些） */
-  const previous = clean ? cleanPreviousExport(outDir) : { deleted: 0, known: new Set<string>() };
+  let prevFiles = Array.isArray(args.previousFiles) ? args.previousFiles.slice() : [];
+  if (prevFiles.length === 0) prevFiles = readSiteManifest(outDir);
+  if (existsSync(join(outDir, SITE_MANIFEST))) {
+    try { rmSync(join(outDir, SITE_MANIFEST), { force: true }); } catch { /* 清不掉不挡导出 */ }
+  }
+  const previous = clean ? cleanPreviousExport(outDir, prevFiles) : { deleted: 0, known: new Set<string>() };
   if (previous.deleted > 0) onProgress?.({ detail: `已清理上次导出的 ${previous.deleted} 个文件…`, pct: 3 });
 
   /** 本次写出的相对路径（最后写成清单） */
@@ -346,28 +368,10 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
     }
   }
 
-  // ③ 工程副本（老行为保留：HTML + bcproj 双写）
-  let savedProject = '';
-  if (writeProjectCopy) {
-    onProgress?.({ detail: '正在保存工程副本…', pct: 94 });
-    try { savedProject = writeProjectCopy(outDir); } catch { /* 失败不影响网页导出 */ }
-  }
-
-  // ④ prune + 写清单（顺序：先清空目录再写清单；清单本身不列进自己的 files）
+  // ③ prune（清单由渲染层写回工程，不再往导出目录写 .bc-site.json）
   try {
     if (previous.deleted > 0) pruneEmptyDirs(outDir);
   } catch { /* 忽略 */ }
-  try {
-    const manifest = {
-      version: 1,
-      generatedAt: new Date().toISOString(),
-      project: projectName,
-      assetDir: site.assetDir,
-      includeAssets: site.includeAssets,
-      files: [...new Set(writtenRel)].sort()
-    };
-    writeFileSync(join(outDir, SITE_MANIFEST), JSON.stringify(manifest, null, 2), 'utf-8');
-  } catch { /* 清单元信息失败不影响导出 */ }
 
   return {
     // 页面在前、结构文件在后：界面的 "N 个页面" 只数 `.html`（见 siteExport 的收尾提示）
@@ -377,6 +381,6 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
     crossDrive,
     cleaned: previous.deleted,
     inlined: inlineByRef.size,
-    projectPath: savedProject
+    manifestFiles: [...new Set(writtenRel)].sort()
   };
 }

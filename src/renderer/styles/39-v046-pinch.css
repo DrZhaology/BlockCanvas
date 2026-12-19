@@ -26,3 +26,16 @@
   will-change: transform;
 }
 
+/* ── v0.4.8 拆轴：触摸设备不论横屏竖屏，画布手势都归手势层 ────────────────────
+   用户原话：「检测竖屏横屏和触屏还是鼠标应该是分开的，适配一下横屏的时候也能用触屏操作」。
+   以前上面几条都只挂 `data-shell='stack'`，所以平板/触摸笔记本**横放**时：
+   手指一滑是浏览器原生滚动、双指被浏览器拿去缩放页面（和我们抢同一批 pointer 事件）。
+   `data-touch='1'` = "这台机器有手指"（lib/inputMode.ts 的 touchCapableNow），与宽度无关。
+   ⚠ 只影响触摸：`touch-action` 管不到滚轮，鼠标/触控板在横屏下照旧原生滚动、Ctrl+滚轮缩放。 */
+.app[data-touch='1'] .canvas-wrap {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.app[data-touch='1'] .canvas[style*='--bc-canvas-k'] {
+  will-change: transform;
+}

@@ -281,15 +281,18 @@ async function main() {
   check('结构里的 css / js / 空文件夹写进了导出目录（styles/main.css、scripts/app.js、styles/components 目录）',
     structOnDisk.css && structOnDisk.js && structOnDisk.folderEntries === 0, JSON.stringify(structOnDisk));
 
-  // ── ⑬ 写出"我方文件清单"（.bc-site.json，用于下次覆盖清理）─────────────────────
-  const manifestPath = join(OUT_DIR, '.bc-site.json');
-  const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf-8')) : null;
-  check('写出"我方文件清单"（.bc-site.json 含 pages/about.html 与 styles/main.css）',
-    Boolean(manifest) && Array.isArray(manifest.files)
-    && manifest.files.includes('pages/about.html')
-    && manifest.files.includes('styles/main.css')
-    && manifest.files.includes('assets/images/pic.png'),
-    JSON.stringify(manifest && manifest.files));
+  // ── ⑬ v0.4.8：导出目录是干净的网站项目；清单存进工程文件（scene.site.lastExportFiles）──
+  const manifest = await win.evaluate(() => window.__sceneStore.getState().scene.site?.lastExportFiles || []);
+  const outTop = readdirSync(OUT_DIR);
+  check('导出目录干净：没有 .bc-site.json，也没有 .bcproj 工程副本',
+    !existsSync(join(OUT_DIR, '.bc-site.json')) && !outTop.some((f) => f.toLowerCase().endsWith('.bcproj')),
+    JSON.stringify(outTop));
+  check('导出清单存在工程里（scene.site.lastExportFiles 含 pages/about.html / styles/main.css / assets/images/pic.png）',
+    Array.isArray(manifest)
+    && manifest.includes('pages/about.html')
+    && manifest.includes('styles/main.css')
+    && manifest.includes('assets/images/pic.png'),
+    JSON.stringify(manifest));
 
   // ── ⑭ 第二次导出：上一次写过、这次没写的文件要被清掉 ─────────────────────────
   //    做法：把关于页改回 about.html（离开 pages 目录）后再导出 →
@@ -309,13 +312,13 @@ async function main() {
 
   // ── ⑮ 素材一律强制带出、绝不内联（第 20 批取消了"要不要导出素材"的提问）──────────
   const idxHtml2 = existsSync(idxPath) ? readFileSync(idxPath, 'utf-8') : '';
-  const manifest2 = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf-8')) : null;
+  const manifest2 = await win.evaluate(() => window.__sceneStore.getState().scene.site?.lastExportFiles || []);
   check('素材被强制带出、且没有内联成 data URI（第 20 批不再询问）',
     idxHtml2.includes('src="assets/images/pic.png"')
     && !idxHtml2.includes('data:image/png;base64,')
     && existsSync(assetPath)
-    && Array.isArray(manifest2?.files) && manifest2.files.includes('assets/images/pic.png'),
-    `len=${idxHtml2.length} manifest=${JSON.stringify(manifest2 && manifest2.files)}`);
+    && Array.isArray(manifest2) && manifest2.includes('assets/images/pic.png'),
+    `len=${idxHtml2.length} manifest=${JSON.stringify(manifest2)}`);
 
   // ── ⑯ 窄屏（手机端原型尺寸）：仍然是整屏、顶栏不横向溢出 ────────────────────
   await app.evaluate(({ BrowserWindow }) => {

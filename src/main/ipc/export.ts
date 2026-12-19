@@ -23,7 +23,7 @@ import { showSaveDialog, showOpenDialog } from './context';
 // —— 与渲染层、单测共用同一份纯逻辑（src/shared/siteMap.ts）
 import { normalizeRelPath, normalizeSiteFiles, siteOf, type SiteConfig, type SiteFile } from '../../shared/siteMap';
 // v0.4.7 第 18 批：写盘逻辑（清单式覆盖 / 素材落位 / 逐页相对路径）拆到 siteWriter.ts
-import { writeSiteFolder } from '../siteWriter';
+import { writeSiteFolder, cleanExportedFiles } from '../siteWriter';
 
 // ── 导出目录记忆（data/export-dirs.json） ────────────────────────────────
 function exportDirsPath(): string {
@@ -174,13 +174,15 @@ export function registerExportIpc(): void {
     files?: SiteFile[];
     /** 覆盖旧导出（默认 true） */
     clean?: boolean;
+    /** v0.4.8：上次导出清单（工程文件里存的）：只清这些相对路径 */
+    previousFiles?: string[];
     /**
      * 已经绑定过的导出文件夹（v0.4.7 第 18 批）。
      * 给了就直接写这里、**不再弹目录对话框** —— 用户口径：「绑定一个文件夹以后导出就直接覆盖」。
      */
     outDir?: string;
   }) => {
-    const { html, scene, projectName = '我的网页', projectPath = '' } = payload || ({} as never);
+    const { html, projectName = '我的网页', projectPath = '' } = payload || ({} as never);
     const key = String(projectPath || projectName || '').trim();
 
     // ① 先定导出目录：自动化环境变量优先，否则问用户
@@ -250,22 +252,11 @@ export function registerExportIpc(): void {
         projectName,
         site,
         clean: payload?.clean !== false,
+        previousFiles: Array.isArray(payload?.previousFiles) ? payload.previousFiles.map(String) : undefined,
         pages: pageList,
         // 再归一化一次：IPC 的另一端可能是旧探针 / 插件，路径不能直接信（`..` 会写出根外）
         files: normalizeSiteFiles(payload?.files),
-        onProgress: (patch) => updateManualTask(task.id, patch),
-        writeProjectCopy: (destDir: string) => {
-          // 场景里的相对写法是相对**源工程目录**的（srcAbs 优先，这里只是兜底）
-          const c = collectSceneAssets(scene, { projectDir: projectPath ? join(projectPath, '..') : destDir });
-          const projPath = join(destDir, `${projectName}.bcproj`);
-          const w = writeProject(projPath, {
-            name: projectName,
-            scene: c.scene,
-            assets: c.assets,
-            meta: { elementCount: countNodes((scene as { root?: unknown })?.root) }
-          });
-          return w.ok ? projPath : '';
-        }
+        onProgress: (patch) => updateManualTask(task.id, patch)
       });
       rememberExportDir(key, outDir);
       finishManualTask(task.id, {
@@ -284,7 +275,7 @@ export function registerExportIpc(): void {
         files: r.files,
         copied: r.copied,
         crossDrive: r.crossDrive,
-        projectPath: r.projectPath,
+        manifestFiles: r.manifestFiles,
         cleaned: r.cleaned,
         inlined: r.inlined
       };
@@ -319,5 +310,17 @@ export function registerExportIpc(): void {
     });
     if (res.canceled || !res.filePaths?.[0]) return { ok: false, canceled: true };
     return { ok: true, dir: res.filePaths[0] };
+  });
+
+  /** v0.4.8：切换导出文件夹时，按工程里的上次导出清单清理旧文件夹里的导出文件 */
+  ipcMain.handle('export:clean-files', async (_evt, payload: { dir?: string; files?: string[] } | undefined) => {
+    try {
+      const dir = String(payload?.dir ?? '').trim();
+      const files = Array.isArray(payload?.files) ? payload.files.map(String) : [];
+      if (!dir || files.length === 0) return { ok: true, cleaned: 0 };
+      return { ok: true, cleaned: cleanExportedFiles(dir, files) };
+    } catch (e) {
+      return { ok: false, cleaned: 0, error: (e as Error).message };
+    }
   });
 }

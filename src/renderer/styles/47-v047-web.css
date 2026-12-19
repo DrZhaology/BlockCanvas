@@ -79,12 +79,30 @@
 .web-menu-item.is-disabled:hover { background: transparent; }
 .web-menu-item.is-disabled .web-menu-keys { opacity: .75; }
 .web-menu-sep { height: 1px; margin: 5px 8px; background: var(--border, #e5e7eb); }
+/* v0.4.8「功能」菜单：两个小节（页面功能 / 高级功能）+ 无可进入入口时的灰字提示 */
+.web-menu-heading {
+  padding: 5px 12px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--text-muted, #64748b);
+  user-select: none;
+}
+.web-menu-note {
+  padding: 4px 12px 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted, #94a3b8);
+  cursor: default;
+}
 
 html[data-bc-dark] .web-menu-pop { background: #1b2231; border-color: #2a3444; }
 html[data-bc-dark] .web-menu-item { color: #e8edf6; }
 html[data-bc-dark] .web-menu-keys { color: #9b9da3; }
 html[data-bc-dark] .web-menu-item.is-disabled { color: #6f7787; }
 html[data-bc-dark] .web-menu-sep { background: #2a3444; }
+html[data-bc-dark] .web-menu-heading,
+html[data-bc-dark] .web-menu-note { color: #8792a5; }
 
 /* ── 网页版数据面板（设置页里那一节） ─────────────────────────────────────── */
 .webdata-grid {

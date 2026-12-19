@@ -96,6 +96,40 @@ async function main() {
   });
   await sleep(500);
 
+  // ── ⓪ v0.4.8：顶部标题栏「功能」菜单 → 网站结构（多页项目专属入口）──────────────
+  await win.locator('.bc-titlebar-menu-btn', { hasText: '功能' }).click();
+  await sleep(350);
+  const featureMenu = await win.evaluate(() => {
+    const pop = document.querySelector('.web-menu-pop');
+    if (!pop) return null;
+    return {
+      headings: [...pop.querySelectorAll('.web-menu-heading')].map((x) => (x.textContent || '').trim()),
+      items: [...pop.querySelectorAll('.web-menu-item')].map((x) => (x.textContent || '').trim()),
+      seps: pop.querySelectorAll('.web-menu-sep').length
+    };
+  });
+  check('标题栏「功能」菜单分两节（页面功能 / 分隔线 / 高级功能），多页项目有「网站结构」入口',
+    Boolean(featureMenu) && featureMenu.headings.includes('页面功能') && featureMenu.headings.includes('高级功能')
+      && featureMenu.items.includes('网站结构') && featureMenu.seps >= 1,
+    JSON.stringify(featureMenu));
+  await win.locator('.web-menu-pop .web-menu-item', { hasText: '网站结构' }).click();
+  await win.waitForSelector('.sitex', { timeout: 10000 });
+  await sleep(420);
+  const siteAnim = await win.evaluate(() => ({
+    state: document.querySelector('.sitex')?.getAttribute('data-state') || '',
+    anim: getComputedStyle(document.querySelector('.sitex')).animationName
+  }));
+  check('「功能 → 网站结构」打开全屏页，并且带进场动画',
+    siteAnim.state === 'open' && /bcSitexIn/.test(siteAnim.anim), JSON.stringify(siteAnim));
+  await win.locator('.sitex-back').click();
+  await sleep(60);
+  const closing = await win.evaluate(() => ({
+    present: Boolean(document.querySelector('.sitex')),
+    state: document.querySelector('.sitex')?.getAttribute('data-state') || ''
+  }));
+  await win.waitForSelector('.sitex', { state: 'detached', timeout: 5000 });
+  check('退出全屏页有退场动画（closing 态撑到动画播完才卸载）', closing.present && closing.state === 'closing', JSON.stringify(closing));
+
   // ── ① 入口（多页卡片栏那颗按钮，第 18 批就有，本轮不变）→ 全屏页 ──────────────
   const entry = await win.evaluate(() => {
     const b = document.querySelector('.page-cards-site');
@@ -351,6 +385,32 @@ async function main() {
     preview.hasFrame && preview.srcdocLen > 100 && preview.emptyState === false
     && preview.path === 'index.html' && preview.previewingRow === true,
     JSON.stringify(preview));
+
+  /**
+   * ⑬b v0.4.8 真机反馈：「好像只能预览第一个页面，别的页面无法预览」。
+   * 根因是预览用了 `sceneAtPage()` —— 目标正好是**当前活动页**时它返回 null。
+   * 这里两页都要能预览：活动页 + 非活动页。
+   */
+  const previewOf = async (name) => {
+    await win.locator('.sitex-row.is-page', { hasText: name }).first().dblclick();
+    await sleep(700);
+    return win.evaluate(() => ({
+      len: (document.querySelector('.sitex-frame')?.getAttribute('srcdoc') || '').length,
+      path: (document.querySelector('.sitex-pv-path')?.textContent || '').trim(),
+      title: (document.querySelector('.sitex-pv-title')?.textContent || '').trim()
+    }));
+  };
+  const activePageName = await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    const p = (st.scene.pages || []).find((x) => x.id === st.scene.activePageId);
+    return p?.path || '';
+  });
+  const pvActive = await previewOf(activePageName);
+  const otherName = activePageName === 'index.html' ? 'about.html' : 'index.html';
+  const pvOther = await previewOf(otherName);
+  check('每一页都能预览（活动页 + 非活动页都能出 iframe，不会有一页空白）',
+    pvActive.len > 100 && pvOther.len > 100 && pvActive.path === activePageName && pvOther.path === otherName,
+    JSON.stringify({ activePageName, pvActive, pvOther }));
 
   // ── ⑭ 键盘隔离：站点页开着的 Ctrl+A / Delete 不碰画布 ────────────────────────
   //    先确保画布上确实"有东西被选中"——不然"没被删"这件事可能只是因为本来就没选中，

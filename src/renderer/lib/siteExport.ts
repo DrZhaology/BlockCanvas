@@ -20,9 +20,10 @@ import { appAlert } from '@lib/appConfirm';
 import { bcImgRef } from '@lib/bcImgRef';
 import { exportHTML, type ExportHead } from '@lib/exporter';
 import { showToast } from '@lib/toast';
+import { useExportProgress } from './exportProgress';
 import { useScene } from '@store/sceneStore';
 import { useTabStore } from '@store/tabStore';
-import { collectPages, pageCount } from '@shared/scenePages';
+import { collectPages, pageCount, activePageOf } from '@shared/scenePages';
 import { siteOf, rewritePageLinks, pageExportPath, type SiteConfig, type SitePageLike } from '@shared/siteMap';
 
 export interface SiteExportResult {
@@ -33,7 +34,7 @@ export interface SiteExportResult {
   copied?: number;
   inlined?: number;
   cleaned?: number;
-  projectPath?: string;
+  manifestFiles?: string[];
   /** 本次导出的页面数（提示文案用） */
   pageCount?: number;
   error?: string;
@@ -79,6 +80,31 @@ function iconRefOf(icon: string | undefined | null): string | undefined {
   return (bcImgRef(s) || '').replace(/\)/g, '%29') || undefined;
 }
 
+/**
+ * 某一页的导出 `<head>`（v0.4.8 抽出，供网站结构预览与 Ctrl+P 预览共用）。
+ * 口径与整站导出一致：title 缺省用页名、description 空则不写、favicon 本页优先再全局。
+ */
+export function exportHeadOfPage(
+  scene: ReturnType<typeof useScene.getState>['scene'],
+  pageId?: string
+): ExportHead {
+  const site = siteOf(scene);
+  const pages = collectPages(scene);
+  const p = (pageId ? pages.find((x) => x.id === pageId) : undefined) || activePageOf(scene) || pages[0];
+  return {
+    title: p?.title || p?.name,
+    description: p?.desc,
+    iconHref: iconRefOf(p?.icon || site.globalIcon)
+  };
+}
+
+/** 两个目录是否同一个（Windows 大小写 / 斜杠都不敏感） */
+export function sameExportDir(a: string | undefined, b: string | undefined): boolean {
+  const norm = (s: string | undefined) => String(s ?? '').trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const x = norm(a);
+  return x !== '' && x === norm(b);
+}
+
 /** 这一页最终的导出 HTML（含 `<head>` 三件套 + a 标签重写） */
 function pageHtml(
   scene: ReturnType<typeof useScene.getState>['scene'],
@@ -100,6 +126,25 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
   const scene = useScene.getState().scene;
   const tab = useTabStore.getState().tabs.find((t) => t.id === useTabStore.getState().activeTabId);
   const site: SiteConfig = siteOf(scene);
+  const progress = useExportProgress.getState();
+  progress.begin(`正在导出《${tab?.name || '我的网页'}》`);
+  let offTasks: (() => void) | null = null;
+  if (typeof window !== 'undefined' && typeof window.bc?.onTasksChanged === 'function') {
+    offTasks = window.bc.onTasksChanged((list) => {
+      const t = list.find((x) => x.kind === 'export' && x.status === 'running');
+      if (t) {
+        useExportProgress.getState().patch({
+          detail: String(t.detail || '正在写入文件…'),
+          pct: 30 + Math.round((Number(t.pct) || 0) * 0.65)
+        });
+      }
+    });
+  }
+  const closeProgress = async (delay = 0) => {
+    if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    if (offTasks) { try { offTasks(); } catch { /* ignore */ } offTasks = null; }
+    useExportProgress.getState().close();
+  };
   const pages: SitePageLike[] = collectPages(scene).map((p) => ({
     id: p.id,
     name: p.name,
@@ -142,14 +187,26 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
   }
   const headOf = (pageId: string | undefined): ExportHead | undefined => heads.get(pageId ?? '');
 
-  const payloadPages = list.length > 1
-    ? list.map((p, i) => ({
-      id: p.id,
-      path: pages[i]?.path ?? pageExportPath(p),
-      html: pageHtml(scene, p.root, p.id, pages, headOf(p.id))
-    }))
-    : undefined;
-  const first = exportHTML(scene);
+  let payloadPages: { id: string; path: string; html: string }[] | undefined;
+  if (list.length > 1) {
+    payloadPages = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const p = list[i];
+      payloadPages.push({
+        id: p.id,
+        path: pages[i]?.path ?? pageExportPath(p),
+        html: pageHtml(scene, p.root, p.id, pages, headOf(p.id))
+      });
+      useExportProgress.getState().patch({
+        detail: `正在生成页面 ${i + 1}/${list.length}：${p.name}`,
+        pct: 4 + Math.round(((i + 1) / list.length) * 26)
+      });
+      // 让出一帧，进度弹窗才能真的动起来（大项目逐页生成不会把界面冻住）
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  const first = exportHTML(scene, exportHeadOfPage(scene));
+  useExportProgress.getState().patch({ detail: '正在写入文件…', pct: 32 });
 
   const res = await window.bc.exportSite({
     html: payloadPages
@@ -160,6 +217,10 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
     projectPath: tab?.filePath || '',
     site: { ...site, includeAssets },
     clean: true,
+    // 上次导出清单存在工程里（不再写 .bc-site.json）；只有目录没换才按它清旧文件
+    ...((opts.outDir || site.exportDir) && sameExportDir(site.lastExportDir, opts.outDir || site.exportDir)
+      ? { previousFiles: site.lastExportFiles }
+      : {}),
     // 结构里的 css / js / 空文件夹（第 20 批）：主进程照这份清单建文件 / 建目录，
     // 并记进 `.bc-site.json`，下次导出能按清单清掉（见 siteWriter 的 recordDir）
     files: site.files,
@@ -167,16 +228,31 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
     ...(payloadPages ? { pages: payloadPages } : {})
   });
 
-  if (res.canceled) return { ok: false, canceled: true };
+  if (res.canceled) {
+    await closeProgress();
+    return { ok: false, canceled: true };
+  }
   if (!res.ok) {
+    useExportProgress.getState().patch({ phase: 'error', error: res.error || '未知错误', detail: '导出失败：' + (res.error ?? '未知错误') });
+    await closeProgress(500);
     await appAlert('导出失败：' + (res.error ?? '未知错误'), '导出失败');
     return { ok: false, error: res.error };
   }
 
+  useExportProgress.getState().patch({
+    phase: 'done',
+    pct: 100,
+    detail: `已导出到 ${res.outDir ?? ''}`
+  });
+  // 完成态停留一下：小项目导得很快，不留一会儿用户什么都看不见
+  await closeProgress(420);
+
   // ③ 记回工程：绑定目录 + 素材策略（下次直接覆盖导出）
   useScene.getState().setSite({
     ...(res.outDir ? { exportDir: res.outDir } : {}),
-    includeAssets
+    includeAssets,
+    ...(res.outDir ? { lastExportDir: res.outDir } : {}),
+    lastExportFiles: res.manifestFiles ?? []
   });
 
   // ④ 收尾提示（与前几批一致的"导出成功"卡片）
@@ -206,7 +282,6 @@ export async function exportSiteFolder(opts: SiteExportOptions = {}): Promise<Si
       ? `\n素材：${res.copied ?? 0} 个，放在 ${site.assetDir}/`
       : `\n素材：已内联进网页（${res.inlined ?? 0} 个）`)
     + (res.cleaned ? `\n\n已清理上次导出的 ${res.cleaned} 个旧文件。` : '')
-    + (res.projectPath ? `\n工程副本：${res.projectPath}` : '')
     + '\n\n这个工程以后导出会直接覆盖这个文件夹。' + warn,
     '导出成功'
   );

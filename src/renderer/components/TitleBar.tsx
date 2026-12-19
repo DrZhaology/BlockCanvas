@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import logoUrl from '@renderer/assets/logo.svg';
-import { menuGroupsFor, type MenuGroupView } from '@lib/webMenu';
+import { menuGroupsFor, type MenuGroupView, type MenuAction } from '@lib/webMenu';
 import { usePresence } from '@lib/motion';
 import { useMenuTrigger } from '@lib/menuPrefs';
+import { useScene } from '@store/sceneStore';
+import { useTabStore } from '@store/tabStore';
+import { pageCount } from '@shared/scenePages';
 
 // ============================================================================
 // BlockCanvas · 自绘窗口标题栏（v0.4.6，v0.4.7 第 14 批重做菜单）
@@ -31,7 +34,6 @@ import { useMenuTrigger } from '@lib/menuPrefs';
 //   4. 菜单"关闭"要等动画播完，但**再次展开必须取消出场** —— 这是 usePresence 的职责。
 // ============================================================================
 
-const MENUS = menuGroupsFor('desktop').map((g) => ({ id: g.id, label: g.label }));
 const MENU_VIEW_DESKTOP: MenuGroupView[] = menuGroupsFor('desktop');
 const MENU_VIEW_WEB: MenuGroupView[] = menuGroupsFor('web');
 
@@ -76,7 +78,45 @@ export function TitleBar() {
    */
   const trigger = useMenuTrigger();
 
-  const view = hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB;
+  /**
+   * v0.4.8：「功能」菜单（用户："最上方的按钮，也就是 5 个按钮那个大方，新增一个'功能'按钮，
+   * 放置当前可以进入的入口，按钮始终显示，如果没有可以进入的功能页面，那么显示一段提示。
+   * 现在给多页面项目加入一个'网站结构'的按钮。菜单分成两个部分，上方是页面功能，中间分割线，
+   * 下方定义为高级功能，但是目前没有制作和规划，先留空。"）
+   */
+  const livePages = useScene((s) => pageCount(s.scene));
+  const activeTabKind = useTabStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.kind ?? null);
+  const canOpenSite = livePages > 1 && activeTabKind !== 'snapshot';
+  const featureGroup: MenuGroupView = useMemo(() => {
+    const openSite: MenuAction = {
+      label: '网站结构',
+      hint: '管理多页项目的页面路径与素材目录，并预览每一页',
+      disabled: false,
+      fire: () => { window.dispatchEvent(new CustomEvent('bc:open-sitemap')); }
+    };
+    const noFeature: MenuAction = {
+      label: '当前没有可进入的功能页面',
+      hint: '把项目转为多页项目后，这里会出现「网站结构」入口',
+      disabled: true,
+      note: true,
+      fire: () => {}
+    };
+    return {
+      id: 'features',
+      label: '功能',
+      actions: [
+        { label: '页面功能', disabled: true, heading: true, fire: () => {} },
+        ...(canOpenSite ? [openSite] : [noFeature]),
+        { label: '', sep: true, disabled: true, fire: () => {} },
+        { label: '高级功能', disabled: true, heading: true, fire: () => {} }
+      ]
+    };
+  }, [canOpenSite]);
+  const view = useMemo(
+    () => [...(hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB), featureGroup],
+    [hasWin, featureGroup]
+  );
+  const menus = useMemo(() => view.map((g) => ({ id: g.id, label: g.label })), [view]);
   const group = openId ? view.find((g) => g.id === openId) ?? null : null;
   const presence = usePresence(Boolean(group));
   /**
@@ -121,13 +161,13 @@ export function TitleBar() {
   /** 真正展开某个菜单（用按钮的实测矩形定位，弹层贴左、必要时向左夹取） */
   const openMenu = useCallback((id: string) => {
     clearTimers();
-    const idx = MENUS.findIndex((m) => m.id === id);
+    const idx = menus.findIndex((m) => m.id === id);
     const btn = idx >= 0 ? btnRefs.current[idx] : null;
     const r = btn?.getBoundingClientRect();
     setPos({ left: r ? Math.round(r.left) : 8, top: r ? Math.round(r.bottom + 2) : 40 });
     setActiveIdx(-1);
     setOpenId(id);
-  }, [clearTimers]);
+  }, [clearTimers, menus]);
 
   const closeMenu = useCallback(() => {
     clearTimers();
@@ -221,9 +261,9 @@ export function TitleBar() {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       // 在菜单之间横移（Windows 上真正习惯这个）
       e.preventDefault();
-      const cur = MENUS.findIndex((m) => m.id === group.id);
-      const next = (cur + (e.key === 'ArrowRight' ? 1 : MENUS.length - 1)) % MENUS.length;
-      const id = MENUS[next].id;
+      const cur = menus.findIndex((m) => m.id === group.id);
+      const next = (cur + (e.key === 'ArrowRight' ? 1 : menus.length - 1)) % menus.length;
+      const id = menus[next].id;
       openMenu(id);
       btnRefs.current[next]?.focus();
     }
@@ -232,7 +272,7 @@ export function TitleBar() {
   const onMenuKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number, id: string) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const next = (idx + (e.key === 'ArrowRight' ? 1 : MENUS.length - 1)) % MENUS.length;
+      const next = (idx + (e.key === 'ArrowRight' ? 1 : menus.length - 1)) % menus.length;
       btnRefs.current[next]?.focus();
       return;
     }
@@ -256,7 +296,7 @@ export function TitleBar() {
 
       {/* 菜单：桌面端与网页版同一套自绘弹层（悬停展开 / 关闭动画 / 快捷键提示一致） */}
       <nav className="bc-titlebar-menu" role="menubar" aria-label="主菜单" onMouseLeave={scheduleClose}>
-        {MENUS.map((m, i) => (
+        {menus.map((m, i) => (
           <button
             key={m.id}
             ref={(el) => { btnRefs.current[i] = el; }}
@@ -288,6 +328,8 @@ export function TitleBar() {
         >
           {shown.actions.map((it, k) => (
             it.sep ? <div key={'sep' + k} className="web-menu-sep" /> : (
+              it.heading ? <div key={'hd' + k} className="web-menu-heading">{it.label}</div> : (
+                it.note ? <div key={'nt' + k} className="web-menu-note" title={it.hint || undefined}>{it.label}</div> : (
               <button
                 key={it.label}
                 type="button"
@@ -303,6 +345,8 @@ export function TitleBar() {
                 <span className="web-menu-label">{it.label}</span>
                 {it.keys && <span className="web-menu-keys">{it.keys}</span>}
               </button>
+                )
+              )
             )
           ))}
         </div>,

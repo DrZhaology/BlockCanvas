@@ -149,7 +149,12 @@ const PROBES = [
   'probe-elem-tip',
   // v0.4.7 第 21 批：素材/会话/壁纸跨端跨机可迁移（桌面↔网页、换机、.bcbak 往返）。
   // ⚠ 依赖 dist-web/index.html：改过网页适配层后先 `pnpm build:web` 再跑这一条。
-  'probe-v047-portability'
+  'probe-v047-portability',
+  // v0.4.8：横屏 + 触摸（布局轴 / 首选输入轴 / "有没有手指"轴彻底分开，
+  // 手指手势在 1280px 宽窗下也生效，鼠标语义一条不动）
+  'probe-v047-touch-landscape',
+  // v0.4.8：多页项目导出二级菜单（选择文件夹→导出 / 切换文件夹全屏弹窗 / 全屏进度 / 干净目录）
+  'probe-v048-exportui'
 ];
 
 const args = process.argv.slice(2);

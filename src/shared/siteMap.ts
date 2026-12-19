@@ -98,6 +98,13 @@ export interface SiteConfig {
   sizeUnit: SizeUnit;
   /** 网站结构页左右分栏的比例（百分比 28~78，存在工程里跟着走） */
   splitPct: number;
+  /**
+   * v0.4.8：上次导出写进绑定文件夹里的相对路径清单（文件 + 目录）。
+   * 存在工程文件里，**不再往导出目录塞 `.bc-site.json`**（用户要干净的网站项目）。
+   * 下次导出只按这份清单清理“自己上次写过的”，并且只有目录相同才生效。
+   */
+  lastExportDir: string;
+  lastExportFiles: string[];
 }
 
 export const DEFAULT_SITE: SiteConfig = {
@@ -111,7 +118,9 @@ export const DEFAULT_SITE: SiteConfig = {
   freePlace: false,
   cols: DEFAULT_COLS,
   sizeUnit: 'bin',
-  splitPct: 52
+  splitPct: 52,
+  lastExportDir: '',
+  lastExportFiles: []
 };
 
 /**
@@ -136,7 +145,11 @@ export function siteOf(scene: { site?: Partial<SiteConfig> | null } | null | und
     freePlace: typeof raw.freePlace === 'boolean' ? raw.freePlace : DEFAULT_SITE.freePlace,
     cols: normalizeCols(raw.cols),
     sizeUnit: raw.sizeUnit === 'dec' ? 'dec' : 'bin',
-    splitPct: typeof raw.splitPct === 'number' && raw.splitPct >= 28 && raw.splitPct <= 78 ? Math.round(raw.splitPct) : DEFAULT_SITE.splitPct
+    splitPct: typeof raw.splitPct === 'number' && raw.splitPct >= 28 && raw.splitPct <= 78 ? Math.round(raw.splitPct) : DEFAULT_SITE.splitPct,
+    lastExportDir: typeof raw.lastExportDir === 'string' ? raw.lastExportDir : '',
+    lastExportFiles: Array.isArray(raw.lastExportFiles)
+      ? raw.lastExportFiles.map((x) => String(x)).filter(Boolean)
+      : []
   };
 }
 

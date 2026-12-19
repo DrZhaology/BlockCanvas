@@ -123,13 +123,16 @@ declare global {
         files?: import('../shared/siteMap').SiteFile[];
         /** v0.4.7 第 18 批：覆盖旧导出（只删上次清单里的文件，默认 true） */
         clean?: boolean;
+        /** v0.4.8：上次导出清单（存在工程 scene.site.lastExportFiles 里） */
+        previousFiles?: string[];
       }) => Promise<{
         ok: boolean;
         outDir?: string;
         htmlPath?: string;
         /** 多页导出时实际写出的所有 html 路径 */
         files?: string[];
-        projectPath?: string;
+        /** v0.4.8：本次写出的相对路径清单（渲染层存回工程，不再写 .bc-site.json） */
+        manifestFiles?: string[];
         copied?: number;
         crossDrive?: number;
         /** v0.4.7 第 18 批：清理掉的旧文件数 / 内联成 data URI 的素材数 */
@@ -146,6 +149,9 @@ declare global {
        */
       pickExportDir?: (opts?: { title?: string; defaultPath?: string }) =>
         Promise<{ ok: boolean; dir?: string; canceled?: boolean; error?: string }>;
+      /** v0.4.8：按清单清理旧导出文件夹里的导出文件（切文件夹用） */
+      cleanExportFiles?: (payload: { dir?: string; files?: string[] }) =>
+        Promise<{ ok: boolean; cleaned?: number; error?: string }>;
       previewOpen: (html: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
 
       // 项目工程管理 (.bcproj)

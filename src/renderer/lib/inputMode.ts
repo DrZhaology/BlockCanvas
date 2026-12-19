@@ -43,6 +43,26 @@ export function inputModeNow(): InputMode {
 }
 
 /**
+ * 「这台机器**有手指**吗」（v0.4.8 · 与"首选输入方式"分开的第三个判断）。
+ *
+ * 为什么不能直接复用 `inputModeNow()`：它是"主输入是什么"。
+ * 带触摸屏的 Windows 笔记本主输入仍然是鼠标/触控板（hover: hover + pointer: fine）
+ * → 判 `pointer`，这是**对的**（界面不该变粗）；但这台机器**同时也能用手指点**，
+ * 手指点在画布上就该走触摸手势，而不是"鼠标语义的一滑就框选"。
+ * 所以触摸能力要单独判断，具体某个操作走哪条路再看**那次事件本身的 pointerType**。
+ *
+ * 用户原话（v0.4.8）：「检测竖屏横屏和触屏还是鼠标应该是分开的，适配一下横屏的时候
+ * 也能用触屏操作，也就是把两种完全分开检测，解除竖屏-触屏，横屏-鼠标的锁定。」
+ */
+export function touchCapableNow(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const touchPoints = navigator.maxTouchPoints ?? 0;
+  if (touchPoints > 0) return true;
+  // 少数环境（老 WebView / 部分安卓 WebView）maxTouchPoints 报 0，但粗指针是真的
+  return matches(COARSE_QUERY);
+}
+
+/**
  * 订阅输入方式。用 matchMedia 的 change 事件，只在**换设备/插拔外设/翻转模式**时触发，
  * 不会像 resize 那样逐帧 setState。
  *
@@ -72,5 +92,100 @@ export function useInputMode(): InputMode {
     return () => cleanups.forEach((fn) => fn());
   }, []);
 
+  return mode;
+}
+
+/**
+ * 订阅「这台机器有没有手指」。
+ *
+ * 复用 `useInputMode` 同样的两条 media query 作为"变了的信号"：
+ * 真机上 maxTouchPoints 不会变，但**触摸模拟 / 二合一设备插拔键盘**会同时改变
+ * hover/pointer 能力，那时必须重新判断一次（否则横屏平板插上键盘后还留着触摸手柄）。
+ */
+export function useTouchCapable(): boolean {
+  const [on, setOn] = useState<boolean>(() => touchCapableNow());
+
+  useEffect(() => {
+    const sync = () => setOn(touchCapableNow());
+    sync();
+    const queries = [COARSE_QUERY, NO_HOVER_QUERY].map((q) => window.matchMedia(q));
+    const cleanups: Array<() => void> = [];
+    for (const mq of queries) {
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', sync);
+        cleanups.push(() => mq.removeEventListener('change', sync));
+      } else {
+        mq.addListener(sync);
+        cleanups.push(() => mq.removeListener(sync));
+      }
+    }
+    return () => cleanups.forEach((fn) => fn());
+  }, []);
+
+  return on;
+}
+
+// ============================================================================
+// v0.4.8 · 「现在这一次操作是用什么」—— 与上面三个判断都不同
+// ----------------------------------------------------------------------------
+// 用户原话：
+//   「只有检测到现在是触屏操作才显示这个按钮，没有就不显示……如果切换到鼠标操作了，
+//     按钮直接消失，同时关闭这个模式。」
+//
+// 前面 inputMode / touchCapable 回答的是「设备首选什么」「有没有手指」；
+// 这里回答的是「**刚才那一下**是手指还是鼠标」：触摸屏笔记本上两者会来回切。
+// 只看 pointer 事件的 pointerType：
+//   · touch / pen → touch（手指、手写笔都走触摸这套）
+//   · mouse       → pointer（鼠标 / 触控板；也包含触控板滚动时伴随的移动）
+// 不监听 wheel：触屏在面板上滑动时，浏览器有时也会派发 wheel，会被误判成鼠标。
+// ============================================================================
+export type ActiveInput = 'pointer' | 'touch';
+
+let activeInput: ActiveInput | null = null;
+let activeInputTracking = false;
+const activeInputSubs = new Set<(m: ActiveInput) => void>();
+
+function classifyPointer(pointerType: string): ActiveInput | null {
+  if (pointerType === 'touch' || pointerType === 'pen') return 'touch';
+  if (pointerType === 'mouse') return 'pointer';
+  return null;
+}
+
+function setActiveInput(next: ActiveInput): void {
+  if (activeInput === next) return;
+  activeInput = next;
+  activeInputSubs.forEach((fn) => fn(next));
+}
+
+/** 当前这次操作来自哪里（没有操作过时退回设备首选输入） */
+export function activeInputNow(): ActiveInput {
+  if (!activeInput) activeInput = inputModeNow();
+  return activeInput;
+}
+
+function installActiveInputTracking(): void {
+  if (activeInputTracking || typeof window === 'undefined') return;
+  activeInputTracking = true;
+  const onPointer = (e: PointerEvent) => {
+    const k = classifyPointer(e.pointerType);
+    if (k) setActiveInput(k);
+  };
+  window.addEventListener('pointerdown', onPointer, true);
+  window.addEventListener('pointermove', onPointer, { capture: true, passive: true });
+}
+
+/**
+ * 订阅「这次操作是手指还是鼠标」。
+ * 换了输入方式立刻通知；仅同一方式内部移动不会触发 React 重渲染。
+ */
+export function useActiveInput(): ActiveInput {
+  const [mode, setMode] = useState<ActiveInput>(() => activeInputNow());
+  useEffect(() => {
+    installActiveInputTracking();
+    const sub = (m: ActiveInput) => setMode(m);
+    activeInputSubs.add(sub);
+    setMode(activeInputNow());
+    return () => { activeInputSubs.delete(sub); };
+  }, []);
   return mode;
 }

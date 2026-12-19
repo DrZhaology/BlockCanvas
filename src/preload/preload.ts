@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('bc', {
     site?: Partial<import('../shared/siteMap').SiteConfig>;
     files?: import('../shared/siteMap').SiteFile[];
     clean?: boolean;
+    previousFiles?: string[];
   }) =>
     ipcRenderer.invoke('export:site', payload),
   /** v0.4.5：这个工程上次导出到哪（按钮/提示上显示用） */
@@ -48,6 +49,9 @@ contextBridge.exposeInMainWorld('bc', {
   /** v0.4.7 第 18 批：只选一个文件夹（网站结构面板的「绑定文件夹」，不触发导出） */
   pickExportDir: (opts?: { title?: string; defaultPath?: string }) =>
     ipcRenderer.invoke('export:pick-dir', opts),
+  /** v0.4.8：切换导出文件夹时按工程里的清单清理旧文件夹的导出文件 */
+  cleanExportFiles: (payload: { dir?: string; files?: string[] }) =>
+    ipcRenderer.invoke('export:clean-files', payload),
   previewOpen: (html: string) =>
     ipcRenderer.invoke('preview:open', html),
 
