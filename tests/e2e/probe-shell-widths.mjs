@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 外壳宽度六档扫描（拆轴 + CSS 方向翻转的验收网）
 //
 // 这个探针解决一个反复复发的问题：**竖屏总是在"新增了宽屏功能"之后崩**。
@@ -132,7 +133,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

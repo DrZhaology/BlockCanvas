@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 20 批 · 视觉留证（全屏网站结构页 / 代办菜单 / 页面信息卡片 / 图片路径行）
 // 用法：node tests/e2e/shots-b20.mjs  → tests/e2e/shots-b20/
 import { createRequire } from 'module';
@@ -21,7 +22,7 @@ async function main() {
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
   mkdirSync(OUT, { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

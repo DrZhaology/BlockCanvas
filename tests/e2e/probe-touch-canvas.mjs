@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 竖屏画布触屏手势（用户：一滑就选中 / 选中只能长按 / 长按多选 / 单指平移 / 双指缩放）
 //
 // 这个探针全部用**合成 PointerEvent** 驱动（pointerType: 'touch'），不依赖真机：
@@ -37,7 +38,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

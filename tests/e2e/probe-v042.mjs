@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // BlockCanvas · v0.4.2 UI 交互探针
 // 用 Playwright 驱动真实 Electron 窗口，专测那些"看起来能用、实则别扭"的 UI 交互：
 //   1. 二级工具组：默认折叠（剪贴/复制/粘贴、电脑/平板/手机），悬浮展开组内工具
@@ -55,7 +56,7 @@ async function main() {
 
   // 注意：若宿主环境带 ELECTRON_RUN_AS_NODE=1，Electron 会退化成纯 Node，
   // 表现为 Playwright "Process failed to launch!"，这里显式剔除。
-  const childEnv = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const childEnv = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete childEnv.ELECTRON_RUN_AS_NODE;
 
   const app = await electron.launch({

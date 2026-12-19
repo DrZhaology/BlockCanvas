@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 全界面溢出/挤压审计
 // 用法：node tests/e2e/probe-ui-overflow.mjs
 // 目的：不靠肉眼看截图，逐面扫"内容溢出容器 / 被裁掉 / 文字被挤成竖排"的地方，输出可修清单。
@@ -125,7 +126,7 @@ async function main() {
     fs.writeFileSync(resolve(cacheDir, `b${String(i).padStart(14, '0')}.png`), PNG);
   }
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

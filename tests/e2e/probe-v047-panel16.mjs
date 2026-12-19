@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 16 批 · 元素面板「底部 / 左侧」两套布局的几何探针
 //
 // 为什么单独一条：这一批用户把底部面板和左侧面板的排布整个重规划了一遍，口径是"几何"的，
@@ -75,7 +76,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],

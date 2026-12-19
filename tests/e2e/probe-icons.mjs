@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 图标系统探针（对应 R6-6）
 // 目的：图标从"手写在 Icon.tsx 里的 JSX"改成"assets/icons/*.svg + 代码生成"之后，证明四件事：
 //   ① 生成器与 svg 目录同步（改了 svg 忘了生成，能被拦住）；
@@ -139,7 +140,7 @@ async function main() {
   mkdirSync(DATA_DIR, { recursive: true });
   if (existsSync(join(ROOT, 'builtin-extensions'))) cpSync(join(ROOT, 'builtin-extensions'), join(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

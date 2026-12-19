@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 素材库改版 + 多页标识 探针（v0.4.7 第 8 批）
 //
 // 覆盖用户这一轮点名的东西：
@@ -52,7 +53,7 @@ async function main() {
   mkdirSync(DATA_DIR, { recursive: true });
   seed(40);
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],

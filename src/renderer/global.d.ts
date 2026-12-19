@@ -183,6 +183,12 @@ declare global {
         canceled?: boolean;
         items?: Array<{ name: string; originalName?: string; displayName?: string; url: string; thumbUrl?: string | null; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' }>;
       }>;
+      /** v0.4.7 第 21 批：把一个已知路径的文件收进素材库（返回与机器无关的容器内引用） */
+      importAssetPath: (filePath: string) => Promise<{
+        ok: boolean;
+        error?: string;
+        item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
+      }>;
       saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: { past?: unknown[]; future?: unknown[] } }, saveAs?: boolean, customPath?: string) => Promise<{ ok: boolean; path?: string; name?: string; error?: string; canceled?: boolean }>;
       openProjectFile: (customPath?: string) => Promise<{ ok: boolean; project?: any; path?: string; error?: string; canceled?: boolean; container?: string; history?: { past?: any[]; future?: any[] } }>;
       deleteProject: (fileName: string, projectName?: string) => Promise<{ ok: boolean; error?: string }>;

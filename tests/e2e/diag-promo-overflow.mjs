@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 找出导出页在 390px 宽下到底是谁撑出了横向滚动
 import { createRequire } from 'module';
 import { resolve } from 'path';

@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 损坏工程抢救验收
 // 用法：node tests/e2e/probe-v045-salvage.mjs
 // 造三种坏文件：①不是 ZIP 的垃圾 ②ZIP 但 scene.json 坏了 ③ZIP 缺 manifest
@@ -113,7 +114,7 @@ async function main() {
     { name: 'scene.backup.json', data: JSON.stringify({ name: '从备份恢复', scene }) }
   ]));
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

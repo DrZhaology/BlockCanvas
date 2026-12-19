@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 插件能力白名单验收（R6-22 / R6-23）
 //
 // 背景（v0.4.6 定稿的设计前提）：
@@ -56,7 +57,7 @@ async function main() {
   console.log('  扩展目录:', extDir);
   console.log('  已放置:', readdirSync(resolve(extDir, 'plugins')).join(', '));
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

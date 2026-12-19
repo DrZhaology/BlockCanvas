@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 13 批 UI 规范探针（B/C 两组：素材与多选 / 弹窗与菜单）
 //
 // 为什么单独一条：这些都是"看着没坏、用起来别扭"的规范类问题（居中差半格、
@@ -62,7 +63,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],

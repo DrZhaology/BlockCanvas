@@ -352,6 +352,31 @@ export function EmptyHome(props: {
     writePersisted(BG_KEY, spec);
   };
 
+  /**
+   * v0.4.7 第 21 批：**旧壁纸（本机绝对路径）自动迁进素材库**。
+   * 这一批之前选壁纸存的是 `C:\图片\a.png` 这种路径 —— 本机还凑合，换机器 / 搬到网页版 / 从备份恢复
+   * 就是死路径（用户："背景壁纸还是无法加载"）。挂载时遇到这种引用，收进素材库换成
+   * `bc-img://asset/<hash>.<ext>` 再写回偏好；只迁一次，成功后不会再进这里。
+   */
+  useEffect(() => {
+    const src = String(bg.kind === 'image' || bg.kind === 'video' ? bg.src : '').trim();
+    if (!src || /^(https?:|data:|blob:|bc-img:)/i.test(src)) return;
+    let alive = true;
+    (async () => {
+      try {
+        const r = await window.bc.importAssetPath?.(src);
+        if (!alive || !r?.ok || !r.item?.url) return;
+        const next = { ...(bg as { kind: 'image' | 'video'; src: string }), src: r.item.url };
+        setBg(next as BgSpec);
+        writePersisted(BG_KEY, next);
+        if (next.kind === 'image') setImgSrc(next.src); else setVidSrc(next.src);
+      } catch { /* 迁不了就保持原样，至少本机还能显示 */ }
+    })();
+    return () => { alive = false; };
+    // 只在首次挂载时尝试（bg 变化后由下面的守卫自己短路）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 面板点外部 / Esc 关闭
   // v0.4.5 修复：调色盘 / 变量菜单 / 取色面板都是 createPortal 挂到 body 的，
   // 在它们上面按下鼠标会被当成"点了面板外面"，于是选完色标颜色整个设置面板就关了。
@@ -547,9 +572,22 @@ export function EmptyHome(props: {
     try {
       const res = await window.bc.pickMediaSrc(kind);
       if (!res?.ok || !res.path) return;
+      const absPath = String(res.absPath || res.path);
+      /**
+       * v0.4.7 第 21 批（用户："背景壁纸还是无法加载"）：
+       * 以前直接把选中的**本机绝对路径**存进 localStorage —— 换台电脑、或者把这些偏好
+       * 导进网页版，路径就是死的。现在先收进素材库，偏好里只留
+       * `bc-img://asset/<hash>.<ext>`（与画布同一套容器内引用，可随备份迁移）。
+       * 收不进去（文件太大/读不出来）时退回原路径，至少本机还能用。
+       */
+      let ref = String(res.path);
+      try {
+        const imported = await window.bc.importAssetPath(absPath);
+        if (imported?.ok && imported.item?.url) ref = imported.item.url;
+      } catch { /* 退回原路径 */ }
       if (kind === 'image') {
-        setImgSrc(res.path);
-        applyBg({ kind: 'image', src: res.path, dim, blur });
+        setImgSrc(ref);
+        applyBg({ kind: 'image', src: ref, dim, blur });
         setTab('image');
       } else {
         /**
@@ -563,23 +601,23 @@ export function EmptyHome(props: {
          */
         let codecRes: { result: 'supported' | 'unsupported' | 'unknown'; advice?: string } | null = null;
         try {
-          codecRes = await window.bc.probeMediaCodec(res.path);
+          codecRes = await window.bc.probeMediaCodec(absPath);
         } catch { /* 探测失败不是致命问题，走老路 */ }
         if (codecRes?.result === 'unsupported') {
-          const badPath = String(res.path);
+          const badPath = ref;
           markBadVideo(badPath);
           setBadVideos((prev) => (prev.includes(badPath) ? prev : [...prev, badPath]));
           showToast(codecRes.advice || '这个视频的编码编辑器解不了，建议转成 H.264（MP4）再插入。', 'err');
           return;
         }
         // 容器头没读出来（或读出来是支持的）→ 仍然试播一次，区分"慢"和"坏"
-        const probe = await probeVideoPlayable(mediaSrc(res.path));
+        const probe = await probeVideoPlayable(mediaSrc(ref));
         if (probe === 'unsupported') {
           showToast(codecRes?.advice || '这段视频的编码在编辑器里解不了（导出后在浏览器里仍可正常播放）。建议换一个 mp4 / webm。', 'err');
           return;
         }
-        setVidSrc(res.path);
-        applyBg({ kind: 'video', src: res.path, dim, blur });
+        setVidSrc(ref);
+        applyBg({ kind: 'video', src: ref, dim, blur });
         setTab('video');
         if (probe === 'timeout') {
           showToast('这个视频比较大，正在后台继续加载…');

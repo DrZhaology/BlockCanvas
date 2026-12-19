@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 针对性探针：验证「宽度数值输入」「四值输入」「渐变」「伪类动效」「设备切换」等关键交互真实生效
 import { createRequire } from 'module';
 import { resolve } from 'path';
@@ -24,7 +25,7 @@ async function main() {
 
   // ⚠ 必须剔除 ELECTRON_RUN_AS_NODE：宿主终端常带 =1，electron 会退化成纯 Node，
   //   报 "Process failed to launch!"（单独跑这个探针时必踩，全量跑时 run-probes 已清）
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],

@@ -10,7 +10,7 @@
 import { join } from 'node:path';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dataRoot } from './userData';
-import { readProject } from './projectFile';
+import { readProject, writeProject } from './projectFile';
 import { readSession } from './session';
 import { zipReadEntry, type ZipEntry } from './zip';
 import {
@@ -110,7 +110,15 @@ export function restoreSession(
   sess: BackupSessionEntry,
   mode: ImportMode
 ): number {
-  interface IndexTab { id: string; name: string; filePath: string | null; isDirty: boolean; hasDraft: boolean }
+  /**
+   * 备份里的标签。`scene` / `history` 只在**网页端导出的会话**里出现 ——
+   * 网页端没有"草稿文件"这一层，会话就是把整棵场景塞进 IndexedDB（第 21 批）。
+   * 桌面端读到时把它们落成普通草稿 `data/session/<tabId>.bcproj`。
+   */
+  interface IndexTab {
+    id: string; name: string; filePath: string | null; isDirty: boolean; hasDraft: boolean;
+    scene?: unknown; history?: unknown;
+  }
   interface Index { schemaVersion?: number; activeTabId: string | null; tabs: IndexTab[]; updatedAt?: string }
 
   const idxRaw = sess.index ? zipReadEntry(buf, sess.index.path) : null;
@@ -129,7 +137,9 @@ export function restoreSession(
               name: String(t.name ?? '未命名网页'),
               filePath: typeof t.filePath === 'string' && t.filePath ? t.filePath : null,
               isDirty: Boolean(t.isDirty),
-              hasDraft: false
+              hasDraft: false,
+              ...(t.scene && typeof t.scene === 'object' ? { scene: t.scene } : {}),
+              ...(t.history && typeof t.history === 'object' ? { history: t.history } : {})
             })),
           updatedAt: parsed.updatedAt
         };
@@ -153,13 +163,24 @@ export function restoreSession(
   const withDraft = new Set<string>();
   for (const tab of incoming.tabs) {
     const d = draftByTab.get(tab.id);
-    if (!d) continue;
-    const raw = zipReadEntry(buf, d.path);
-    if (!raw || raw.length === 0) continue;
     const target = join(draftDir, `${safeTabId(tab.id)}.bcproj`);
     try {
       mkdirSync(draftDir, { recursive: true });
-      writeFileSync(target, raw);
+      if (d) {
+        const raw = zipReadEntry(buf, d.path);
+        if (!raw || raw.length === 0) continue;
+        writeFileSync(target, raw);
+      } else if (tab.scene && typeof tab.scene === 'object') {
+        // 网页端会话：直接拿场景造一份草稿（与桌面端草稿同格式，之后读写完全一致）
+        const w = writeProject(target, {
+          name: tab.name,
+          scene: tab.scene,
+          ...(tab.history && typeof tab.history === 'object' ? { sections: { history: tab.history } } : {})
+        });
+        if (!w.ok) continue;
+      } else {
+        continue;
+      }
       const check = readProject(target);
       if (!check.ok) { try { unlinkSync(target); } catch { /* 忽略 */ } continue; }
       withDraft.add(tab.id);

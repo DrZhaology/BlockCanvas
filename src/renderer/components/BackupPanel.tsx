@@ -17,6 +17,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { appConfirm } from '@lib/appConfirm';
+import { useTabStore } from '@store/tabStore';
 import {
   collectPreferences, formatSize, countWrites, planImport,
   type BackupManifest, type BackupImportResult, type ImportMode
@@ -164,15 +165,24 @@ export function BackupPanel(props: { variant?: 'all' | 'export' | 'import'; auto
       if (res.snapshots) parts.push(`恢复 ${res.snapshots} 份快照`);
       if (res.assets) parts.push(`恢复 ${res.assets} 个素材`);
       if (res.appConfig) parts.push('应用配置已合并');
-      if (res.sessionTabs) parts.push(`恢复 ${res.sessionTabs} 个会话标签`);
       if (applied) parts.push(`${applied} 项界面偏好已写回`);
       if (res.failed.length) parts.push(`${res.failed.length} 个工程校验失败`);
+      /**
+       * v0.4.7 第 21 批（用户：「导入不会有会话保持」）：
+       * 会话不再"等下次启动" —— 立刻并进当前标签栏。
+       * 不这么做的话，渲染层下一次持久化就会把导入的会话覆盖掉，重启后一个也不剩。
+       */
+      if (res.sessionTabs) {
+        try {
+          const sess = await window.bc.getSession();
+          const added = sess ? useTabStore.getState().mergeSession(sess) : 0;
+          parts.push(added > 0 ? `已打开 ${added} 个会话标签` : `会话里 ${res.sessionTabs} 个标签当前已经打开`);
+        } catch {
+          parts.push(`恢复 ${res.sessionTabs} 个会话标签（下次启动生效）`);
+        }
+      }
       setMsg(parts.join(' · '));
       setInspected(null);
-      // 会话与偏好都要等下一次启动/刷新才完全接上，这里如实说明，别让人以为没生效
-      if (applied || res.sessionTabs) {
-        setMsg((p) => p + `（${res.sessionTabs ? '会话标签与' : ''}部分界面设置需要重启后完全生效）`);
-      }
     } catch (e) {
       setMsg('导入失败：' + (e as Error).message);
     } finally {

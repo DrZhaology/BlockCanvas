@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 表格编辑器专项探针（v0.4.3 改版后）
 // 覆盖：入口 / 空表占位 / 插入轨（点击 + 拖动多插）/ 框选合并拆分 / 结构开关 / 预设 / 帮助问号
 import { createRequire } from 'module';
@@ -69,7 +70,7 @@ async function main() {
   // 导出验证：命中 BC_AUTO_EXPORT_PATH 时主进程跳过保存对话框直接落盘
   const EXPORT_PATH = resolve(ROOT, 'tests/e2e/tmp-table-export.html');
   if (existsSync(EXPORT_PATH)) rmSync(EXPORT_PATH, { force: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR, BC_AUTO_EXPORT_PATH: EXPORT_PATH };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR, BC_AUTO_EXPORT_PATH: EXPORT_PATH };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 属性面板 / 全局样式 / 变量 / 断点条 修复探针（v0.4.4 第三轮）
 // 覆盖：① 折叠状态按元素记忆并随选中切换 ② 全局样式能加属性 ③ 添加属性菜单不出屏
 //      ④ 变量用同一个添加菜单 ⑤ 断点条 3+1 布局、设备高亮按画布宽度 ⑥ 层级纪律 ⑦ 中键定位在可视区
@@ -25,7 +26,7 @@ async function main() {
   mkdirSync(DATA_DIR, { recursive: true });
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

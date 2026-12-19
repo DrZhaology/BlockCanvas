@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 20 批：所有探针子进程一律"不抢焦点 + 不进任务栏 + 留在屏幕外"。
 // 以前是每个探针自己设 BC_NO_FOCUS，漏一个就会在用户屏幕上弹一个窗口。
 process.env['BC_NO_FOCUS'] = '1';
@@ -145,7 +146,10 @@ const PROBES = [
   'probe-v047-sitex',
   // v0.4.7 第 19 批：性能（选中框只许动 outline/opacity，不许动 filter）+ 元素讲解卡 500ms/不瞬移
   'probe-perf-select',
-  'probe-elem-tip'
+  'probe-elem-tip',
+  // v0.4.7 第 21 批：素材/会话/壁纸跨端跨机可迁移（桌面↔网页、换机、.bcbak 往返）。
+  // ⚠ 依赖 dist-web/index.html：改过网页适配层后先 `pnpm build:web` 再跑这一条。
+  'probe-v047-portability'
 ];
 
 const args = process.argv.slice(2);

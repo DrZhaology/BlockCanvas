@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 探针小工具：选一个 **自绘下拉**（v0.4.7 第 5 批把原生 <select> 全换掉了）
 //
 // 以前探针里写的是 `locator('select').selectOption('px')` —— 原生控件可以直接设值。

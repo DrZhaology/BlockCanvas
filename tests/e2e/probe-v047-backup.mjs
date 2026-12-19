@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 整站备份 .bcbak 探针（v0.4.7 第 7 批）
 //
 // 覆盖用户拍板的三条 + 一条格式红线：
@@ -59,7 +60,7 @@ function makeScene(label, n = 3) {
 }
 
 function launch(envExtra, extraArgs = []) {
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR, ...envExtra };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR, ...envExtra };
   delete env.ELECTRON_RUN_AS_NODE;
   return electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox', ...extraArgs],

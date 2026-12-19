@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld('bc', {
   /** v0.4.5：素材库 */
   listAssets: () => ipcRenderer.invoke('assets:list'),
   importAssets: () => ipcRenderer.invoke('assets:import'),
+  /** v0.4.7 第 21 批：把已知路径收进素材库（首页背景 / 媒体属性选完文件后调） */
+  importAssetPath: (filePath: string) => ipcRenderer.invoke('assets:import-path', filePath),
   saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: unknown }, saveAs = false, customPath?: string) =>
     ipcRenderer.invoke('project:save', projectData, saveAs, customPath),
   openProjectFile: (customPath?: string) =>

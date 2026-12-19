@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 文件关联探针（v0.4.7 第 13 批 · 需求 15）
 //
 // 要验的是"便携版自己写注册表"这条路真的通：
@@ -71,7 +72,7 @@ async function main() {
   const backup = Object.fromEntries(EXTS.map((e) => [e, readExtDefault(e)]));
   console.log('  原关联：', JSON.stringify(backup));
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox'],

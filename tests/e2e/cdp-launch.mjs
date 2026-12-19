@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 沙箱友好启动器：直接 spawn electron（stdio inherit，不走命名管道），
 // 再用 CDP 端口连上 Playwright。
 // 背景：受限沙箱下 Playwright 的 electron.launch 需要命名管道 → spawn EPERM。
@@ -27,7 +28,7 @@ export async function launchApp(opts = {}) {
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
   const port = opts.port ?? 9333;
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(
     electronPath,

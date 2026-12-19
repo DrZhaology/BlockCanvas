@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 20 批 · 全屏「网站结构」页（文件管理器）契约
 //
 // 逐条对应用户这一轮的原话（`src/renderer/components/site/SiteExplorer.tsx` 头部有完整版）：
@@ -58,7 +59,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.BC_AUTO_EXPORT_PATH;
   delete env.BC_AUTO_EXPORT_DIR;

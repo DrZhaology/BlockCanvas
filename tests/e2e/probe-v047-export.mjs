@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 4 批 · 多页导出验收（每页一个 HTML + 素材只拷一份 + 单页行为不变）
 //
 // 用法：node tests/e2e/probe-v047-export.mjs
@@ -67,7 +68,6 @@ async function main() {
 
   const env = {
     ...process.env,
-    BC_NO_FOCUS: '1',
     BC_DATA_DIR: DATA_DIR,
     BC_AUTO_EXPORT_DIR: OUT_DIR
   };

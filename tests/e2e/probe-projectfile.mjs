@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 工程文件容器探针（v0.4.4）
 // 覆盖：① .bcproj = ZIP 容器（manifest.json 第一个 + scene.json 紧凑）
 //      ② 老 JSON 文件**后台自动迁移**成容器（幂等、读回校验、留 .v1.bak）
@@ -83,7 +84,7 @@ async function main() {
   const legacySizeBefore = sizeOf(join(PROJECTS, LEGACY_FILE));
   ok('准备：老格式工程是纯 JSON（不是 zip）', isZip(join(PROJECTS, LEGACY_FILE)) === false, String(legacySizeBefore) + 'B');
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

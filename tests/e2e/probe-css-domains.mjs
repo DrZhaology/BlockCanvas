@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · CSS 域约束探针（R6-3）
 //
 // 背景：样式分片以前按「哪一批加的」命名（13-polish-v040 / 27-v045-ui…），

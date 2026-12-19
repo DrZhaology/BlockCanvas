@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 第八批探针：变量类型过滤 / 浮层避让 / 中键值预测 / 播放锁 / 自动播放锁静音 /
 //                    撤销栈随标签与会话 / 加载页 / zoom 下的拖动换算 / Alt 无限画布 / 双击 .bcproj
 // 用法：node tests/e2e/probe-v045-batch8.mjs
@@ -27,7 +28,7 @@ async function launch(extraArgs = [], opts = {}) {
     const SRC = resolve(ROOT, 'builtin-extensions');
     if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
   }
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     args: ['.', '--disable-gpu', '--no-sandbox', ...extraArgs],
@@ -433,7 +434,7 @@ async function main() {
     // 先用一次正常启动造一个 .bcproj（含场景），再用"带路径启动"验证 argv 路径
     const projPath = resolve(DATA_DIR, 'projects', '双击打开演示.bcproj');
     {
-      const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+      const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
       delete env.ELECTRON_RUN_AS_NODE;
       const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
       const win = await app.firstWindow();
@@ -452,7 +453,7 @@ async function main() {
       await sleep(600);
     }
     {
-      const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+      const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
       delete env.ELECTRON_RUN_AS_NODE;
       // 模拟 Windows 双击：把工程路径作为命令行参数传进去
       const app = await electron.launch({

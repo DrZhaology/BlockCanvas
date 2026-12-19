@@ -11,7 +11,7 @@
 //   3. **改名只改文件名，不改容器里的项目名** —— 项目名（标签页标题）与文件名是两件事；
 //   4. **会话写入要轻**：它每几秒就可能写一次，不能走工程那套重流程。
 import { ipcMain, nativeImage } from 'electron';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { existsSync, unlinkSync, statSync, renameSync, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import {
   dataRoot, listProjects, listProjectBackups, saveProjectSnapshotFile, deleteProjectBackupFolder,
@@ -135,6 +135,19 @@ export function registerProjectIpc(): void {
     return { ok: true, items };
   });
 
+  /**
+   * v0.4.7 第 21 批：把**已知路径**的文件收进素材库（不弹框）。
+   *
+   * 场景：首页背景 / 媒体属性选完文件后，以前直接把本机绝对路径写进偏好或元素，
+   * 换台机器、搬到网页端就全变空白（用户："背景壁纸还是无法加载"）。
+   * 现在选完先收进素材库 → 拿到 `bc-img://asset/<hash>.<ext>` 这种与机器无关的引用。
+   */
+  ipcMain.handle('assets:import-path', (_evt, filePath: string) => {
+    const item = importAssetToCache(String(filePath ?? ''));
+    if (!item) return { ok: false, error: '文件读不出来（可能已被移动或删除）' };
+    return { ok: true, item };
+  });
+
   ipcMain.handle('project:salvage', (_evt, filePath: string) => projectFileApi.salvageProject(filePath));
 
   /**
@@ -215,7 +228,8 @@ export function registerProjectIpc(): void {
       let collectedAssets: { name: string; data: Buffer; mime?: string }[] = [];
       let missingAssets: string[] = [];
       try {
-        const collected = collectSceneAssets(projectData.scene);
+        // projectDir 让"相对路径写法"能解析成本机绝对路径（权威路径 srcAbs 缺失时的兜底）
+        const collected = collectSceneAssets(projectData.scene, { projectDir: dirname(targetPath) });
         sceneToSave = collected.scene;
         collectedAssets = collected.assets;
         missingAssets = collected.missing;

@@ -19,10 +19,11 @@ import { zipCreateStore, zipListBrowser } from './zipBrowser';
 import { unavailable } from './types';
 import {
   BACKUP_EXT, M_MANIFEST, D_PROJECTS, D_ASSETS, F_APP_CONFIG, F_PREFERENCES,
+  F_SESSION,
   backupFileName, buildManifest, parseManifest, planImport, safeName as safeEntryName, snapshotPath,
   importFileName, unknownSectionsOf, emptyImportResult,
   type BackupManifest, type BackupProjectEntry, type BackupSnapshotEntry, type BackupAssetEntry,
-  type BackupImportResult, type ImportMode
+  type BackupSessionEntry, type BackupImportResult, type ImportMode
 } from '@shared/backup';
 // v0.4.7 第 18 批：网站结构（导出 zip 里的目录结构跟着它走）
 import { normalizeRelPath, normalizeDirPath, type SiteFile } from '@shared/siteMap';
@@ -373,6 +374,88 @@ function toBase64(bytes: Uint8Array): string {
     bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(bin);
+}
+
+/**
+ * 把备份里的会话并进网页端 IndexedDB（v0.4.7 第 21 批）。
+ *
+ * 两种来源都要吃：
+ *   · 网页端自己导出的：`session.json` 里直接带 scene；
+ *   · 桌面端导出的：`session.json` 是轻量索引，真正的场景在 `session/<tabId>.bcproj`
+ *     草稿里（就是普通工程容器，解出 scene.json 即可）。
+ * 合并策略：只补没有的（按 filePath / 名字去重），绝不丢掉当前开着的标签。
+ */
+async function restoreWebSession(
+  sess: BackupSessionEntry,
+  decode: (name: string) => Uint8Array | null
+): Promise<number> {
+  const raw = sess.index ? decode(sess.index.path) : null;
+  let incoming: { activeTabId?: string | null; tabs?: Record<string, unknown>[] } | null = null;
+  if (raw) {
+    try { incoming = JSON.parse(new TextDecoder().decode(raw)); } catch { incoming = null; }
+  }
+  const draftByTab = new Map(sess.drafts.map((d) => [d.tabId, d]));
+  const tabs: { id: string; name: string; isDirty: boolean; scene: unknown; history: unknown }[] = [];
+  // 桌面端会话里"已保存的标签"没有草稿，靠 filePath 指回工程文件（.bcproj）；
+  // 网页端这边这些工程刚被导入成 projects store 里的记录，按文件名（去扩展名）对上即可。
+  const savedProjects = (await idb<StoredProject[]>(STORE_PROJECTS, 'readonly', (s) => s.getAll())) ?? [];
+  const projectByName = new Map<string, StoredProject>();
+  for (const p of savedProjects) {
+    const base = String(p.fileName || '').replace(/\.(bcproj|json)$/i, '').toLowerCase();
+    if (base) projectByName.set(base, p);
+  }
+  for (const t of incoming?.tabs ?? []) {
+    if (!t || typeof t.id !== 'string') continue;
+    let scene: unknown = t.scene && typeof t.scene === 'object' ? t.scene : null;
+    if (!scene) {
+      const d = draftByTab.get(t.id);
+      if (d) {
+        const buf = decode(d.path);
+        if (buf) {
+          try {
+            const inner = await zipListBrowser(buf);
+            const sc = inner.find((x) => x.name === 'scene.json');
+            if (sc) scene = JSON.parse(new TextDecoder().decode(sc.data));
+          } catch { /* 草稿坏了就跳过这个标签 */ }
+        }
+      }
+    }
+    if (!scene && typeof t.filePath === 'string' && t.filePath) {
+      const base = t.filePath.replace(/^.*[\\/]/, '').replace(/\.(bcproj|json)$/i, '').toLowerCase();
+      const rec = projectByName.get(base);
+      if (rec) {
+        scene = rec.scene;
+        if (!t.name && rec.name) t.name = rec.name;
+      }
+    }
+    if (!scene) continue;
+    tabs.push({
+      id: String(t.id),
+      name: String(t.name ?? '未命名网页'),
+      isDirty: Boolean(t.isDirty),
+      scene,
+      history: t.history ?? null
+    });
+  }
+  if (tabs.length === 0) return 0;
+
+  const cur = (await kvGet<{ activeTabId?: string | null; tabs?: Record<string, unknown>[] }>('session')) ?? {};
+  const curTabs = Array.isArray(cur.tabs) ? cur.tabs : [];
+  const keyOf = (t: Record<string, unknown>) =>
+    (t.filePath ? String(t.filePath).toLowerCase() : `name:${String(t.name ?? '').toLowerCase()}`);
+  const seen = new Set(curTabs.map(keyOf));
+  const merged = [...curTabs];
+  for (const t of tabs) {
+    const k = keyOf(t as unknown as Record<string, unknown>);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    merged.push({ ...t, filePath: null, id: `${t.id}-imp` });
+  }
+  await kvSet('session', {
+    activeTabId: cur.activeTabId ?? (merged[0] as { id?: string })?.id ?? null,
+    tabs: merged
+  });
+  return tabs.length;
 }
 
 /**
@@ -890,9 +973,39 @@ export function createBrowserBc(version: string, stage: string) {
           entries.push({ name: F_PREFERENCES, data: enc.encode(JSON.stringify(prefs, null, 2)) });
         }
 
+        /**
+         * 会话（v0.4.7 第 21 批）：网页端没有"草稿文件"这一层，标签表与场景整份存在
+         * IndexedDB 的 `session` 键里。这里原样写进 `session.json`（索引里带 scene），
+         * 桌面端导入时会把它落成普通草稿 —— 两端都能恢复出"当时开着哪些标签"。
+         */
+        let sessions: BackupSessionEntry | undefined;
+        try {
+          const sess = await kvGet<{ activeTabId?: string | null; tabs?: unknown[] }>('session');
+          const sessTabs = Array.isArray(sess?.tabs) ? (sess!.tabs as Record<string, unknown>[]) : [];
+          if (sessTabs.length > 0) {
+            const payload = {
+              schemaVersion: 2,
+              activeTabId: sess?.activeTabId ?? null,
+              tabs: sessTabs.map((t) => ({
+                id: String(t.id ?? ''),
+                name: String(t.name ?? '未命名网页'),
+                filePath: null,
+                isDirty: Boolean(t.isDirty),
+                scene: t.scene ?? null,
+                history: t.history ?? null
+              })),
+              updatedAt: new Date().toISOString()
+            };
+            const data = enc.encode(JSON.stringify(payload));
+            entries.push({ name: F_SESSION, data });
+            sessions = { index: { path: F_SESSION, bytes: data.length }, drafts: [], tabs: payload.tabs.length };
+          }
+        } catch { /* 会话坏了不影响备份 */ }
+
         const manifest: BackupManifest = buildManifest({
           version, host: 'web', includeSnapshots, includePreferences,
-          projects: pj, snapshots: sn, assets, preferences: prefs, appConfigIncluded: true
+          projects: pj, snapshots: sn, assets, preferences: prefs, appConfigIncluded: true,
+          sessions
         });
         // 清单必须第一个条目
         const zip = zipCreateStore([
@@ -1063,6 +1176,15 @@ export function createBrowserBc(version: string, stage: string) {
             const prefs = JSON.parse(new TextDecoder().decode(prefRaw)) as Record<string, string>;
             if (prefs && typeof prefs === 'object') res.preferences = prefs;
           } catch { /* 忽略 */ }
+        }
+
+        // 会话（v0.4.7 第 21 批）：写回 IndexedDB 的 session 键，渲染层随后并进标签栏
+        if (manifest.sessions) {
+          try {
+            res.sessionTabs = await restoreWebSession(manifest.sessions, decode);
+          } catch (e) {
+            console.warn('[backup] 恢复会话失败：', String((e as Error)?.message ?? e));
+          }
         }
 
         pendingBackup = null;

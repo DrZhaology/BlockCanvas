@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 第 18 批 → **第 20 批迁移版** · 「网站结构 + 导出到文件夹」契约
 //
 // 逐条对应原意（用户第 18 批口述）：
@@ -88,7 +89,6 @@ async function main() {
 
   const env = {
     ...process.env,
-    BC_NO_FOCUS: '1',
     BC_DATA_DIR: DATA_DIR,
     BC_AUTO_EXPORT_DIR: OUT_DIR
   };

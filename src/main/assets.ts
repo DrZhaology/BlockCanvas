@@ -172,6 +172,34 @@ function withDisplayNames(keys: string[], meta: AssetMetaMap): Map<string, strin
 const ASSET_PREFIX = 'bc-img://asset/';
 /** 本地文件引用（扫描源） */
 const FILE_REF_RE = /bc-img:\/\/file\/([^"'\\\s)]+)/g;
+/** 已经是容器内引用的（保存/另存/导出副本时要把字节重新带上） */
+const ASSET_REF_RE = /bc-img:\/\/asset\/([^"')\\\s?#]+)/g;
+
+/** 把一个 `bc-img://asset/<name>` 引用拆出名字（去查询串、解码） */
+export function assetNameOfRef(ref: string): string {
+  let n = String(ref ?? '').slice(ASSET_PREFIX.length);
+  const cut = n.search(/[?#]/);
+  if (cut >= 0) n = n.slice(0, cut);
+  try { n = decodeURIComponent(n); } catch { /* 名字里本来就没有转义字符 */ }
+  return n;
+}
+
+function isUrlOrData(s: string): boolean {
+  return /^(https?:|data:|blob:)/i.test(String(s ?? '').trim());
+}
+
+function isAssetRef(s: string): boolean {
+  return /^bc-img:\/\/asset\//i.test(String(s ?? '').trim());
+}
+
+function isBcFileRef(s: string): boolean {
+  return /^bc-img:\/\/file\//i.test(String(s ?? '').trim());
+}
+
+function isAbsFsPath(s: string): boolean {
+  const v = String(s ?? '').trim();
+  return /^[a-zA-Z]:[\\/]/.test(v) || v.startsWith('\\\\') || v.startsWith('/');
+}
 
 export interface CollectResult {
   /** 改写后的场景（引用已换成 bc-img://asset/...） */
@@ -210,52 +238,165 @@ function writeCache(name: string, data: Buffer): void {
  * 用"字符串化再解析"的方式做替换：场景里引用可能出现在 style / 伪类 / 任意文本里，
  * 逐个属性走容易漏，直接对 JSON 文本替换最稳。
  */
-export function collectSceneAssets(scene: unknown): CollectResult {
+/**
+ * 扫描场景里的**所有**图片/媒体引用，把本地文件读进容器并改写成容器内引用。
+ *
+ * v0.4.7 第 21 批（用户：「嵌入工程文件的图片转移到网页端或者别的地方的时候，无法正常加载」）：
+ *   以前这里只用正则扫 `bc-img://file/<编码>` 这一种写法。但从 v0.4.6 起，属性面板选图
+ *   写进场景的是 **裸的绝对/相对路径 + `attrs.srcAbs`（权威路径）**（见 renderer/lib/mediaPath.ts），
+ *   早就不经过 `bc-img://file/` 了 —— 于是保存时一张图也扫不到：
+ *     · 容器里没有 assets/；
+ *     · 场景里留着 `D:\我的图\a.png` 这种本机绝对路径。
+ *   结果就是"这台机器上看着好好的，换台机器 / 搬到网页端全变空框"。
+ *   （连"嵌入项目文件"也救不了：字节进了容器，但元素引用的还是那条本机路径。）
+ *
+ * 现在的口径（与 mediaPath.ts 一致）：
+ *   1. `attrs.srcAbs` 是权威路径，优先用它；没有就看 `attrs.src`；
+ *   2. `src` 是相对写法时按 `projectDir` 解析成绝对路径；
+ *   3. 打包成功后：`attrs.src` 改写成 `bc-img://asset/<hash>.<ext>`，并**删掉 srcAbs/srcMode**
+ *      —— 留着 srcAbs 等于在别的机器上指着一条不存在的路径（渲染优先用 srcAbs）；
+ *   4. 场景里已经是 `bc-img://asset/<name>` 的（另存为 / 导出副本 / 从会话草稿来），
+ *      按名字从素材缓存把字节补回容器 —— 否则"另存为"出来的工程会丢图；
+ *   5. 样式里的 `url(...)`、以及其它字符串里的 `bc-img://file/...` 也一并处理。
+ */
+export function collectSceneAssets(scene: unknown, opts: { projectDir?: string } = {}): CollectResult {
   const assets: { name: string; data: Buffer; mime?: string }[] = [];
   const missing: string[] = [];
-  const map = new Map<string, string>(); // encodedPath -> 容器内哈希名
-  let json = '';
-  try {
-    json = JSON.stringify(scene ?? null);
-  } catch {
-    return { scene, assets, missing, count: 0 };
-  }
+  const packed = new Set<string>(); // 已进 assets 的容器内名字
+  const projectDir = String(opts.projectDir ?? '').trim();
 
-  for (const m of json.matchAll(FILE_REF_RE)) {
-    const encoded = m[1];
-    if (map.has(encoded)) continue;
-    let abs = '';
-    try { abs = decodeURIComponent(encoded); } catch { abs = encoded; }
-    if (!abs || !existsSync(abs)) {
-      missing.push(abs || encoded);
-      map.set(encoded, '');   // 标记为"已知缺失"，避免重复统计
-      continue;
-    }
+  /** 读本地文件 → 写缓存 → 记一份待写进容器的字节，返回容器内引用（失败返回空串） */
+  const packFile = (abs: string, mimeHint?: string): string => {
     try {
+      if (!abs || !existsSync(abs)) { if (abs) missing.push(abs); return ''; }
       const data = readFileSync(abs);
       const hash = createHash('sha1').update(data).digest('hex').slice(0, 16);
       const ext = (extname(abs).replace('.', '') || 'bin').toLowerCase();
       const name = `${hash}.${ext}`;
-      map.set(encoded, name);
       writeCache(name, data);
-      assets.push({ name: basename(abs), data, mime: mimeOfName(abs) });
+      if (!packed.has(name)) {
+        packed.add(name);
+        // name 用容器内名字（= 内容哈希）：与 manifest.assets[].path 一致，也方便去重
+        assets.push({ name, data, mime: mimeHint || mimeOfName(abs) });
+      }
+      return ASSET_PREFIX + name;
     } catch {
-      missing.push(abs);
-      map.set(encoded, '');
+      if (abs) missing.push(abs);
+      return '';
     }
-  }
+  };
 
-  // 只替换收集成功的（缺失的保持原样，用户还能看到"图挂了"而不是静默消失）
-  let rewritten = json;
-  for (const [encoded, name] of map) {
-    if (!name) continue;
-    rewritten = rewritten.split(`bc-img://file/${encoded}`).join(`${ASSET_PREFIX}${name}`);
-  }
+  /** 场景里已经引用了某个容器内素材 → 把缓存里那份字节带上（打开过工程才会有缓存） */
+  const ensureFromCache = (name: string): void => {
+    const clean = String(name ?? '').trim();
+    if (!clean || clean.includes('..') || clean.includes('/') || clean.includes('\\')) return;
+    if (packed.has(clean)) return;
+    const full = resolveCachedAsset(clean);
+    if (!full) return;
+    try {
+      const data = readFileSync(full);
+      packed.add(clean);
+      assets.push({ name: clean, data, mime: mimeOfName(clean) });
+    } catch { /* 读不出来就跳过，至少不挡保存 */ }
+  };
+
+  /** 把一个 `url(...)` 里的地址换成容器内引用（不是本地文件就原样） */
+  const fixCssUrls = (css: string): string => {
+    if (!css.includes('url(')) return css;
+    return css.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (whole, quote: string, url: string) => {
+      const v = String(url ?? '').trim();
+      if (!v || isAssetRef(v) || isUrlOrData(v)) return whole;
+      if (isBcFileRef(v)) {
+        let p = v.slice('bc-img://file/'.length);
+        try { p = decodeURIComponent(p); } catch { /* 原样 */ }
+        const ref = packFile(p);
+        return ref ? `url(${quote}${ref}${quote})` : whole;
+      }
+      if (v.startsWith('#') || v.startsWith('var(')) return whole;
+      const abs = isAbsFsPath(v) ? v : (projectDir ? join(projectDir, v) : '');
+      const ref = abs ? packFile(abs) : '';
+      return ref ? `url(${quote}${ref}${quote})` : whole;
+    });
+  };
+
+  /** 处理一个元素的 attrs（图片/视频/音频的 src + 权威路径） */
+  const fixAttrs = (attrs: unknown): void => {
+    if (!attrs || typeof attrs !== 'object') return;
+    const a = attrs as Record<string, unknown>;
+    const src = String(a.src ?? '').trim();
+    const absHint = String(a.srcAbs ?? '').trim();
+    if (isAssetRef(src)) { ensureFromCache(assetNameOfRef(src)); return; }
+    if (isBcFileRef(src)) {
+      let p = src.slice('bc-img://file/'.length);
+      try { p = decodeURIComponent(p); } catch { /* 原样 */ }
+      const ref = packFile(p);
+      if (ref) { a.src = ref; delete a.srcAbs; delete a.srcMode; }
+      return;
+    }
+    if (src && isUrlOrData(src)) return;           // 网址 / base64：不动
+    // 权威路径优先（用户写的是相对路径时，srcAbs 才是真地址）
+    const cand = absHint && !isUrlOrData(absHint) && !isBcFileRef(absHint) ? absHint : src;
+    if (!cand) return;
+    const abs = isAbsFsPath(cand) ? cand : (projectDir ? join(projectDir, cand) : '');
+    if (!abs) return;                              // 工程未保存又只有相对路径：保持原样，交给下次保存
+    const ref = packFile(abs);
+    if (ref) { a.src = ref; delete a.srcAbs; delete a.srcMode; }
+  };
+
+  /** 递归走元素树（root 与每一页的 root） */
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    const n = node as Record<string, unknown>;
+    fixAttrs(n.attrs);
+    // 任何字符串字段里的 url(...)（backgroundImage / 快捷 CSS / 全局 CSS 都可能出现）
+    for (const [k, v] of Object.entries(n)) {
+      if (typeof v === 'string' && v.includes('url(')) n[k] = fixCssUrls(v);
+    }
+    const kids = n.children;
+    if (Array.isArray(kids)) for (const c of kids) walk(c);
+  };
 
   let nextScene: unknown = scene;
-  if (rewritten !== json) {
-    try { nextScene = JSON.parse(rewritten); } catch { nextScene = scene; }
+  try {
+    nextScene = JSON.parse(JSON.stringify(scene ?? null)) as unknown;
+  } catch {
+    return { scene, assets, missing, count: 0 };
   }
+
+  try {
+    const root = nextScene as { root?: unknown; pages?: { root?: unknown }[]; globalCss?: string; quickCss?: string };
+    walk(root.root);
+    if (Array.isArray(root.pages)) for (const p of root.pages) walk(p?.root);
+    if (typeof root.globalCss === 'string') root.globalCss = fixCssUrls(root.globalCss);
+    if (typeof root.quickCss === 'string') root.quickCss = fixCssUrls(root.quickCss);
+  } catch { /* 结构不认识就退回下面的正则兜底 */ }
+
+  // 兜底：任何字符串里的老写法 `bc-img://file/<编码>`（样式 / 自定属性 / 表格 CSS 等）
+  let json = '';
+  try { json = JSON.stringify(nextScene); } catch { return { scene, assets, missing, count: assets.length }; }
+  if (json.includes('bc-img://file/')) {
+    const map = new Map<string, string>();
+    for (const m of json.matchAll(FILE_REF_RE)) {
+      const encoded = m[1];
+      if (map.has(encoded)) continue;
+      let abs = '';
+      try { abs = decodeURIComponent(encoded); } catch { abs = encoded; }
+      map.set(encoded, packFile(abs));
+    }
+    let rewritten = json;
+    for (const [encoded, name] of map) {
+      if (!name) continue;
+      rewritten = rewritten.split(`bc-img://file/${encoded}`).join(name);
+    }
+    try { nextScene = JSON.parse(rewritten); } catch { /* 保留结构化结果 */ }
+  }
+
+  // 最后再扫一遍"已经是容器内引用"的：另存为 / 导出副本时把字节补回容器
+  try {
+    const text = JSON.stringify(nextScene);
+    for (const m of text.matchAll(ASSET_REF_RE)) ensureFromCache(m[1]);
+  } catch { /* 忽略 */ }
+
   return { scene: nextScene, assets, missing, count: assets.length };
 }
 

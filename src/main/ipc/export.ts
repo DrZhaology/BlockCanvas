@@ -129,7 +129,8 @@ export function registerExportIpc(): void {
       }
       const projectPath = htmlPath.replace(/\.html?$/i, '.bcproj');
       try {
-        const c = collectSceneAssets(scene);
+        // projectDir = 同目录：把 src 里的相对写法解析成绝对路径（绝对/权威路径不受影响）
+        const c = collectSceneAssets(scene, { projectDir: dirname(projectPath) });
         writeProject(projectPath, {
           name: projectName,
           scene: c.scene,
@@ -254,7 +255,8 @@ export function registerExportIpc(): void {
         files: normalizeSiteFiles(payload?.files),
         onProgress: (patch) => updateManualTask(task.id, patch),
         writeProjectCopy: (destDir: string) => {
-          const c = collectSceneAssets(scene);
+          // 场景里的相对写法是相对**源工程目录**的（srcAbs 优先，这里只是兜底）
+          const c = collectSceneAssets(scene, { projectDir: projectPath ? join(projectPath, '..') : destDir });
           const projPath = join(destDir, `${projectName}.bcproj`);
           const w = writeProject(projPath, {
             name: projectName,

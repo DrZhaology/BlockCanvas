@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 宣传页截图（v0.4.8）：用**当前版本**的编辑器重拍 4 张界面图
 // 用法：node tests/e2e/shots-promo.mjs  → 输出到临时目录，再由 ffmpeg 转成 webp
 // 注意：BC_NO_FOCUS=1 → 主进程会把窗口移到屏幕外、不进任务栏，全程不抢前台。
@@ -23,7 +24,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

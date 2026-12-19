@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // BlockCanvas 自动化 GUI 测试
 // 用 Playwright 驱动真实 Electron 窗口，覆盖主流程：
 //   插入 24 种元素 → 文案 → 图层树 → 添加属性(trbl/select/color) → 高亮"新"徽标
@@ -160,7 +161,7 @@ async function main() {
     // v0.4.2：若宿主终端带 ELECTRON_RUN_AS_NODE=1（常见于在 Electron 系终端里跑脚本），
     // Electron 会退化成纯 Node → Playwright "Process failed to launch!"，这里显式剔除。
     env: (() => {
-      const e = { ...process.env, BC_NO_FOCUS: '1', BC_AUTO_EXPORT_PATH: EXPORT_CHECK, BC_DATA_DIR: DATA_DIR };
+      const e = { ...process.env, BC_AUTO_EXPORT_PATH: EXPORT_CHECK, BC_DATA_DIR: DATA_DIR };
       delete e.ELECTRON_RUN_AS_NODE;
       return e;
     })()

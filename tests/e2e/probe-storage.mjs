@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 存储与缓存管理探针（v0.4.4）
 // 覆盖：① 分类占用互斥且可加和（所有分类之和 === data/ + Temp 合计）——修掉"数字对不上账"
 //      ② 统计与清理同源（清完再统计，数字真的下降）
@@ -63,7 +64,7 @@ function seedDataDir(DATA_DIR, cfg) {
 }
 
 async function launch(DATA_DIR) {
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

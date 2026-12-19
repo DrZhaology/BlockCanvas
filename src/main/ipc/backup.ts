@@ -19,20 +19,21 @@ import {
   unlinkSync, renameSync, rmSync
 } from 'node:fs';
 import { dataRoot, readAppConfig, writeAppConfig, sanitizeProjectFolder } from '../userData';
-import { readProject, readManifestOnly, writeProject, isZipContainer } from '../projectFile';
+import { readProject, writeProject, isZipContainer } from '../projectFile';
 import { zipCreate, zipReadEntry, zipNames, type ZipEntry } from '../zip';
-import { assetCacheDir } from '../assets';
 import { runtimeTempDir } from '../paths';
 import { showOpenDialog, showSaveDialog } from './context';
 import {
-  BACKUP_EXT, M_MANIFEST, D_PROJECTS, F_APP_CONFIG, F_PREFERENCES,
+  BACKUP_EXT, M_MANIFEST, F_APP_CONFIG, F_PREFERENCES,
   backupFileName, buildManifest, parseManifest, planImport, safeName, snapshotPath,
   timestampToFile, unknownSectionsOf, emptyImportResult, importFileName,
-  type BackupManifest, type BackupProjectEntry,
+  type BackupManifest,
   type BackupSnapshotEntry,
   type ImportMode, type BackupImportResult
 } from '../../shared/backup';
 import { collectSession, restoreSession } from '../backupSession';
+import { collectPreferenceAssets, restoreBackupAssets, prepareSceneForContainer } from '../backupAssets';
+import { collectProjects, existingProjectFiles } from '../backupProjects';
 
 interface ExportOptions {
   includeSnapshots?: boolean;
@@ -53,43 +54,6 @@ function backupsRoot(): string {
 }
 function appVersion(): string {
   try { return app.getVersion(); } catch { return '0.0.0'; }
-}
-
-/** 列出现有工程文件名（导入冲突判定用） */
-function existingProjectFiles(): string[] {
-  const dir = projectsDir();
-  if (!existsSync(dir)) return [];
-  try {
-    return readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.bcproj') && !f.includes('.tmp'));
-  } catch { return []; }
-}
-
-/** 收集工程条目：桌面端原样拷贝 .bcproj 字节（素材已经按 sha1 存在容器里） */
-function collectProjects(): { entries: ZipEntry[]; manifest: BackupProjectEntry[] } {
-  const dir = projectsDir();
-  const entries: ZipEntry[] = [];
-  const manifest: BackupProjectEntry[] = [];
-  if (!existsSync(dir)) return { entries, manifest };
-  for (const fileName of existingProjectFiles().sort()) {
-    const full = join(dir, fileName);
-    try {
-      const buf = readFileSync(full);
-      const m = readManifestOnly(full);
-      const name = m.ok && m.manifest?.name ? m.manifest.name : fileName.replace(/\.bcproj$/i, '');
-      const path = `${D_PROJECTS}${fileName}`;
-      entries.push({ name: path, data: buf });
-      manifest.push({
-        path,
-        name,
-        fileName,
-        container: 'zip',
-        bytes: buf.length,
-        updatedAt: m.ok ? m.manifest?.updatedAt : undefined,
-        pageCount: typeof m.manifest?.meta?.pageCount === 'number' ? m.manifest.meta.pageCount as number : 1
-      });
-    } catch { /* 单个工程读不出来就跳过，不影响整包 */ }
-  }
-  return { entries, manifest };
 }
 
 /**
@@ -148,10 +112,15 @@ export function registerBackupArchiveIpc(): void {
       const includePreferences = opts.includePreferences !== false;
       const prefs = includePreferences ? (opts.preferences ?? {}) : {};
 
-      const pj = collectProjects();
+      const pj = collectProjects(projectsDir());
       const sn = includeSnapshots ? collectSnapshots() : { entries: [], manifest: [] };
       const se = collectSession();
-      // 素材库在桌面端是"工程容器解出来的缓存"，可再生 → 不打包（网页端才需要，见 adapter）
+      /**
+       * 素材库在桌面端是"工程容器解出来的缓存"，可再生 → 一般不打包（网页端才需要，见 adapter）。
+       * 例外：**界面偏好里引用到的素材**（首页背景壁纸 / 背景视频）不属于任何工程，
+       * 不打包就会在导入后变成空白（第 21 批）。
+       */
+      const prefAssets = includePreferences ? collectPreferenceAssets(prefs) : { entries: [], manifest: [] };
       const manifest: BackupManifest = buildManifest({
         version: appVersion(),
         host: 'electron',
@@ -159,7 +128,7 @@ export function registerBackupArchiveIpc(): void {
         includePreferences,
         projects: pj.manifest,
         snapshots: sn.manifest,
-        assets: [],
+        assets: prefAssets.manifest,
         preferences: prefs,
         appConfigIncluded: true,
         sessions: se.manifest
@@ -181,6 +150,7 @@ export function registerBackupArchiveIpc(): void {
         ...(prefEntry ? [prefEntry] : []),
         ...pj.entries,
         ...se.entries,
+        ...prefAssets.entries,
         ...sn.entries
       ];
       const buf = zipCreate(zipEntries);
@@ -254,7 +224,7 @@ export function registerBackupArchiveIpc(): void {
       pending.clear(); // 只保留最近一次选择，避免内存里堆一堆整包
       pending.set(token, { buf, path: filePath, entries });
 
-      const existing = existingProjectFiles().map((f) => f.toLowerCase());
+      const existing = existingProjectFiles(projectsDir()).map((f) => f.toLowerCase());
       return {
         ok: true,
         token,
@@ -287,7 +257,15 @@ export function registerBackupArchiveIpc(): void {
       const stage = join(runtimeTempDir(), `bcbak-${Date.now()}`);
       mkdirSync(stage, { recursive: true });
       try {
-        const plan = planImport(existingProjectFiles(), manifest.projects, mode);
+        /**
+         * 素材先落盘（v0.4.7 第 21 批：顺序改了）。
+         * 网页端导出的工程是"纯场景 JSON"，里面引用 `bc-img://asset/<名字>`，字节只在
+         * `assets/` 里。先把素材写进缓存，下面把 JSON 造成 .bcproj 时
+         * `collectSceneAssets()` 才能把字节一起装进容器 —— 否则那份 .bcproj 换台机器就丢图。
+         */
+        res.assets += restoreBackupAssets(rec.buf, manifest.assets);
+
+        const plan = planImport(existingProjectFiles(projectsDir()), manifest.projects, mode);
         for (const item of plan) {
           const entry = item.entry;
           const wantName = importFileName(entry);
@@ -302,9 +280,12 @@ export function registerBackupArchiveIpc(): void {
               const scene = JSON.parse(new TextDecoder().decode(raw)) as {
                 name?: string; scene?: unknown; meta?: Record<string, unknown>; createdAt?: string;
               };
+              // 把场景里引用的素材（此时已在缓存里）一起装进容器，工程才能真正搬走
+              const collected = prepareSceneForContainer(scene.scene ?? scene, projectsDir());
               const w = writeProject(staged, {
                 name: scene.name || entry.name,
-                scene: scene.scene ?? scene,
+                scene: collected.scene,
+                assets: collected.assets,
                 meta: (scene.meta as never) ?? {},
                 createdAt: scene.createdAt
               });
@@ -344,19 +325,6 @@ export function registerBackupArchiveIpc(): void {
             const w = writeProject(file, { name: snap.project || '历史快照', scene: data.scene });
             if (w.ok) res.snapshots += 1;
           } catch { /* 单条快照坏掉只跳过 */ }
-        }
-
-        // 素材：网页端带来的全局素材库 → 落到桌面端素材缓存目录（同名跳过）
-        for (const asset of manifest.assets) {
-          try {
-            const raw = zipReadEntry(rec.buf, asset.path);
-            if (!raw) continue;
-            const dir = assetCacheDir();
-            const file = join(dir, safeName(asset.name));
-            if (existsSync(file)) continue;
-            writeFileSync(file, raw);
-            res.assets += 1;
-          } catch { /* 忽略 */ }
         }
 
         // 会话：索引 + 草稿写回 data/（下次启动时生效，见 restoreSession 的注释）
