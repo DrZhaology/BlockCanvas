@@ -8,6 +8,7 @@
 // 否则点进 B 站播放器 / GeoGebra 之后，点击被第三方文档吃掉，元素再也选不中。
 // ============================================================================
 import type { SceneElement } from '@lib/types';
+import { useRunScripts, sandboxForCanvas } from '@lib/runScripts';
 
 export function EmbedSlot({ node, style, commonProps, onClick }: {
   node: SceneElement;
@@ -15,6 +16,8 @@ export function EmbedSlot({ node, style, commonProps, onClick }: {
   commonProps: React.HTMLAttributes<HTMLElement> & { className?: string };
   onClick: (e: React.MouseEvent) => void;
 }) {
+  // 订阅"脚本是否运行"开关：关闭时画布里的 iframe 去掉 allow-scripts（第三方脚本不跑）
+  useRunScripts();
   const userCls = commonProps.className;
   const srcdoc = String(node.attrs?.srcdoc ?? '');
   const src = String(node.attrs?.src ?? '');
@@ -37,7 +40,7 @@ export function EmbedSlot({ node, style, commonProps, onClick }: {
           title={String(node.attrs?.title || '嵌入内容')}
           {...(srcdoc ? { srcDoc: srcdoc } : { src })}
           loading="lazy"
-          sandbox={node.attrs?.sandbox || undefined}
+          sandbox={sandboxForCanvas(node.attrs?.sandbox) || undefined}
           allow={node.attrs?.allow || undefined}
           allowFullScreen={node.attrs?.allowfullscreen === '1'}
           referrerPolicy={(node.attrs?.referrerpolicy as React.HTMLAttributeReferrerPolicy) || 'no-referrer-when-downgrade'}

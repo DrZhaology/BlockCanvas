@@ -89,7 +89,7 @@ const LS_VISIBLE = 'bc-toolbar-visible'; // 旧版显隐（只读迁移用）
 const LS_ORDER = 'bc-toolbar-order';
 const LS_GROUPS = 'bc-toolbar-groups';
 const LS_GROUPS_SCHEMA = 'bc-toolbar-groups-schema';
-const GROUPS_SCHEMA = 2; // v2：剪贴板组 → 「操作」组（并入撤销 / 重做按钮）
+const GROUPS_SCHEMA = 3; // v3：「副本」并入「操作」组（用户要求把第二个按钮放进操作组）
 
 /** 出厂默认工具组（首次运行 / 「恢复默认布局」时使用） */
 export const DEFAULT_GROUPS: ToolbarGroup[] = [
@@ -97,8 +97,8 @@ export const DEFAULT_GROUPS: ToolbarGroup[] = [
     id: 'grp.ops',
     label: '操作',
     icon: 'tool',
-    // 撤销 / 重做 / 复制 / 剪切 / 粘贴 —— 全部高频编辑动作收进一个组
-    itemIds: ['undo', 'redo', 'copy', 'cut', 'paste'],
+    // 撤销 / 重做 / 复制 / 剪切 / 粘贴 / 副本 —— 全部高频编辑动作收进一个组
+    itemIds: ['undo', 'redo', 'copy', 'cut', 'paste', 'duplicate'],
     dock: 'main',
     order: 8
   },
@@ -153,16 +153,32 @@ function newGroupId(): string {
 function loadGroups(): ToolbarGroup[] {
   const saved = load<ToolbarGroup[] | null>(LS_GROUPS, null);
   if (!saved) return DEFAULT_GROUPS;
-  const schema = load<number>(LS_GROUPS_SCHEMA, 1);
+  let schema = load<number>(LS_GROUPS_SCHEMA, 1);
   if (schema >= GROUPS_SCHEMA) return saved;
+  let groups = saved;
 
-  const groups = saved.map((g) => {
-    if (g.id !== 'grp.clipboard') return g;
-    const rest = g.itemIds.filter((x) => x !== 'undo' && x !== 'redo' && x !== 'copy' && x !== 'cut' && x !== 'paste');
-    return { ...g, id: 'grp.ops', label: '操作', icon: 'tool', itemIds: ['undo', 'redo', 'copy', 'cut', 'paste', ...rest] };
-  });
+  // v1 → v2：旧的「剪贴板」组（grp.clipboard）更名成「操作」，并入撤销 / 重做
+  if (schema < 2) {
+    groups = groups.map((g) => {
+      if (g.id !== 'grp.clipboard') return g;
+      const rest = g.itemIds.filter((x) => !['undo', 'redo', 'copy', 'cut', 'paste'].includes(x));
+      return { ...g, id: 'grp.ops', label: '操作', icon: 'tool', itemIds: ['undo', 'redo', 'copy', 'cut', 'paste', ...rest] };
+    });
+    schema = 2;
+  }
+  // v2 → v3：把「副本」并入「操作」组（插在「粘贴」后面；只迁移一次，之后用户手排不再覆盖）
+  if (schema < 3) {
+    groups = groups.map((g) => {
+      const without = g.itemIds.filter((x) => x !== 'duplicate');
+      if (g.id !== 'grp.ops') return { ...g, itemIds: without };
+      const idx = without.indexOf('paste');
+      const next = idx >= 0 ? [...without.slice(0, idx + 1), 'duplicate', ...without.slice(idx + 1)] : [...without, 'duplicate'];
+      return { ...g, itemIds: next };
+    });
+    schema = 3;
+  }
   save(LS_GROUPS, groups);
-  save(LS_GROUPS_SCHEMA, GROUPS_SCHEMA);
+  save(LS_GROUPS_SCHEMA, schema);
   return groups;
 }
 

@@ -31,7 +31,8 @@ export type InputType =
   | 'transition'
   | 'opacity'
   | 'lineHeight'
-  | 'border';
+  | 'border'
+  | 'aspectRatio';
 
 /** 一条属性定义 */
 export interface PropertySchema {
@@ -682,9 +683,11 @@ export const SCHEMA: PropertySchema[] = [
   // 只补原来没有的；已有的 object-fit / filter / cursor 等不重复添加。
   // ==========================================================================
   {
-    key: 'aspectRatio', label: '宽高比 (aspect-ratio)', category: '盒模型', input: 'text', scope: '子',
-    placeholder: '例：16 / 9 或 1',
-    help: { title: '宽高比 aspect-ratio', content: '只定一个尺寸，另一个按比例自动算。\n\n· 16 / 9 —— 视频/封面常用\n· 1 —— 正方形头像位\n\n配 width: 100% 用时，高度会自动跟着宽度走，图片墙不会变形。' }
+    // v0.4.7 第 5 轮：用户要求"不要直接填 16 / 9 这种文本，改成两个输入框分别填横、竖，
+    //   鼠标滚轮可以改数值"。所以换成专用控件（input: 'aspectRatio'），值仍是 CSS 的 "w / h"。
+    key: 'aspectRatio', label: '宽高比 (aspect-ratio)', category: '盒模型', input: 'aspectRatio', scope: '子',
+    placeholder: '16 : 9',
+    help: { title: '宽高比 aspect-ratio', content: '只定一个尺寸，另一个按比例自动算。\n\n横向填宽、竖向填高（例如 16 : 9）；把鼠标放在框上滚动滚轮也能改数值。\n\n· 16 : 9 —— 视频/封面常用\n· 1 : 1 —— 正方形头像位\n\n配 width: 100% 用时，高度会自动跟着宽度走，图片墙不会变形。' }
   },
   {
     key: 'overflowX', label: '横向溢出 (overflow-x)', category: '盒模型', input: 'select', scope: '子',

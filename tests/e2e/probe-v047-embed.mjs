@@ -1,17 +1,19 @@
 import './quiet-window.mjs'; // 唯一安静开关（BC_NO_FOCUS=1）
-// v0.4.7 · 「嵌入第三方应用」验收探针
+// v0.4.7 · 「嵌入第三方应用」验收探针（第 5 轮重构后）
 //
-// 用户要求：功能 → 页面功能 → 嵌入第三方应用；大弹窗里能选预设（GeoGebra / B 站 / YouTube …）、
-// 填网址、粘贴整段嵌入代码、选本地 HTML，设置宽高比 / 圆角 / 沙箱 / 懒加载；
-// 插入后画布上是占位外壳（iframe 不吃指针事件，仍可选中），导出必须是真 <iframe>。
+// 用户要求：功能 → 页面功能 → 嵌入第三方应用；大弹窗里**先按分类选平台、再进二级菜单选具体平台**，
+//   收录尽量多；选了具体平台才显示设置项（竖向、每项带 ?）；插入 HTML / URL 也收进来；
+//   只有一颗【插入】按钮，插完就关；**弹窗不写样式设置**；插入元素沿用 iframe 默认样式。
 //
 // 断言：
 //   ① 标题栏「功能」在编辑器里出现，菜单里有「嵌入第三方应用」；
-//   ② 弹窗打开：4 个页签 / 6 个预设 / 有实时预览；
-//   ③ 选「网址」填 https://example.com/ 后插入 → 场景里多了一个 iframe 元素（src/圆角/宽高比）；
-//   ④ 画布上渲染 .bc-embed-slot + iframe，且 iframe pointer-events:none（能选中、不误触）；
-//   ⑤ 导出 HTML 里出现 <iframe ... src="https://example.com/" ... sandbox=...>；
-//   ⑥ 双击画布上的嵌入块 → 弹窗进入「编辑已有嵌入」（按钮变「保存修改」）。
+//   ② 弹窗打开：4 个页签（选择内容 / 网址 / 嵌入代码 / 本地 HTML）/ 分类列表非空 / 插入按钮；
+//   ③ 分类 → 二级菜单（视频平台里有 B 站/YouTube）→ 具体平台显示竖向字段（B 站有 BV 号框）；
+//   ④ 选 B 站填 BV 号插入 → 弹窗关闭、场景里 iframe 的 src 是 player.bilibili.com 且带该 BV 号；
+//   ⑤ 画布上渲染 .bc-embed-slot + iframe，且 iframe pointer-events:none；
+//   ⑥ 导出 HTML 里出现真 <iframe ... src="https://player.bilibili.com...">；
+//   ⑦「网址」页签填 https://example.com/ 也能插入（自定义完整面板）；
+//   ⑧ 双击画布上的嵌入块 → 弹窗进入「编辑已有嵌入」（按钮变「保存修改」）。
 // 用法：node tests/e2e/probe-v047-embed.mjs（先 npx electron-vite build）
 import { createRequire } from 'module';
 import { resolve, join } from 'path';
@@ -71,15 +73,32 @@ async function main() {
   await sleep(500);
   const dlg = await win.evaluate(() => ({
     tabs: [...document.querySelectorAll('.embed-tab')].map((x) => x.textContent.trim()),
-    presets: document.querySelectorAll('.embed-preset').length,
-    preview: Boolean(document.querySelector('.embed-preview-stage iframe')),
+    cats: document.querySelectorAll('.embed-cat').length,
+    preview: Boolean(document.querySelector('.embed-preview-stage iframe')) || Boolean(document.querySelector('.embed-preview-empty')),
     primary: (document.querySelector('.embed-dlg-foot .is-primary')?.textContent || '').trim()
   }));
-  check('② 大弹窗有 4 个页签 / 6 个预设 / 实时预览 / 插入按钮',
-    dlg.tabs.length === 4 && dlg.presets === 6 && dlg.preview && dlg.primary === '插入到页面', JSON.stringify(dlg));
+  check('② 大弹窗有 4 个页签（选择内容/网址/嵌入代码/本地 HTML）/ 分类列表非空 / 插入按钮',
+    dlg.tabs.length === 4 && dlg.tabs[0] === '选择内容' && dlg.cats >= 8 && dlg.primary === '插入到页面', JSON.stringify(dlg));
 
-  await win.locator('.embed-tab', { hasText: '网址' }).click();
-  await win.locator(".embed-field input[type='url']").fill('https://example.com/');
+  // ③ 分类 → 二级菜单 → 具体平台字段
+  await win.locator('.embed-cat', { hasText: '视频平台' }).click();
+  await sleep(250);
+  const platNames = await win.evaluate(() => [...document.querySelectorAll('.embed-plat b')].map((x) => x.textContent.trim()));
+  const hasBili = platNames.some((n) => n.includes('哔哩哔哩') && n.includes('B 站'));
+  const hasYT = platNames.includes('YouTube');
+  check('③ 视频平台二级菜单含 B 站 / YouTube', hasBili && hasYT, JSON.stringify(platNames));
+
+  await win.locator('.embed-plat', { hasText: '哔哩哔哩' }).click();
+  await sleep(250);
+  const cfg = await win.evaluate(() => ({
+    fields: document.querySelectorAll('.embed-dlg-form .embed-field').length,
+    hasBv: [...document.querySelectorAll('.embed-field-label')].some((x) => x.textContent.includes('BV 号')),
+    helps: document.querySelectorAll('.embed-dlg-form .help-btn').length
+  }));
+  check('③b 选 B 站后显示竖向字段（含 BV 号框）+ 每项带小问号', cfg.fields >= 2 && cfg.hasBv && cfg.helps >= 2, JSON.stringify(cfg));
+
+  // ④ 填 BV 号 → 插入
+  await win.locator('.embed-dlg-form .embed-field input').first().fill('BV1GJ411x7h7');
   await win.locator('.embed-dlg-foot .is-primary').click();
   await sleep(700);
   const closed = await win.evaluate(() => !document.querySelector('.embed-dlg'));
@@ -87,14 +106,10 @@ async function main() {
     const st = window.__sceneStore.getState();
     const find = (n) => { if (n.type === 'iframe') return n; for (const c of n.children || []) { const h = find(c); if (h) return h; } return null; };
     const el = find(st.scene.root);
-    return el ? {
-      type: el.type, src: el.attrs?.src || '', radius: el.style?.borderTopLeftRadius || '',
-      ar: el.style?.aspectRatio || '', sandbox: el.attrs?.sandbox || ''
-    } : null;
+    return el ? { type: el.type, src: el.attrs?.src || '', radius: el.style?.borderTopLeftRadius || '', ar: el.style?.aspectRatio || '', sandbox: el.attrs?.sandbox || '' } : null;
   });
-  check('③ 插入成功：弹窗关闭、场景里出现 iframe 元素（src / 圆角 / 宽高比 / sandbox 都写进去了）',
-    closed && Boolean(node) && node.type === 'iframe' && node.src === 'https://example.com/'
-      && node.radius === '12px' && node.ar === '16 / 9' && node.sandbox.includes('allow-scripts'),
+  check('④ 选 B 站填 BV 号插入：弹窗关闭、iframe.src 是 bilibili 播放器且带该 BV 号',
+    closed && Boolean(node) && node.type === 'iframe' && /player\.bilibili\.com/.test(node.src) && node.src.includes('BV1GJ411x7h7'),
     JSON.stringify({ closed, node }));
 
   const canvas = await win.evaluate(() => {
@@ -105,18 +120,37 @@ async function main() {
   check('④ 画布上是占位外壳 + iframe，且 iframe 不吃指针事件（可选中、不误触）',
     canvas.slot && canvas.frame && canvas.pe === 'none' && canvas.badge, JSON.stringify(canvas));
 
-  // ⑤ 导出：走真实导出通路（BC_AUTO_EXPORT_PATH），检查导出的 HTML 里是真 iframe
+  // ⑥ 导出：走真实导出通路（BC_AUTO_EXPORT_PATH），检查导出的 HTML 里是真 iframe
   await win.evaluate(() => window.dispatchEvent(new CustomEvent('bc:export-html')));
   await sleep(1200);
   await win.waitForSelector('.bc-confirm', { timeout: 15000 }).catch(() => {});
   await win.evaluate(() => { [...document.querySelectorAll('.bc-confirm button')].pop()?.click(); });
   await sleep(600);
   const html = existsSync(OUT_HTML) ? readFileSync(OUT_HTML, 'utf-8') : '';
-  check('⑤ 导出 HTML 里是真 <iframe>（含 src / sandbox / title，且没有漏成自定义标签）',
-    /<iframe\b/.test(html) && /src="https:\/\/example\.com\/"/.test(html) && /sandbox="[^"]*allow-scripts/.test(html) && /title="[^"]*"/.test(html),
+  check('⑥ 导出 HTML 里是真 <iframe>（含 player.bilibili.com / sandbox / title）',
+    /<iframe\b/.test(html) && /src="[^"]*player\.bilibili\.com/.test(html) && /sandbox="[^"]*allow-scripts/.test(html) && /title="[^"]*"/.test(html),
     `len=${html.length}; iframe=${/<iframe\b/.test(html)}`);
 
-  // ⑥ 双击嵌入块 → 编辑模式
+  // ⑦ 网址页签也能插入（自定义完整面板）
+  await win.locator('.bc-titlebar-menu-btn', { hasText: '功能' }).click();
+  await sleep(250);
+  await win.locator('.web-menu-pop .web-menu-item', { hasText: '嵌入第三方应用' }).click();
+  await win.waitForSelector('.embed-dlg', { timeout: 10000 });
+  await sleep(300);
+  await win.locator('.embed-tab', { hasText: '网址' }).click();
+  await sleep(200);
+  await win.locator(".embed-field input[type='url']").fill('https://example.com/');
+  await win.locator('.embed-dlg-foot .is-primary').click();
+  await sleep(600);
+  const urlNode = await win.evaluate(() => {
+    const st = window.__sceneStore.getState();
+    const all = []; const find = (n) => { if (n.type === 'iframe') all.push(n); for (const c of n.children || []) find(c); };
+    find(st.scene.root);
+    return all.some((el) => el.attrs?.src === 'https://example.com/');
+  });
+  check('⑦「网址」页签填入 example.com 也能插入（自定义完整面板仍可用）', urlNode);
+
+  // ⑧ 双击嵌入块 → 编辑模式
   await win.evaluate(() => {
     const slot = document.querySelector('.bc-embed-slot');
     slot?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
@@ -125,10 +159,9 @@ async function main() {
   await sleep(400);
   const edit = await win.evaluate(() => ({
     primary: (document.querySelector('.embed-dlg-foot .is-primary')?.textContent || '').trim(),
-    title: document.querySelector('.embed-field input:not([type]), .embed-field input[type=text]')?.value ?? '',
     tab: [...document.querySelectorAll('.embed-tab')].find((x) => x.className.includes('is-on'))?.textContent.trim() || ''
   }));
-  check('⑥ 双击画布嵌入块 → 弹窗进入编辑模式（按钮「保存修改」，页签落在网址）',
+  check('⑧ 双击画布嵌入块 → 弹窗进入编辑模式（按钮「保存修改」，页签落在网址）',
     edit.primary === '保存修改' && edit.tab === '网址', JSON.stringify(edit));
 
   check('无 page 错误', errs.length === 0, errs.slice(0, 3).join(' | '));

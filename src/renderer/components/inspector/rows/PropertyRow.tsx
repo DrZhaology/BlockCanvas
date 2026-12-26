@@ -26,6 +26,7 @@ import { TransitionInput } from '../../TransitionInput';
 import { OpacityInput } from '../../OpacityInput';
 import { LineHeightInput } from '../../LineHeightInput';
 import { BackgroundInput } from '../../BackgroundInput';
+import { AspectRatioInput } from './AspectRatioInput';
 import { animateRemove } from '../shared';
 import { askPositionSwitch, marginSummaryOf } from '@lib/posSwitch';
 import { Select } from '@comp/ui/Select';
@@ -339,8 +340,10 @@ export function PropertyRow(props: {
         {schemaItem.input === 'lineHeight' && (
           <LineHeightInput elementId={elementId} />
         )}
+        {schemaItem.input === 'aspectRatio' && (
+          <AspectRatioInput elementId={elementId} value={storeValue} />
+        )}
       </div>
     </div>
   );
 }
-

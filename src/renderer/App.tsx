@@ -465,12 +465,18 @@ export default function App() {
     window.addEventListener('bc:open-sitemap', onOpen);
     return () => window.removeEventListener('bc:open-sitemap', onOpen);
   }, []);
-  /** v0.4.7：「嵌入第三方应用」大弹窗，入口在 标题栏 → 功能 → 页面功能。 */
+  /** v0.4.7：「嵌入第三方应用」大弹窗，入口在 标题栏 → 功能 → 页面功能。
+   *  带 detail.id 时 = 双击画布上已有的嵌入块，进入"编辑这一块"；不带 = 全新插入。 */
   const [embedOpen, setEmbedOpen] = useState(false);
+  const [embedEditId, setEmbedEditId] = useState<string | null>(null);
   useEffect(() => {
-    const onOpen = () => setEmbedOpen(true);
-    window.addEventListener('bc:open-embed', onOpen);
-    return () => window.removeEventListener('bc:open-embed', onOpen);
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id ?? null;
+      setEmbedEditId(id);
+      setEmbedOpen(true);
+    };
+    window.addEventListener('bc:open-embed', onOpen as EventListener);
+    return () => window.removeEventListener('bc:open-embed', onOpen as EventListener);
   }, []);
   const [pocketExpanded, setPocketExpanded] = useState(() => {
     try {
@@ -1342,7 +1348,7 @@ export default function App() {
       <BackupModal />
       {/* v0.4.7 第 20 批：网站结构从「弹窗」升级成**全屏文件管理器页**（左结构 / 右预览） */}
       <SiteExplorer open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
-      <EmbedDialog open={embedOpen} onClose={() => setEmbedOpen(false)} />
+      <EmbedDialog open={embedOpen} editId={embedEditId} onClose={() => { setEmbedOpen(false); setEmbedEditId(null); }} />
       <ExportProgressOverlay />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}

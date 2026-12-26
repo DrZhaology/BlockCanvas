@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' http://localhost:5173; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5173; style-src 'self' 'unsafe-inline' http://localhost:5173; img-src 'self' data: blob: http: https: bc-img:; media-src 'self' data: blob: http: https: bc-img:; connect-src 'self' http://localhost:5173 ws://localhost:5173" />
+    <!-- v0.4.7 第 5 轮：加 frame-src —— 否则 default-src 回退把 <iframe src="https://…"> 全挡成空白，
+         「嵌入第三方应用」在画布/预览里根本出不来画面（导出/独立预览页没有这份 CSP 所以看着正常）。 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' http://localhost:5173; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5173; style-src 'self' 'unsafe-inline' http://localhost:5173; img-src 'self' data: blob: http: https: bc-img:; media-src 'self' data: blob: http: https: bc-img:; frame-src 'self' http: https: bc-img: data: blob: http://localhost:5173; connect-src 'self' http://localhost:5173 ws://localhost:5173" />
     <title>BlockCanvas 积木画布 · 可视化静态网页构建工具</title>
     <meta name="description" content="BlockCanvas 是一款可视化静态网页构建工具：在画布上拖拽元素、调属性，导出零行内样式的静态 HTML。支持多页工程、设计变量、响应式断点，桌面端与网页版共用同一份工程文件。" />
     <meta name="keywords" content="BlockCanvas,积木画布,可视化网页构建,静态网页,拖拽建站,HTML 导出,网页设计工具,开源" />

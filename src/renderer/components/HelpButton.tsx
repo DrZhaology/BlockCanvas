@@ -19,6 +19,12 @@ import { claimPopover, releasePopover } from '@lib/popSingleton';
 interface Props {
   title: string;
   content: string;
+  /**
+   * v0.4.7 第 5 轮：气泡的层级。默认 820（面板/工具栏之上）。
+   * 放在大弹窗（z-index 9000+）里的问号必须调高，否则气泡被弹窗整块盖住 ——
+   * 用户看到的就是「弹窗里的小问号点了没反应」。
+   */
+  zIndex?: number;
 }
 
 interface Pos {
@@ -132,8 +138,8 @@ export function HelpButton(props: Props) {
             + (closing ? ' is-closing' : ' fade-in')
           }
           style={pos
-            ? { top: pos.top, left: pos.left }
-            : { top: 0, left: -9999, visibility: 'hidden' }}
+            ? { top: pos.top, left: pos.left, zIndex: props.zIndex }
+            : { top: 0, left: -9999, visibility: 'hidden', zIndex: props.zIndex }}
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={cancel}
           onMouseLeave={scheduleClose}

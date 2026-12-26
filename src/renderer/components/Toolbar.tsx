@@ -15,6 +15,7 @@ import { AnchoredPanel } from './AnchoredPanel';
 import { PortraitToolbar } from './portrait/PortraitToolbar';
 import { TaskButton } from './TaskButton';
 import { appAlert } from '@lib/appConfirm';
+import { useRunScripts, toggleRunScripts } from '@lib/runScripts';
 // v0.4.7 第 18 批：导出的统一入口（网站结构面板与工具栏共用同一条流程）
 import { exportSiteFolder, exportHeadOfPage } from '@lib/siteExport';
 import { Icon, resolveIconName, type IconName } from './Icon';
@@ -55,6 +56,8 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   portrait?: boolean;
 }) {
   const scene = useScene((s) => s.scene);
+  // 脚本是否运行（工具栏常驻开关；默认开，关掉画布就不执行脚本）
+  const runScripts = useRunScripts();
   // ⚠ 剪贴板 / 历史的「是否可用」一律在渲染时用 useScene.getState() 现取：
   //    opMap 是 useMemo(..., []) 缓存的（只建一次），任何把 state 直接闭包进
   //    disabled 谓词的写法都会永远读到首次渲染的值 —— 这正是 v0.4.2
@@ -271,6 +274,7 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   // 块级组件（设备切换 / 缩放 / 体检）的默认停靠
   const BLOCKS: { id: string; label: string; order: number; dock: 'right' }[] = [
+    { id: 'blk.jsrun', label: '脚本运行', order: 58, dock: 'right' },
     { id: 'blk.device', label: '设备切换', order: 60, dock: 'right' },
     { id: 'blk.zoom', label: '缩放', order: 62, dock: 'right' },
     { id: 'blk.clsid', label: '导出前体检', order: 64, dock: 'right' }
@@ -349,6 +353,17 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   // —— 块级渲染 ——
   const widgetMap: Record<string, React.ReactNode> = {
+    // 脚本是否运行（常驻右侧固定区；默认开，关掉只影响画布，预览/导出照常）
+    'blk.jsrun': (
+      <button
+        className={'tb-btn-ghost tb-jsrun-btn' + (runScripts ? ' is-on' : '')}
+        onClick={() => toggleRunScripts()}
+        title={'脚本是否运行：' + (runScripts ? '开（画布执行第三方脚本）' : '关（画布不执行脚本；预览/导出照常运行）')}
+      >
+        <span className="tb-icon"><Icon name="code" size={15} /></span>
+        脚本{runScripts ? '开' : '关'}
+      </button>
+    ),
     // 设备切换：无外框分段（纯胶囊高亮，不再框中框）
     // v0.4.6 竖屏档位：四个按钮**收进一个**「设备」按钮，点开是贴上方的二级菜单。
     // 用户："你为什么把四个按钮全部放出来了，你应该放到二级菜单里"。

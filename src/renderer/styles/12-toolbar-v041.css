@@ -168,3 +168,5 @@
 .grad-angle-hint { white-space: nowrap; }
 .inspector-sec-body { width: 100%; }
 
+/* v0.4.7 第 5 轮：脚本运行开关（常驻右侧固定区） */
+.tb-jsrun-btn.is-on { color: var(--accent, #1e88e5); background: color-mix(in srgb, var(--accent, #1e88e5) 12%, transparent); }

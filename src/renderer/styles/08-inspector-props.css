@@ -1135,3 +1135,14 @@
 /* 边框颜色行：不换行、色块与输入框同一行 */
 .be-color { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
 .be-color > * { min-width: 0; }
+
+/* v0.4.7 第 5 轮：宽高比 → 两个数字框（横 / 竖），可滚轮改值 */
+.ar-input { display: flex; align-items: center; gap: 8px; }
+.ar-input input {
+  flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box;
+  padding: 0 10px; border: 1px solid var(--border, #d9dfe7); border-radius: 8px;
+  background: var(--bg-panel, #fff); color: var(--text); font: inherit; font-size: 12.5px;
+  text-align: center;
+}
+.ar-input input:focus { outline: none; border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #1e88e5) 14%, transparent); }
+.ar-colon { flex: none; color: var(--text-muted); font-weight: 600; }
