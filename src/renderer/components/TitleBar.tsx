@@ -86,7 +86,9 @@ export function TitleBar() {
    */
   const livePages = useScene((s) => pageCount(s.scene));
   const activeTabKind = useTabStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.kind ?? null);
+  const hasActiveTab = useTabStore((s) => Boolean(s.tabs.find((t) => t.id === s.activeTabId)));
   const canOpenSite = livePages > 1 && activeTabKind !== 'snapshot';
+  const canEmbed = hasActiveTab && activeTabKind !== 'snapshot';
   /**
    * v0.4.7 打磨批（用户："当功能菜单空的时候，也就是这个页面没有功能，那么菜单上的功能不显示。
    * 后续会有高级功能，如果后续加了，那么菜单选项始终显示。"）
@@ -95,7 +97,6 @@ export function TitleBar() {
    * 以后往 ADVANCED_FEATURES 里加一项，菜单就会自己回来。
    */
   const ADVANCED_FEATURES: MenuAction[] = [];
-  const hasAnyFeature = canOpenSite || ADVANCED_FEATURES.length > 0;
   const featureGroup: MenuGroupView = useMemo(() => {
     const openSite: MenuAction = {
       label: '网站结构',
@@ -104,27 +105,40 @@ export function TitleBar() {
       fire: () => { window.dispatchEvent(new CustomEvent('bc:open-sitemap')); }
     };
     const noFeature: MenuAction = {
-      label: '当前没有可进入的功能页面',
-      hint: '把项目转为多页项目后，这里会出现「网站结构」入口',
+      label: '先打开或新建一个项目',
+      hint: '「功能」里放的是跨页面的小工具；没有打开的项目时无处可插',
       disabled: true,
       note: true,
       fire: () => {}
+    };
+    const embed: MenuAction = {
+      label: '嵌入第三方应用',
+      hint: '把 GeoGebra、视频、地图、CodePen 等外部页面 / 代码嵌进当前页',
+      disabled: !canEmbed,
+      note: !canEmbed,
+      fire: () => { window.dispatchEvent(new CustomEvent('bc:open-embed')); }
     };
     return {
       id: 'features',
       label: '功能',
       actions: [
         { label: '页面功能', disabled: true, heading: true, fire: () => {} },
-        ...(canOpenSite ? [openSite] : [noFeature]),
+        ...(canOpenSite ? [openSite] : []),
+        ...(canEmbed ? [embed] : [embed, noFeature]),
         ...(ADVANCED_FEATURES.length
           ? [{ label: '', sep: true, disabled: true, fire: () => {} } as MenuAction, ...ADVANCED_FEATURES]
           : [])
       ]
     };
-  }, [canOpenSite]);
+  }, [canOpenSite, canEmbed]);
   const view = useMemo(
-    () => [...(hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB), ...(hasAnyFeature ? [featureGroup] : [])],
-    [hasWin, featureGroup, hasAnyFeature]
+    /**
+     * v0.4.7：用户指出「功能按钮在画布上一直显示，别的页面不显示（主页面、全部项目）」——
+     * 「功能」现在升级为**跨页面工具的统一入口**（网站结构 / 嵌入第三方应用 / 以后的高级功能），
+     * 所以它和文件/编辑一样**常驻**，不可用的项在菜单里灰掉并说明原因。
+     */
+    () => [...(hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB), featureGroup],
+    [hasWin, featureGroup]
   );
   const menus = useMemo(() => view.map((g) => ({ id: g.id, label: g.label })), [view]);
   const group = openId ? view.find((g) => g.id === openId) ?? null : null;

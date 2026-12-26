@@ -58,12 +58,11 @@ const main = async () => {
   });
   check('标题栏存在', !!bar, bar ? `h=${bar.h}` : 'missing');
   if (!bar) { await app.close(); process.exit(1); }
-  // v0.4.7 打磨批：用户要求「功能菜单空的时候不显示，以后有高级功能再常驻」
-  // → 单页工程（没有可进入的功能页面）时只应有五个基础菜单。
-  check('五个基础菜单齐全（文件/编辑/视图/帮助/设置）',
-    JSON.stringify(bar.menus.slice(0, 5)) === JSON.stringify(['文件', '编辑', '视图', '帮助', '设置']), JSON.stringify(bar.menus));
-  check('单页工程没有可用功能 → 不显示「功能」菜单',
-    !bar.menus.includes('功能'), JSON.stringify(bar.menus));
+  // v0.4.7（第 4 轮）：用户指出「功能按钮在画布上一直显示，别的页面不显示」——
+  // 「功能」升级为跨页面小工具的统一入口（网站结构 / 嵌入第三方应用 / 将来的高级功能），
+  // 所以它和其它菜单一样**常驻**；不可用的条目在菜单里灰掉并说明原因。
+  check('六个菜单齐全（文件/编辑/视图/帮助/设置/功能，功能常驻）',
+    JSON.stringify(bar.menus) === JSON.stringify(['文件', '编辑', '视图', '帮助', '设置', '功能']), JSON.stringify(bar.menus));
   check('窗口三个按钮齐全', bar.winBtns === 3, `count=${bar.winBtns}`);
   check('菜单区不是拖动区（否则点不动）', bar.reg === 'no-drag', `app-region=${bar.reg}`);
   check('菜单按钮高度合理（26–40）', bar.menuH >= 26 && bar.menuH <= 40, `menuH=${bar.menuH}`);

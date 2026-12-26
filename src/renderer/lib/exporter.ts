@@ -54,6 +54,27 @@ function buildAttrsString(node: SceneElement, ctx: StyleClassSet): { attrsStr: s
     if (get('loop') === '1') out.push('loop');
     if (node.type === 'video') out.push('playsinline');
   }
+  /**
+   * v0.4.7：嵌入第三方应用。两种内容源二选一：
+   *   · attrs.srcdoc —— 用户粘贴的嵌入代码（整段 HTML，里面可能含 <script>）；
+   *   · attrs.src    —— 一个网址。
+   * srcdoc 优先；写进属性时把引号和 & 转义（`<`/`>` 留在属性值里是合法的，
+   * 但为了不在源文件里"看起来像标签"，统一走 escapeAttr 之外再处理不了 —— 浏览器按属性解析，
+   * 只有 `"` 和 `&` 需要转义，这里与 escapeAttr 保持一致）。
+   */
+  if (node.type === 'iframe') {
+    const srcdoc = attrs['srcdoc'] ?? '';
+    const src = get('src');
+    if (srcdoc) out.push(`srcdoc="${escapeAttr(srcdoc)}"`);
+    else if (src) out.push(`src="${escapeAttr(src)}"`);
+    const title = get('title') || '嵌入内容';
+    out.push(`title="${escapeAttr(title)}"`);
+    if (get('allow')) out.push(`allow="${escapeAttr(get('allow'))}"`);
+    if (get('allowfullscreen') === '1') out.push('allowfullscreen');
+    if (get('sandbox')) out.push(`sandbox="${escapeAttr(get('sandbox'))}"`);
+    if (get('loading')) out.push(`loading="${escapeAttr(get('loading'))}"`);
+    if (get('referrerpolicy')) out.push(`referrerpolicy="${escapeAttr(get('referrerpolicy'))}"`);
+  }
   if ((node.type === 'input' || node.type === 'textarea') && get('placeholder')) {
     out.push(`placeholder="${escapeAttr(get('placeholder'))}"`);
   }

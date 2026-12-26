@@ -229,9 +229,12 @@ function main() {
   //   · 第 22 批（v0.4.8）：61 页面信息控件统一 + 62 网站结构页视觉翻新（约 +13KB）、
   //     60 追加导出菜单/切换文件夹全屏弹窗/全屏进度（约 +4KB）、40 追加触摸调整按钮、
   //     47 追加「功能」菜单小节 → 实测约 827KB，上限调到 840KB（余量约 13KB）。
+  //   · 第 4 轮（v0.4.7）：47 追加「嵌入第三方应用」大弹窗（4 页签 + 实时预览 + 预设画廊，
+  //     约 +5KB）→ 实测 844KB；上限调到 856KB（余量 12KB）。下一轮做 HTML 导入前先想能否
+  //     复用 `.embed-*` / `.bc-mx-*`，别为第三个弹窗再复制一遍遮罩/头部/底部。
   const total = files.reduce((n, f) => n + readFileSync(join(CSS_DIR, f)).length, 0);
-  check('样式总量在合理范围（< 840KB，防重复堆叠）',
-    total < 840 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
+  check('样式总量在合理范围（< 856KB，防重复堆叠）',
+    total < 856 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
 
   console.log(`\n===== ${pass}/${pass + fail} 通过 =====`);
   if (fail) process.exitCode = 1;

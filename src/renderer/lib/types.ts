@@ -52,7 +52,13 @@ export type ElementType =
   | 'pre'
   // v0.4.5：媒体元素
   | 'video'
-  | 'audio';
+  | 'audio'
+  /**
+   * v0.4.7：嵌入第三方应用（iframe）。
+   * 与普通容器不同：**没有子元素**，内容全在 attrs.src（网址）或 attrs.srcdoc（粘贴的嵌入代码）里；
+   * 画布上渲染成"占位外壳 + 惰性 iframe"，导出/预览时是真正的 <iframe>。
+   */
+  | 'iframe';
 
 // 自闭合元素：无 children，渲染与导出都需特殊处理（Canvas.tsx 和 exporter.ts 共用）
 export const SELF_CLOSING_TAGS: ReadonlySet<ElementType> = new Set(['img', 'input', 'hr', 'br']);
@@ -79,7 +85,7 @@ export const CONTAINER_TAGS: ReadonlySet<ElementType> = new Set([
 export const BLOCK_LEVEL_TAGS: ReadonlySet<ElementType> = new Set([
   'div', 'section', 'header', 'nav', 'footer', 'main', 'article', 'aside',
   'figure', 'blockquote', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'form',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'hr', 'pre'
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'hr', 'pre', 'iframe'
 ]);
 
 // 文本型元素：可有 text 内容，且在面板里允许编辑文字

@@ -304,3 +304,53 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ============================================================================
+   v0.4.7 · 嵌入第三方应用（iframe）画布外壳
+   ----------------------------------------------------------------------------
+   画布上的 iframe 必须 `pointer-events:none`：否则点进 B 站播放器 / GeoGebra 之后，
+   点击被第三方文档吃掉，元素再也选不中、拖不动。选中与拖动交给外层 `.bc-embed-slot`。
+   右下角小徽标说明"这里在预览/导出里是可交互的"，避免用户以为嵌入坏了。
+   ========================================================================== */
+.bc-embed-slot {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.bc-embed-slot.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-strong, #c3ccd8);
+  background: repeating-linear-gradient(45deg, #f7f9fc 0 10px, #eef2f8 10px 20px);
+}
+.bc-embed-empty {
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+  text-align: center;
+  padding: 0 12px;
+}
+.bc-embed-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  pointer-events: none;
+  background: #fff;
+}
+.bc-embed-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.62);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0.9;
+}

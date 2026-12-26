@@ -12,6 +12,7 @@ import { useVideoCodecGate, CodecBlockedNotice } from './videoCodecGate';
 import { Icon } from '../Icon';
 import { toRenderableSrc } from './mediaSrc';
 import { buildMediaPlayProps, shouldMountVideo, VideoPosterPlaceholder } from './mediaPlayProps';
+import { EmbedSlot } from './EmbedSlot';
 import { useAssetSrc, useResolvedAssetRefs } from '@lib/webAssets';
 import { useFixedLayer } from './fixedLayer';
 import { useTextTapMenu } from './useTextTapMenu';
@@ -449,6 +450,18 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
    * ⚠ 位置很关键：`audio` **不在** `SELF_CLOSING_TAGS`（那里只有 img/input/hr/br），
    * 所以这个分支必须放在"容器型 return"之前，否则永远不会执行（第一版就踩了这个坑）。
    */
+  // v0.4.7：嵌入第三方应用（外壳见 canvas/EmbedSlot.tsx，见那里关于 pointer-events 的说明）
+  if (node.type === 'iframe') {
+    return (
+      <EmbedSlot
+        node={node}
+        style={baseStyle}
+        commonProps={commonProps as React.HTMLAttributes<HTMLElement> & { className?: string }}
+        onClick={handleClick}
+      />
+    );
+  }
+
   if (node.type === 'audio') {
     const showReal = isSelected && node.attrs?.controls !== '0';
     const userCls = (commonProps as { className?: string }).className;
@@ -476,18 +489,8 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
     );
   }
 
-  /**
-   * v0.4.7 第 15 批（用户："画布上的视频把 GPU 吃满了，没在播放的视频也在吃"）：
-   * **非选中的视频根本不挂 <video>**，只画一块静态占位（尺寸/选中/拖动/双击照旧）。
-   *
-   * 为什么不是"继续挂 + preload=none"：preload 只管下载，不管解码链路和合成层 ——
-   * 每个可见的 <video> 在 Chromium 里都是一条独立的媒体管线，十几个就把核显压满。
-   * 判断条件在 mediaPlayProps.tsx（shouldMountVideo），与编码预检互不影响。
-   *
-   * ⚠ 位置：video 不在 SELF_CLOSING_TAGS（见文件头），必须排在"容器型 return"之前；
-   *   又要排在 codecBlocked **之前** —— 编码解不了的视频在未选中时连"仍要尝试播放"
-   *   都不该露出来（那个按钮按下去也没用：没选中就不会挂 <video>，点了等于骗人）。
-   */
+  /* 非选中视频不挂 <video>，只画静态占位（见 mediaPlayProps.tsx 的 shouldMountVideo）。
+     ⚠ 必须排在"容器型 return"和 codecBlocked 之前。 */
   if (node.type === 'video' && !shouldMountVideo(node, isSelected)) {
     return (
       <VideoPosterPlaceholder

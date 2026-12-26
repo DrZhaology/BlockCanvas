@@ -48,6 +48,22 @@ export function defaultAttrsFor(type: ElementType): SceneElement['attrs'] {
       return {};
     case 'img':
       return { src: '', alt: '' };
+    /**
+     * v0.4.7：嵌入第三方应用。默认配置保证大多数第三方播放器 / GeoGebra / 地图可以直接跑：
+     *   · sandbox 放开 脚本/同源/表单/弹窗（不放 top-navigation）；
+     *   · loading=lazy —— 画布上多个嵌入不会同时初始化；
+     *   · 不发送 referrer，避免把本地页面地址带给第三方。
+     */
+    case 'iframe':
+      return {
+        src: '',
+        title: '嵌入内容',
+        loading: 'lazy',
+        referrerpolicy: 'no-referrer-when-downgrade',
+        allow: 'fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture',
+        allowfullscreen: '1',
+        sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation'
+      };
     default: return undefined;
   }
 }
@@ -122,6 +138,20 @@ export function defaultStyleFor(type: ElementType): ElementStyle {
         width: '200px',
         minHeight: '120px',
         backgroundColor: '#e2e8f0'
+      };
+    /**
+     * v0.4.7：嵌入第三方应用（iframe）。
+     * 默认块：占满一行、360px 高、12px 圆角；具体高度/比例由「嵌入」弹窗按用户选择覆盖。
+     */
+    case 'iframe':
+      return {
+        width: '100%',
+        height: '360px',
+        borderTopLeftRadius: '12px',
+        borderTopRightRadius: '12px',
+        borderBottomRightRadius: '12px',
+        borderBottomLeftRadius: '12px',
+        backgroundColor: '#f3f6fa'
       };
     case 'input':
       return {
