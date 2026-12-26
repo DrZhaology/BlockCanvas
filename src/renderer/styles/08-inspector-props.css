@@ -777,15 +777,18 @@
   margin-left: 4px;
 }
 .help-btn {
-  /* v0.4.7 第 13 批：16px → 20px（审计里它是全场最小的可点目标之一） */
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--accent);
+  /* v0.4.7 第 13 批：16px → 20px（审计里它是全场最小的可点目标之一）
+     v0.4.7 打磨批（第 3 轮）：用户「很多小问号有点太大了，缩小并且好看一点」——
+     回到 18px（探针要求 ≥18，保住可点面积），描边改淡、字号收小、字重降一档，
+     不再像一个个"蓝色大纽扣"抢视线。 */
+  width: 18px;
+  height: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, transparent);
   border-radius: 50%;
   background: transparent;
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
+  color: color-mix(in srgb, var(--accent) 82%, var(--text-muted));
+  font-size: 10.5px;
+  font-weight: 600;
   cursor: pointer;
   padding: 0;
   display: inline-flex;
@@ -803,6 +806,10 @@
   color: #fff;
 }
 .help-btn:active { transform: scale(.92); }
+/* 58 号分片有一条 `body .help-btn { font-size:12px }`（全站小字统一），特异性比 `.help-btn` 高，
+   会把上面收小的 10.5px 盖掉。这里用 `.help-wrap .help-btn`（0,2,0）把它压回来 ——
+   只影响问号自身的字形大小，不改全站字号口径。 */
+.help-wrap .help-btn { font-size: 10.5px; }
 
 /* 帮助气泡淡入动画 */
 .help-pop.fade-in {

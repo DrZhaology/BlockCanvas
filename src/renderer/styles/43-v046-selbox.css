@@ -96,10 +96,12 @@ body.bc-sel-plain .canvas-inline-sel { animation: none; filter: none; }
   position: fixed;
   z-index: 87;
   pointer-events: none;
-  border-radius: 3px;
-  box-shadow:
-    0 0 0 2px rgba(249, 115, 22, 0.55),
-    0 0 9px 2px rgba(249, 115, 22, 0.42);
+  /* v0.4.7 打磨批（第 3 轮）：用户「插入新元素会有两层框」——
+     原因是这里画了一圈**硬边** `0 0 0 2px`，和元素自身的 2px 静框错开 1~2px，
+     看起来就是两个橙框。改成**只有外发光**（不带 0 扩展的硬环），
+     由元素本身的静框负责"清晰的边"，这层只负责呼吸光晕。 */
+  border-radius: 0;
+  box-shadow: 0 0 12px 2px rgba(249, 115, 22, 0.48);
   animation: bcSelGlowPulse 1.15s ease-in-out infinite;
   will-change: opacity;
 }
