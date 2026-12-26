@@ -249,45 +249,42 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
    模板内容在相同面板内滚动，避免“进入模板突然变宽/变高”的跳动。 */
 
 /* ============================================================================
-   v0.4.7 打磨批 · ① 触屏改宽高只能抓"边缘中心的小横条"
+   v0.4.7 打磨批（第 2 轮）· 触摸时的面板宽高拖手 —— 只有"这次操作是手指"才出现
    ----------------------------------------------------------------------------
-   用户原话：「触摸的时候……无法调整下方、右侧、左侧菜单的宽度、高度。改成下面的逻辑：
-   检测到触屏，菜单栏就边缘中心显示一个圆角的小横条，只有点击这里然后拖动才可以改宽高。」
+   用户原话：「左 下 右 的菜单一个扁长方形圆角的调整宽高的滑块只有触屏的时候用、显示，
+   鼠标的时候不显示，还用原来的。并且位置放的不太好，同时交互动画做一下。
+   图片1 中，这个滑块还会和里面的内容重叠。」
 
-   做法：有触摸能力时（App 根节点 data-touch='1'，与鼠标/键盘轴无关），把整条拖手
-   **变透明且不吃事件**，只让里面的小横条吃事件（pointer-events:auto 的子元素仍能
-   冒泡到父级，onMouseDown 挂在父级上所以不用改 JS）。
-   横条本体只有 6px 粗细，但用 9px 透明边框把**触摸热区**撑到 24px 宽 / 64px 长。
+   上一版按 `data-touch`（**设备有没有触摸能力**）判断 —— 带触摸屏的台式机上鼠标也一直
+   显示小横条，而且为了热区把拖手做成 26px 绝对定位浮层，正好压在面板内容上。
+   现在改按 `data-input-now`（**这一次操作是手指还是鼠标**，useActiveInput）：
+     · pointer：小横条完全隐藏（opacity 0），拖手保持原来那 6px 整条边 + hover 变蓝；
+     · touch  ：拖手在布局里只占 10px 细条（不再绝对定位、不压内容），中间一根
+                圆角小横条（6×40 / 40×6），带淡入 + 缩放过渡；整条 10px 都能抓，
+                所以手指不用瞄准 6px。
    ========================================================================== */
-.app[data-touch='1'] .panel-resizer {
-  pointer-events: none;
-  background: transparent !important;
+.panel-resizer-handle {
+  opacity: 0;
+  transition: opacity 0.16s ease, scale 0.16s ease, background-color 0.14s ease;
 }
-/* 左右两块面板的拖手改成**绝对定位的浮层**：面板容器是 overflow:hidden，
-   只有让整条拖手待在容器内部（贴着内边缘）才不会把 24px 的热区裁掉。
-   它也顺便不再占 flex 宽度，所以面板最小宽度不会被拖手吃掉。 */
-.app[data-shell='split'][data-touch='1'] .elem-pane-wrap { position: relative; }
-.app[data-shell='split'][data-touch='1'] .elem-pane-wrap .panel-resizer-left {
-  position: absolute; right: 0; top: 0; bottom: 0; width: 26px; flex: 0 0 auto;
-}
-.app[data-shell='split'][data-touch='1'] .right-pane-wrap { position: relative; }
-.app[data-shell='split'][data-touch='1'] .right-pane-wrap .panel-resizer-vertical {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 26px; flex: 0 0 auto;
-}
-.app[data-touch='1'] .panel-resizer-handle {
-  pointer-events: auto;
-  width: 24px;
-  height: 64px;
-  border: 9px solid transparent;
+.app[data-input-now='touch'] .panel-resizer-handle { opacity: 1; }
+/* 触摸档：拖手只留一根细条（不绝对定位、不覆盖内容） */
+.app[data-input-now='touch'][data-shell='split'] .elem-pane-wrap .panel-resizer-left,
+.app[data-input-now='touch'][data-shell='split'] .right-pane-wrap .panel-resizer-vertical { flex: 0 0 10px; }
+.app[data-input-now='touch'] .canvas-area .panel-resizer-horizontal { height: 10px; }
+.app[data-input-now='touch'] .panel-resizer { background: transparent !important; }
+/* 小横条本体（竖条 6×40 / 横条 40×6），进触摸时从 0.7 倍淡入放大到 1 倍 */
+.app[data-input-now='touch'] .panel-resizer-handle {
+  width: 6px;
+  height: 40px;
   border-radius: 999px;
-  background: rgba(120, 128, 140, 0.55) padding-box;
-  transition: background-color 0.14s ease;
+  background: rgba(120, 128, 140, 0.6);
+  scale: 1;
 }
-.app[data-touch='1'] .panel-resizer-vertical .panel-resizer-handle,
-.app[data-touch='1'] .panel-resizer-left .panel-resizer-handle { width: 24px; height: 64px; }
-.app[data-touch='1'] .panel-resizer-horizontal .panel-resizer-handle { width: 64px; height: 24px; }
-.app[data-touch='1'] .panel-resizer-handle:active { background: var(--accent) padding-box; }
-.app[data-touch='1'] .panel-resizer.is-disabled .panel-resizer-handle { display: none; }
+.app[data-input-now='touch'] .panel-resizer-horizontal .panel-resizer-handle { width: 40px; height: 6px; }
+.app[data-input-now='touch'] .panel-resizer-handle:active { background: var(--accent); }
+.panel-resizer-handle { scale: 0.7; }
+.app[data-input-now='touch'] .panel-resizer.is-disabled .panel-resizer-handle { display: none; }
 
 /* ============================================================================
    v0.4.7 打磨批 · ② 左侧元素面板最小宽度加大后的"不溢出"兜底

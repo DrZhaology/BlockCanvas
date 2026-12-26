@@ -13,7 +13,7 @@ import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 
 //   ⑧ 「单击选中；Ctrl 多选、Ctrl+A」→ Ctrl+A 只选文件行；
 //   ⑨ 「撤销（Ctrl+Z）、还原（Ctrl+Y）」→ 删除能撤回、也能再执行；
 //   ⑩ 「剪切、复制、粘贴」→ 剪切 + 进子目录 + 粘贴 = 文件真的搬过去（`moveSitePath`）；
-//   ⑪ 「双击从右侧预览打开」→ 双击 .html 行，右侧 iframe（srcdoc）出内容；
+//   ⑪ 「从右侧预览打开」→ **单击** .html 行，右侧 iframe（srcdoc）出内容（v0.4.7 第 2 轮改口）；
 //   ⑫ 「此页面的 Ctrl+C/V/X/Z/Y 与外面编辑器的不互通……注意隔离」→ 站点页开着时按
 //      Ctrl+A / Delete，画布选区与画布元素都不能被动到；
 //   ⑬ 「表头可以拖动调整，所有目录共用这个宽度」→ 拖 `.sitex-th-grip` 写 `scene.site.cols`；
@@ -124,6 +124,42 @@ async function main() {
   check('「功能 → 网站结构」打开全屏页，并且带进场动画',
     // v0.4.7 打磨批：进场动画改成和「全部项目/设置页」同一套整页右滑入（bcPageInRight）
     siteAnim.state === 'open' && /bcPageInRight/.test(siteAnim.anim), JSON.stringify(siteAnim));
+  /**
+   * v0.4.7 打磨批（第 2 轮）：分栏条 / 代办手柄也要"触屏和鼠标分开"。
+   * .sitex 是 portal 到 body 的，所以它自己订阅一份输入轴（data-input）。
+   */
+  const siteInput = await win.evaluate(() => {
+    const s = document.querySelector('.sitex');
+    const sp = document.querySelector('.sitex-splitter');
+    const before = sp ? getComputedStyle(sp) : null;
+    // 合成一次 touch 操作 → 本页输入轴应变 touch、分栏条加宽
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      pointerId: 88, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 400, bubbles: true
+    }));
+    return {
+      input: s?.getAttribute('data-input') ?? null,
+      mouseBasis: before ? Math.round(before.flexBasis === '0px' ? before.width : parseFloat(before.flexBasis)) : null
+    };
+  });
+  await sleep(350);
+  const siteTouch = await win.evaluate(() => {
+    const s = document.querySelector('.sitex');
+    const sp = document.querySelector('.sitex-splitter');
+    const pill = sp ? getComputedStyle(sp, '::before') : null;
+    return {
+      input: s?.getAttribute('data-input') ?? null,
+      basis: sp ? Math.round(sp.getBoundingClientRect().width) : null,
+      pillW: pill ? parseFloat(pill.width) : null
+    };
+  });
+  await win.evaluate(() => window.dispatchEvent(new PointerEvent('pointermove', {
+    pointerId: 87, pointerType: 'mouse', isPrimary: true, clientX: 700, clientY: 400, bubbles: true
+  })));
+  await sleep(250);
+  check('网站结构页分栏条：触摸档变粗（14px）并换成 6px 圆角小横条，鼠标档回到细线',
+    siteInput.input === 'pointer' && siteTouch.input === 'touch' && siteTouch.basis >= 13
+      && siteTouch.pillW !== null && siteTouch.pillW <= 7,
+    JSON.stringify({ siteInput, siteTouch }));
   await win.locator('.sitex-back').click();
   await sleep(60);
   const closing = await win.evaluate(() => ({
@@ -370,8 +406,8 @@ async function main() {
     && afterPaste.rows.includes('app.js') && rootAfterPaste.includes('app.js') === false,
     JSON.stringify({ pasteEnabled, afterPaste, rootAfterPaste }));
 
-  // ── ⑬ 双击 html 行 → 右侧 iframe 预览（srcdoc 非空、空状态消失）──────────────
-  await win.locator('.sitex-row.is-page', { hasText: 'index.html' }).first().dblclick();
+  // ── ⑬ 单击 html 行 → 右侧 iframe 预览（srcdoc 非空、空状态消失）──────────────
+  await win.locator('.sitex-row.is-page', { hasText: 'index.html' }).first().click();
   await sleep(800);
   const preview = await win.evaluate(() => {
     const f = document.querySelector('.sitex-frame');
@@ -384,7 +420,7 @@ async function main() {
       previewingRow: Boolean(document.querySelector('.sitex-row.is-previewing'))
     };
   });
-  check('双击 .html 行在右侧预览：.sitex-frame 的 srcdoc 非空、空状态消失',
+  check('单击 .html 行就在右侧预览：.sitex-frame 的 srcdoc 非空、空状态消失',
     preview.hasFrame && preview.srcdocLen > 100 && preview.emptyState === false
     && preview.path === 'index.html' && preview.previewingRow === true,
     JSON.stringify(preview));
@@ -395,7 +431,7 @@ async function main() {
    * 这里两页都要能预览：活动页 + 非活动页。
    */
   const previewOf = async (name) => {
-    await win.locator('.sitex-row.is-page', { hasText: name }).first().dblclick();
+    await win.locator('.sitex-row.is-page', { hasText: name }).first().click();
     await sleep(700);
     return win.evaluate(() => ({
       len: (document.querySelector('.sitex-frame')?.getAttribute('srcdoc') || '').length,

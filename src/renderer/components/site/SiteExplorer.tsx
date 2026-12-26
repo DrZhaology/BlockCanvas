@@ -16,6 +16,8 @@
 //   「下方内容按 a-z 排列……每个文件按类似 Windows 的详细视图显示：文件名（带后缀）、
 //     编辑器标签页显示的名称、修改日期、文件大小……表头可以拖动调整，所有目录共用这个宽度」
 //   「双击文件名可以修改名称；单击选中；Ctrl 多选、Ctrl+A；双击从右侧预览打开」
+//   → v0.4.7 打磨批（第 2 轮）用户改口：「说是双击预览，实则点一下预览，统一改成点一下预览」，
+//     现在**单击页行即预览**（enter() 仍是双击进入文件夹 / 双击名字改名）。
 //   「左侧内容的下方再做一个菜单（代办菜单），能上下调整高度、能完全折叠」
 //
 // 设计取舍（改之前先读）：
@@ -35,6 +37,7 @@ import { createPortal } from 'react-dom';
 import { useScene } from '@store/sceneStore';
 import { useTabStore } from '@store/tabStore';
 import { usePresence } from '@lib/motion';
+import { useActiveInput } from '@lib/inputMode';
 import { collectPages, nextPageId, type ScenePage } from '@shared/scenePages';
 import type { SceneElement } from '@lib/types';
 import {
@@ -98,6 +101,11 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
   const tab = useTabStore((s) => s.tabs.find((t) => t.id === s.activeTabId));
   /** v0.4.8：进出场动画 —— 关闭后先播 200ms 退场，再由 usePresence 卸载 */
   const { mounted, state } = usePresence(open, 200);
+  /**
+   * v0.4.7 打磨批（第 2 轮）：分栏条 / 代办高度手柄要和主画布一样区分"手指还是鼠标"。
+   * .sitex 是 portal 到 body 的，取不到 .app 上的 data-input-now，所以本页自己订阅一份。
+   */
+  const inputNow = useActiveInput();
 
   const site = useMemo(() => siteOf(scene), [scene]);
   const pages = useMemo(() => collectPages(scene), [scene]);
@@ -509,7 +517,7 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
 
 
   return createPortal(
-    <div className="sitex" ref={shellRef} data-renaming={renaming ? '1' : ''} data-state={state}>
+    <div className="sitex" ref={shellRef} data-renaming={renaming ? '1' : ''} data-state={state} data-input={inputNow}>
       {/* ── 顶栏：返回上级 / 刷新 / 撤销 / 还原 + 地址栏 ── */}
       <div className="sitex-top">
         <button className="sitex-back" onClick={onClose} title="返回编辑器">← 返回</button>
@@ -725,7 +733,7 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
             </>
           ) : (
             <div className="sitex-pv-empty">
-              <div className="sitex-pv-empty-t">双击左侧的 .html 文件，在这里预览它</div>
+              <div className="sitex-pv-empty-t">点一下左侧的 .html 文件，在这里预览它</div>
               <div className="sitex-pv-empty-s">预览是只读的：要看效果、要改内容都请回编辑器（左上角「← 返回」）。</div>
             </div>
           )}

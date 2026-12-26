@@ -147,9 +147,16 @@
   transform: translate(-50%, -50%);
   border-radius: 999px;
   background: #d6e0ec;
-  transition: background-color .14s ease, height .14s ease;
+  transition: background-color .14s ease, height .14s ease, width .14s ease, opacity .16s ease;
 }
 .sitex-splitter:hover::before { background: var(--accent, #2563eb); height: 64px; }
+/* v0.4.7 打磨批（第 2 轮）：分栏条也和主画布一样"触屏 / 鼠标分开" ——
+   手指操作时给一根更清楚的圆角小横条（细条加宽到 14px 方便抓），鼠标仍是原来的细短线。 */
+.sitex[data-input='touch'] .sitex-splitter { flex-basis: 14px; }
+.sitex[data-input='touch'] .sitex-splitter::before { width: 6px; height: 40px; background: rgba(120, 128, 140, .6); }
+.sitex[data-input='touch'] .sitex-splitter:hover::before,
+.sitex[data-input='touch'] .sitex-splitter:active::before { background: var(--accent, #2563eb); height: 56px; }
+.sitex[data-input='touch'] .sitex-todo-grip { width: 56px; height: 6px; }
 .sitex-right {
   flex: 1 1 auto;
   min-width: 220px;
@@ -463,8 +470,14 @@
   animation: bcPageInRight 240ms cubic-bezier(.2, 0, 0, 1) both;
 }
 .sitex[data-state='closing'] {
-  animation: bcPageOutRight 200ms cubic-bezier(.4, 0, 1, 1) forwards;
+  /* v0.4.7 打磨批（第 2 轮）：用户「退出动画还是不好看」。整页横向滑出看起来像在拖一张
+     大白纸；退出改成"淡出 + 轻微缩回去"（180ms，收尾加速），像面板收起来。 */
+  animation: bcSitexOutSoft 180ms cubic-bezier(.4, 0, 1, 1) forwards;
   pointer-events: none;
+}
+@keyframes bcSitexOutSoft {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(.97); }
 }
 html[data-bc-anim='off'] .sitex[data-state='open'],
 html[data-bc-anim='off'] .sitex[data-state='closing'] { animation: none; }
