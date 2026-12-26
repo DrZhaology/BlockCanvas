@@ -18,7 +18,7 @@ import { FixedLayerContext } from './canvas/fixedLayer';
 import { useEnterAnim } from './canvas/useEnterAnim';
 import { useCanvasSizeBroadcast } from '@lib/useCanvasSizeBroadcast';
 import { useResolvedAssetRefs } from '@lib/webAssets';
-import { useInlineSel } from './canvas/useInlineSel';
+import { CanvasSelFrames } from './canvas/CanvasSelFrames';
 
 // BlockCanvas · 画布（组装层）
 //
@@ -194,15 +194,6 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
    */
   useStickyMarks(root, [root, selectedIds, zoom, canvasWidth, activeBreakpoint]);
 
-  /**
-   * 行内选中元素的「合并外框」测量。
-   *
-   * display:inline 的元素（span/a/strong…）跨行时，CSS outline 会围着**每个行盒**各画一个框，
-   * 看起来像"选中了多个"。这里改成画一个并集大框（getBoundingClientRect 天然返回并集）。
-   */
-  // 行内选中元素的合并外框（实现见 canvas/useInlineSel.ts）
-  const inlineSel = useInlineSel(selectedIds, { root, zoom, canvasWidth });
-
   // 松开 Alt / 组件卸载 → 清掉 Alt 悬停高亮与光标标记
   useEffect(() => {
     // 按住 Alt 期间给 body 打标记：画布宽度手柄要让位（隐藏 + 不响应），
@@ -364,16 +355,8 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
           style={{ position: 'fixed', left: mq.marquee.x, top: mq.marquee.y, width: mq.marquee.w, height: mq.marquee.h, zIndex: 90 }}
         />
       )}
-      {/* 行内选中元素的合并外框（fixed 定位 + client 坐标） */}
-      {inlineSel.map((r) => (
-        <div
-          key={r.key}
-          className="canvas-inline-sel"
-          /* 和普通选中框同一档位（v0.4.7）：≤5 个元素时一起呼吸，多了只描边 */
-          data-bc-seln={selectedIds.length <= 5 ? '1' : '0'}
-          style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-        />
-      ))}
+      {/* 选中框覆盖层：行内合并框 + 橙框呼吸（见 canvas/CanvasSelFrames.tsx） */}
+      <CanvasSelFrames selectedIds={selectedIds} root={root} zoom={zoom} canvasWidth={canvasWidth} />
       {/* Alt 覆盖层：高亮框 / 盒模型 / 气泡 / 墙提示 / 吸附线 / 放入目标 */}
       <AltOverlays
         api={{

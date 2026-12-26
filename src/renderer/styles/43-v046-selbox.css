@@ -84,3 +84,33 @@ body.bc-sel-plain .canvas-inline-sel { animation: none; filter: none; }
     filter: none;
   }
 }
+
+/* ── v0.4.7 打磨批：橙色「呼吸框」回来了，但挂在独立覆盖层上 ──────────────────
+   用户：「选中元素的橙色闪烁框加回来，不然很容易混淆，看不清」。
+   为什么能既闪又不卡：这一层是 `.canvas-sel-glow`（我们自己的 div，fixed 定位、
+   整层 pointer-events:none），**只动 opacity** —— 合成器属性，不重绘元素、
+   不动 outline / filter（probe-perf-select 的「没有 @keyframes 动 filter/outline」闸门仍然绿）。
+   元素自身的 2px 静框 + 内侧白线继续保留（上面那段），所以发光层量出来之前也不会有空档。
+   只在 1..5 个选中时渲染（见 Canvas.tsx / useSelGlow.ts），>5 照旧只留静框。 */
+.canvas-sel-glow {
+  position: fixed;
+  z-index: 87;
+  pointer-events: none;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 2px rgba(249, 115, 22, 0.55),
+    0 0 9px 2px rgba(249, 115, 22, 0.42);
+  animation: bcSelGlowPulse 1.15s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes bcSelGlowPulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.32; }
+}
+/* 用户自选「蓝色细线」档 / 按住 Alt（看的是 Alt 悬停框）：不发光 */
+body.bc-sel-plain .canvas-sel-glow,
+body.bc-alt-down .canvas-sel-glow { display: none; }
+html[data-bc-anim='off'] .canvas-sel-glow { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .canvas-sel-glow { animation: none; }
+}

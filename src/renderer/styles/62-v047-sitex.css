@@ -298,14 +298,18 @@
 .sitex-rename {
   flex: 1 1 auto;
   min-width: 0;
-  height: 26px;
+  height: 24px;
   padding: 0 6px;
-  border: 1.5px solid var(--accent, #2563eb);
+  /* v0.4.7 打磨批：原来 1.5px 蓝边 + 3px 蓝光晕，看起来像"网页表单"而不是系统文件名框。
+     现在改成细边 + 无光晕的紧凑样式，和 Windows 资源管理器改名框的观感一致。 */
+  border: 1px solid var(--accent, #2563eb);
   border-radius: 6px;
   font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
   color: var(--text, #1f2328);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(56, 132, 255, .15);
+  box-shadow: none;
   outline: none;
 }
 /* 路径撞名提示 */
@@ -394,15 +398,25 @@
 .sitex-todo-toggle { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--text, #334155); cursor: pointer; padding: 0; }
 .sitex-todo-toggle:hover { color: var(--accent, #2563eb); }
 .sitex-todo-body { overflow: auto; padding: 2px 14px 14px; }
-.sitex-todo { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 18px; align-items: start; }
+.sitex-todo {
+  /* v0.4.7 打磨批：原来 auto-fit/minmax(240px) 在中等宽度下会排成 3 列 + 第 4 块单独
+     掉到第二行，左边留一大片空白（用户："排版不知道咋搞的有一篇空白的"）。
+     改成 flex 换行 + 每块可伸缩，永远铺满整行、不留洞。 */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: stretch;
+}
 .sitex-todo-col {
-  display: flex; flex-direction: column; gap: 7px; min-width: 0;
-  padding: 10px 12px;
+  flex: 1 1 220px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 200px;
+  padding: 9px 11px;
   border: 1px solid #eef2f7;
   border-radius: 10px;
   background: #fff;
 }
-.sitex-todo-title { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; color: var(--text, #1f2937); }
+.sitex-todo-col.is-wide { flex: 1 1 300px; }
+.sitex-todo-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 5px; color: var(--text, #1f2937); }
 .sitex-q {
   width: 15px; height: 15px; border-radius: 50%;
   border: 1px solid #d6e0ec;
@@ -412,10 +426,10 @@
 .sitex-todo-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .sitex-fav { width: 20px; height: 20px; object-fit: contain; border-radius: 4px; background: #f4f7fb; }
 .sitex-fav-path { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-muted, #64748b); font-family: var(--mono, ui-monospace, Consolas, monospace); }
-.sitex-todo-hint { font-size: 11px; color: var(--text-muted, #64748b); line-height: 1.55; }
+.sitex-todo-hint { font-size: 12px; color: var(--text-muted, #64748b); line-height: 1.6; }
 .sitex-dirs { display: flex; flex-direction: column; gap: 5px; }
 .sitex-dir-row { display: flex; align-items: center; gap: 8px; }
-.sitex-dir-label { flex: 0 0 86px; font-size: 12px; color: var(--text-muted, #64748b); }
+.sitex-dir-label { flex: 0 0 86px; font-size: 12.5px; color: var(--text-muted, #64748b); }
 .sitex-dir-locked {
   flex: 1;
   font-family: var(--mono, ui-monospace, Consolas, monospace);
@@ -440,22 +454,17 @@
 .sitex-switch { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; }
 
 /* ── 进出场动画 ────────────────────────────────────────────────────────
-   用户：「进入多页面管理页面的动画和退出动画做好。」
-   全屏页进入：淡入 + 轻微上浮/放大；退出反过来（usePresence 撑住 200ms）。 */
+   v0.4.7 打磨批（用户："网站结构这个页面的进出动画不太好，模仿例如全部项目或者别的页面
+   进出进行修改"）：
+   原来是自己写的一套"上浮 + 缩放"，和设置页/全部项目那套"整页从右侧滑入、向右滑出"不一致。
+   现在改成**复用 36 号分片已有的 bcPageInRight / bcPageOutRight**（竖屏整页视图用的同一对
+   关键帧），只改位移方向、不再有缩放，和别的全屏页完全同一种节奏。 */
 .sitex[data-state='open'] {
-  animation: bcSitexIn 260ms var(--ease-out, cubic-bezier(.2, .9, .25, 1)) both;
+  animation: bcPageInRight 240ms cubic-bezier(.2, 0, 0, 1) both;
 }
 .sitex[data-state='closing'] {
-  animation: bcSitexOut 200ms var(--ease-in, cubic-bezier(.4, 0, 1, 1)) forwards;
+  animation: bcPageOutRight 200ms cubic-bezier(.4, 0, 1, 1) forwards;
   pointer-events: none;
-}
-@keyframes bcSitexIn {
-  from { opacity: 0; transform: translateY(18px) scale(.985); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes bcSitexOut {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(12px) scale(.99); }
 }
 html[data-bc-anim='off'] .sitex[data-state='open'],
 html[data-bc-anim='off'] .sitex[data-state='closing'] { animation: none; }

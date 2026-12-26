@@ -57,6 +57,33 @@ interface FsSnapshot {
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+/**
+ * 预览用注入样式（v0.4.7 打磨批）。
+ * 用户：「右侧的预览下方会有横向滚动条，应该是页面自适应，不出现横向的。同时所有滚动条
+ * 换成别的页面一样的，自己写的，不用自带的」。
+ *   · iframe 里的滚动条是**另一个文档**的，编辑器那套全局隐藏 + 自绘层管不到它，
+ *     所以在预览文档里自己写一套细滚动条（和设置页/属性面板的观感对齐）；
+ *   · 横向：图片/视频/表格按容器宽度收，正文不再横向溢出（预览是只读的，
+ *     宁可轻微缩放也不要拖一条横条）。
+ */
+const PREVIEW_FIT_CSS = [
+  'html,body{max-width:100%;overflow-x:hidden;}',
+  'body{min-width:0;}',
+  'img,video,svg,canvas{max-width:100%;height:auto;}',
+  'table{max-width:100%;}',
+  'html{scrollbar-width:thin;scrollbar-color:rgba(120,128,140,.45) transparent;}',
+  '::-webkit-scrollbar{width:8px;height:8px;}',
+  '::-webkit-scrollbar-track{background:transparent;}',
+  '::-webkit-scrollbar-thumb{background:rgba(120,128,140,.45);border-radius:999px;}',
+  '::-webkit-scrollbar-thumb:hover{background:rgba(96,104,118,.66);}',
+  '::-webkit-scrollbar-corner{background:transparent;}'
+].join('');
+
+function withPreviewFit(html: string): string {
+  const tag = `<style id="bc-sitex-fit">${PREVIEW_FIT_CSS}</style>`;
+  return html.includes('</head>') ? html.replace('</head>', `${tag}</head>`) : tag + html;
+}
+
 export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const scene = useScene((s) => s.scene);
   const renamePage = useScene((s) => s.renamePage);
@@ -467,8 +494,10 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
     const target = pages.find((p) => p.id === previewId);
     if (!target) return '';
     try {
-      return exportHTML({ ...scene, root: target.root, selectedId: null, selectedIds: [] } as never,
-        exportHeadOfPage(scene, previewId)).html;
+      return withPreviewFit(
+        exportHTML({ ...scene, root: target.root, selectedId: null, selectedIds: [] } as never,
+          exportHeadOfPage(scene, previewId)).html
+      );
     } catch { return ''; }
   }, [previewId, scene, pages, refreshAt]);
   if (!mounted) return null;
@@ -611,8 +640,17 @@ export function SiteExplorer({ open, onClose }: { open: boolean; onClose: () => 
                       <input
                         className="sitex-rename"
                         autoFocus
+                        spellCheck={false}
+                        autoComplete="off"
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
+                        onFocus={(e) => {
+                          // 和 Windows 资源管理器一样：进入改名就选中"主文件名"（不含 .html），
+                          // 直接打字就是替换，不用先删一遍。
+                          const dot = e.currentTarget.value.lastIndexOf('.');
+                          if (dot > 0) e.currentTarget.setSelectionRange(0, dot);
+                          else e.currentTarget.select();
+                        }}
                         onBlur={() => commitRename(row)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') { e.preventDefault(); commitRename(row); }

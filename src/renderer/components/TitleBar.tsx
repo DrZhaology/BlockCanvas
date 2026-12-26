@@ -87,6 +87,15 @@ export function TitleBar() {
   const livePages = useScene((s) => pageCount(s.scene));
   const activeTabKind = useTabStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.kind ?? null);
   const canOpenSite = livePages > 1 && activeTabKind !== 'snapshot';
+  /**
+   * v0.4.7 打磨批（用户："当功能菜单空的时候，也就是这个页面没有功能，那么菜单上的功能不显示。
+   * 后续会有高级功能，如果后续加了，那么菜单选项始终显示。"）
+   *   · 当前没有任何页面功能、也没有任何高级功能 → **整个「功能」菜单不出现**；
+   *   · 只要有一项可用（页面功能或高级功能），菜单常驻，空的那一节给灰字提示。
+   * 以后往 ADVANCED_FEATURES 里加一项，菜单就会自己回来。
+   */
+  const ADVANCED_FEATURES: MenuAction[] = [];
+  const hasAnyFeature = canOpenSite || ADVANCED_FEATURES.length > 0;
   const featureGroup: MenuGroupView = useMemo(() => {
     const openSite: MenuAction = {
       label: '网站结构',
@@ -107,14 +116,15 @@ export function TitleBar() {
       actions: [
         { label: '页面功能', disabled: true, heading: true, fire: () => {} },
         ...(canOpenSite ? [openSite] : [noFeature]),
-        { label: '', sep: true, disabled: true, fire: () => {} },
-        { label: '高级功能', disabled: true, heading: true, fire: () => {} }
+        ...(ADVANCED_FEATURES.length
+          ? [{ label: '', sep: true, disabled: true, fire: () => {} } as MenuAction, ...ADVANCED_FEATURES]
+          : [])
       ]
     };
   }, [canOpenSite]);
   const view = useMemo(
-    () => [...(hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB), featureGroup],
-    [hasWin, featureGroup]
+    () => [...(hasWin ? MENU_VIEW_DESKTOP : MENU_VIEW_WEB), ...(hasAnyFeature ? [featureGroup] : [])],
+    [hasWin, featureGroup, hasAnyFeature]
   );
   const menus = useMemo(() => view.map((g) => ({ id: g.id, label: g.label })), [view]);
   const group = openId ? view.find((g) => g.id === openId) ?? null : null;

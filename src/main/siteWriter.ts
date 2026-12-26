@@ -111,6 +111,34 @@ function mediaMimeOf(p: string): string {
   return MEDIA_MIME[ext] ?? 'application/octet-stream';
 }
 
+/**
+ * 「自由放置素材」的兜底查找（v0.4.7 打磨批）：
+ * 用户在工程目录里把素材文件搬来搬去后，场景里的绝对/相对路径可能就失效了。
+ * 这里按**文件名**在工程目录里递归找一圈（限深 6 层、跳过 node_modules 之类），
+ * 找到唯一同名文件就用它 —— 让"放哪都随意"真的成立，而不是一搬就全是破图。
+ */
+function findByBasename(projectDir: string, base: string): string {
+  if (!projectDir || !base) return '';
+  const want = base.toLowerCase();
+  const skip = new Set(['node_modules', '.git', '.bc', 'dist', 'out']);
+  const walk = (dir: string, depth: number): string => {
+    if (depth > 6) return '';
+    let entries: import('node:fs').Dirent[] = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return ''; }
+    // 先看本层同名文件，再递归子目录（广度优先的直觉：文件通常就在附近）
+    for (const e of entries) {
+      if (e.isFile() && e.name.toLowerCase() === want) return join(dir, e.name);
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || skip.has(e.name) || e.name.startsWith('.')) continue;
+      const hit = walk(join(dir, e.name), depth + 1);
+      if (hit) return hit;
+    }
+    return '';
+  };
+  return walk(projectDir, 0);
+}
+
 /** 把一个媒体引用解析成本机真实文件路径（bc-img:// / 绝对 / 相对都吃） */
 function resolveMediaFile(raw: string, projectDir: string): string {
   const s = String(raw ?? '').trim();
@@ -263,6 +291,24 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
   for (const p of pages) {
     for (const m of p.html.matchAll(/(?:bc-img:\/\/(?:asset|file)\/[^"'\\\s)]+)/g)) refs.add(m[0]);
   }
+  /**
+   * 自由放置（v0.4.7 打磨批）：场景里媒体是**裸相对路径**时（`src="myfolder/pic.png"`），
+   * 上面那条正则一条都扫不到 —— 于是素材既不会被拷、也不会记进清单。
+   * 这里把页面 HTML 里指向本地媒体文件的 src/href 也收进来（只收相对写法；
+   * http(s) / data: / 绝对路径 / 已经是 bc-img:// 的一律跳过）。
+   * 关掉 freePlace 时这些引用本来就是"用户在工程里自己放的"，同样按相对位置导出，
+   * 所以这条不受 freePlace 开关限制。
+   */
+  const LOCAL_MEDIA_RE = /(?:src|href)\s*=\s*["']([^"']+\.(?:png|jpe?g|gif|webp|svg|bmp|ico|avif|mp4|webm|ogv|mov|mkv|m4v|mp3|wav|ogg|flac|m4a|aac|opus))["']/gi;
+  for (const p of pages) {
+    for (const m of p.html.matchAll(LOCAL_MEDIA_RE)) {
+      const v = String(m[1] || '').trim();
+      if (!v) continue;
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#|\?)/i.test(v)) continue; // 外链 / data: / 绝对 / 锚点
+      if (/^bc-img:/i.test(v)) continue;
+      refs.add(v);
+    }
+  }
   const total = refs.size;
   onProgress?.({
     detail: total > 0 ? `正在处理 ${total} 个媒体文件…` : '正在写入 HTML…',
@@ -289,10 +335,17 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
       detail: `正在处理媒体 ${idx}/${total}…`,
       pct: 5 + Math.round((idx / Math.max(1, total)) * 80)
     });
-    const file = resolveMediaFile(ref, projectDir);
+    let file = resolveMediaFile(ref, projectDir);
+    /**
+     * 自由放置：引用失效时按文件名在工程目录里找回来（见 findByBasename）。
+     * 只在开了 freePlace 时做 —— 关闭时素材由程序统一收进缓存/固定目录，不该乱猜。
+     */
+    if ((!file || !existsSync(file)) && site.freePlace && projectDir) {
+      const base = basename(String(ref).replace(/[?#].*$/, ''));
+      const guess = findByBasename(projectDir, base);
+      if (guess) file = guess;
+    }
     if (!file || !existsSync(file)) continue;
-    const rel = toRelFromPath(file, outDir);
-    if (rel.crossDrive) crossDrive += 1;
     if (!site.includeAssets) {
       try {
         const buf = readFileSync(file);
@@ -303,6 +356,17 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
     let destRel = copiedByFile.get(file) || '';
     if (!destRel) {
       let want = assetRelPath(site, kindOfExt(file), basename(file));
+      /**
+       * 自由放置：文件本来就在工程目录里 → **保留它相对工程目录的位置**（temp/ 或用户自己
+       * 建的任意子目录都行），而不是再按类型拍到 assets/images。这样用户在资源管理器里
+       * 挪文件，导出后的相对路径和工程里一致。
+       */
+      if (site.freePlace && projectDir) {
+        const inside = toRelFromPath(file, projectDir);
+        if (!inside.crossDrive && inside.rel && !inside.rel.startsWith('..')) {
+          want = normalizeRelPath(inside.rel, { fallback: want });
+        }
+      }
       const abs = join(outDir, want);
       mkdirSync(dirname(abs), { recursive: true });
       if (existsSync(abs) && !previous.known.has(want)) {

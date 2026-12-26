@@ -74,7 +74,12 @@ const BOTTOM_HEIGHT_KEY = 'bc-bottom-height';
 const RIGHT_WIDTH_KEY = 'bc-right-width';
 const LEFT_WIDTH_KEY = 'bc-left-width';
 const LEFT_WIDTH_DEFAULT = 230;
-const LEFT_WIDTH_MIN = 160;
+/**
+ * 左侧元素面板最小宽度：160 → 190（v0.4.7 打磨批，用户「左侧菜单的最小宽度稍微加大，
+ * 同时确保最小宽度的时候不会有内容溢出」）。190 是"元素两列按钮 + 中文标签"不换行挤断的下限，
+ * 再窄就会出现按钮文字被压成两行 / 横向溢出（见 06 号分片末尾的 min-width:0 链）。
+ */
+const LEFT_WIDTH_MIN = 190;
 const BOTTOM_HEIGHT_DEFAULT = 250;
 const BOTTOM_HEIGHT_MIN = 175;
 const RIGHT_WIDTH_DEFAULT = 456;
@@ -193,8 +198,14 @@ export default function App() {
   const [drawerSide] = useDrawerSide();
   const [rightTab, setRightTabRaw] = usePersistentState<RightTab>(RIGHT_TAB_KEY, 'inspector');
   // v0.4.4：页签切换不再走 View Transition —— VT 的旧帧快照会让文字"停一会儿"。
-  // 改为内容重挂载 + 轻量入场动画（见 .tab-body 的 bcSwapIn）。
-  const setRightTab = (t: RightTab) => setRightTabRaw(t);
+  // 改为内容重挂载 + **方向性**滑入（v0.4.7 打磨批：用户说"图层切属性动画还是老旧的"，
+  // 原来是一条向上平移 6px 的通用淡入，和真正的"左→右换页"对不上）。
+  // 现在记录切换方向，复用属性面板内部那套 bcInspInFromRight/Left 关键帧（42 号分片的统一动效）。
+  const [rightDir, setRightDir] = useState<1 | -1>(1);
+  const setRightTab = (t: RightTab) => {
+    if (t !== rightTab) setRightDir(t === 'inspector' ? 1 : -1);
+    setRightTabRaw(t);
+  };
   const [canvasWidth, setCanvasWidth] = usePersistentState<string>(CANVAS_WIDTH_KEY, 'auto');
   const [layout, setLayout] = usePanelLayout();
   /**
@@ -1098,7 +1109,8 @@ export default function App() {
               : bottomHeight;
             const effectiveLeftWidth = pocketExpanded
               ? Math.max(580, Math.round(window.innerWidth * 0.45))
-              : leftWidth;
+              // 老会话存下来的宽度可能小于新下限 → 读的时候兜一下，避免"一进来就溢出"
+              : Math.max(LEFT_WIDTH_MIN, leftWidth);
             // 只读快照：**不沿用用户拖过的面板宽度**（那是给编辑器的），
             // 固定一个够放卡片说明的宽度，退出预览后编辑器宽度原样恢复。
             const effectiveRightWidth = readonly ? SNAPSHOT_PANE_WIDTH : rightWidth;
@@ -1146,7 +1158,7 @@ export default function App() {
                     {layout === 'left' && (
                       <div
                         className={"panel-resizer panel-resizer-left" + (pocketExpanded ? " is-disabled" : "")}
-                        onMouseDown={(e) => {
+                        onPointerDown={(e) => {
                           if (pocketExpanded) return;
                           startResize(e, 'left', setLeftWidth, LEFT_WIDTH_MIN, leftWidth);
                         }}
@@ -1186,7 +1198,7 @@ export default function App() {
                   {layout === 'bottom' && (
                     <div
                       className={"panel-resizer panel-resizer-horizontal" + (pocketExpanded ? " is-disabled" : "")}
-                      onMouseDown={(e) => {
+                      onPointerDown={(e) => {
                         if (pocketExpanded) return;
                         startResize(e, 'bottom', setBottomHeight, BOTTOM_HEIGHT_MIN, bottomHeight);
                       }}
@@ -1201,7 +1213,7 @@ export default function App() {
                   {!readonly && (
                     <div
                       className="panel-resizer panel-resizer-vertical"
-                      onMouseDown={(e) => startResize(e, 'right', setRightWidth, RIGHT_WIDTH_MIN, rightWidth)}
+                      onPointerDown={(e) => startResize(e, 'right', setRightWidth, RIGHT_WIDTH_MIN, rightWidth)}
                     >
                       <div className="panel-resizer-handle" />
                     </div>
@@ -1246,7 +1258,7 @@ export default function App() {
                             }}
                           >属性</button>
                         </div>
-                        <div className="tab-body" key={rightTab}>
+                        <div className="tab-body" key={rightTab} data-dir={rightDir > 0 ? 'right' : 'left'}>
                           <ErrorBoundary label="右侧面板">
                             {rightTab === 'layers' && shell.layout !== 'stack' ? <LayerTree /> : <Inspector />}
                           </ErrorBoundary>
@@ -1457,7 +1469,7 @@ function useUpdateTaskBridge() {
 }
 
 function startResize(
-  e: React.MouseEvent,
+  e: React.PointerEvent,
   dir: 'bottom' | 'right' | 'left',
   setter: (v: number) => void,
   min: number,
@@ -1470,7 +1482,10 @@ function startResize(
   const wsEl = (e.currentTarget as HTMLElement).closest('.workspace') as HTMLElement | null;
   const bottomMax = wsEl ? Math.max(min, wsEl.clientHeight - 60) : Infinity;
   document.body.classList.add(vertical ? 'bc-resizing-ns' : 'bc-resizing-col');
-  const onMove = (ev: MouseEvent) => {
+  // v0.4.7 打磨批：改听 pointermove —— 触摸（pointerType='touch'）和鼠标共用同一段逻辑。
+  // 只挂 mousemove 的话，触屏笔记本上"按住小横条拖"根本不触发（React 的 onMouseDown 收不到
+  // touch 序列，Chrome 在 touch-action:none 下也不再补 compat mouse）。
+  const onMove = (ev: PointerEvent) => {
     if (dir === 'bottom') {
       setter(Math.min(bottomMax, Math.max(min, initial + (startY - ev.clientY))));
     } else if (dir === 'right') {
@@ -1480,7 +1495,7 @@ function startResize(
     }
   };
   const onUp = () => {
-    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('pointermove', onMove);
     window.removeEventListener('mouseup', onUp);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
@@ -1488,7 +1503,7 @@ function startResize(
     document.body.classList.remove('bc-resizing-ns');
     document.body.classList.remove('bc-resizing-col');
   };
-  window.addEventListener('mousemove', onMove);
+  window.addEventListener('pointermove', onMove);
   window.addEventListener('mouseup', onUp);
   /**
    * v0.4.7：收尾要"多路兜底"。

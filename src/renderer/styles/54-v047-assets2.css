@@ -282,6 +282,12 @@ html[data-bc-anim='off'] .bc-selbar { animation: none; }
 
 /* ② 文件名 */
 .asset-meta { min-width: 0; }
+/* v0.4.7 打磨批（用户："底部素材栏多选时候文字下偏"）：
+   文件名(11.5px)与大小(10px)原来各自按行高排版，字号不同 → 视觉基线错开、整行看着往下沉。
+   统一按**基线**对齐并锁一个固定行高，多选/非多选、有没有角标都不再改变文字位置。 */
+.asset-meta { align-items: baseline; min-height: 16px; }
+.asset-meta .asset-kind,
+.asset-meta .asset-size { line-height: 16px; }
 .asset-kind {
   display: block;
   min-width: 0;

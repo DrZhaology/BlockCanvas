@@ -153,6 +153,8 @@ const PROBES = [
   // v0.4.8：横屏 + 触摸（布局轴 / 首选输入轴 / "有没有手指"轴彻底分开，
   // 手指手势在 1280px 宽窗下也生效，鼠标语义一条不动）
   'probe-v047-touch-landscape',
+  'probe-v047-touch-resize',
+  'probe-v047-freeplace',
   // v0.4.8：多页项目导出二级菜单（选择文件夹→导出 / 切换文件夹全屏弹窗 / 全屏进度 / 干净目录）
   'probe-v048-exportui'
 ];

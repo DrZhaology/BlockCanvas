@@ -56,13 +56,15 @@
 }
 /* 竖屏下这两个是开关（不是页签），不画指示条 */
 .app[data-shell='stack'] .pane-tab-ind { display: none; }
-/* 右侧面板内容切换：淡入 + 方向无关的小位移（两个面板位置不同，不做左右滑动） */
-.tab-body { animation: bcPaneBodyIn 180ms var(--ease-out, ease-out) both; }
-@keyframes bcPaneBodyIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
+/* 右侧面板内容切换（v0.4.7 打磨批：用户「图层菜单切换到属性菜单的动画还是老旧的」）：
+   改成**带方向**的横向滑入 —— 去属性（右格）= 从右进，回图层（左格）= 从左进。
+   复用属性面板内部那套 bcInspInFromRight / bcInspInFromLeft（42 号分片定义），
+   方向由 App 写在 `data-dir`，整套动效只有这一份定义，别处不再各写一份。 */
+.tab-body { position: relative; }
+.tab-body[data-dir='right'] { animation: bcInspInFromRight 200ms cubic-bezier(.05, .65, .05, 1) both; }
+.tab-body[data-dir='left']  { animation: bcInspInFromLeft 200ms cubic-bezier(.05, .65, .05, 1) both; }
 html[data-bc-anim='off'] .tab-body { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tab-body { animation: none; } }
 .tab-btn {
   flex: 1;
   height: 32px;
@@ -246,3 +248,62 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
 /* 切到模板页时不再改变面板宽/高：面板尺寸与元素页完全一致（由统一拖手控制），
    模板内容在相同面板内滚动，避免“进入模板突然变宽/变高”的跳动。 */
 
+/* ============================================================================
+   v0.4.7 打磨批 · ① 触屏改宽高只能抓"边缘中心的小横条"
+   ----------------------------------------------------------------------------
+   用户原话：「触摸的时候……无法调整下方、右侧、左侧菜单的宽度、高度。改成下面的逻辑：
+   检测到触屏，菜单栏就边缘中心显示一个圆角的小横条，只有点击这里然后拖动才可以改宽高。」
+
+   做法：有触摸能力时（App 根节点 data-touch='1'，与鼠标/键盘轴无关），把整条拖手
+   **变透明且不吃事件**，只让里面的小横条吃事件（pointer-events:auto 的子元素仍能
+   冒泡到父级，onMouseDown 挂在父级上所以不用改 JS）。
+   横条本体只有 6px 粗细，但用 9px 透明边框把**触摸热区**撑到 24px 宽 / 64px 长。
+   ========================================================================== */
+.app[data-touch='1'] .panel-resizer {
+  pointer-events: none;
+  background: transparent !important;
+}
+/* 左右两块面板的拖手改成**绝对定位的浮层**：面板容器是 overflow:hidden，
+   只有让整条拖手待在容器内部（贴着内边缘）才不会把 24px 的热区裁掉。
+   它也顺便不再占 flex 宽度，所以面板最小宽度不会被拖手吃掉。 */
+.app[data-shell='split'][data-touch='1'] .elem-pane-wrap { position: relative; }
+.app[data-shell='split'][data-touch='1'] .elem-pane-wrap .panel-resizer-left {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 26px; flex: 0 0 auto;
+}
+.app[data-shell='split'][data-touch='1'] .right-pane-wrap { position: relative; }
+.app[data-shell='split'][data-touch='1'] .right-pane-wrap .panel-resizer-vertical {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 26px; flex: 0 0 auto;
+}
+.app[data-touch='1'] .panel-resizer-handle {
+  pointer-events: auto;
+  width: 24px;
+  height: 64px;
+  border: 9px solid transparent;
+  border-radius: 999px;
+  background: rgba(120, 128, 140, 0.55) padding-box;
+  transition: background-color 0.14s ease;
+}
+.app[data-touch='1'] .panel-resizer-vertical .panel-resizer-handle,
+.app[data-touch='1'] .panel-resizer-left .panel-resizer-handle { width: 24px; height: 64px; }
+.app[data-touch='1'] .panel-resizer-horizontal .panel-resizer-handle { width: 64px; height: 24px; }
+.app[data-touch='1'] .panel-resizer-handle:active { background: var(--accent) padding-box; }
+.app[data-touch='1'] .panel-resizer.is-disabled .panel-resizer-handle { display: none; }
+
+/* ============================================================================
+   v0.4.7 打磨批 · ② 左侧元素面板最小宽度加大后的"不溢出"兜底
+   ----------------------------------------------------------------------------
+   宽度下限已从 160 提到 190（App.tsx 的 LEFT_WIDTH_MIN）。这里把整条溢出链夹住：
+   按钮自身可收缩、长标签省略号，绝不让某一格把面板撑出横向滚动条。
+   ========================================================================== */
+.elem-pane-wrap,
+.elem-pane-wrap .element-panel,
+.elem-pane-wrap .element-body,
+.elem-pane-wrap .element-group,
+.elem-pane-wrap .element-grid { min-width: 0; }
+.elem-pane-wrap .element-body { overflow-x: hidden; }
+.elem-pane-wrap .element-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

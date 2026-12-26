@@ -108,9 +108,11 @@ async function main() {
       seps: pop.querySelectorAll('.web-menu-sep').length
     };
   });
-  check('标题栏「功能」菜单分两节（页面功能 / 分隔线 / 高级功能），多页项目有「网站结构」入口',
-    Boolean(featureMenu) && featureMenu.headings.includes('页面功能') && featureMenu.headings.includes('高级功能')
-      && featureMenu.items.includes('网站结构') && featureMenu.seps >= 1,
+  // v0.4.7 打磨批：空的小节不再摆出来（用户"功能菜单空的时候不显示"），
+  // 所以多页项目此刻只有「页面功能」一节 + 「网站结构」一项，没有空的高级功能头。
+  check('标题栏「功能」菜单只有「页面功能」一节，多页项目有「网站结构」入口（空的高级功能不显示）',
+    Boolean(featureMenu) && featureMenu.headings.includes('页面功能') && !featureMenu.headings.includes('高级功能')
+      && featureMenu.items.includes('网站结构'),
     JSON.stringify(featureMenu));
   await win.locator('.web-menu-pop .web-menu-item', { hasText: '网站结构' }).click();
   await win.waitForSelector('.sitex', { timeout: 10000 });
@@ -120,7 +122,8 @@ async function main() {
     anim: getComputedStyle(document.querySelector('.sitex')).animationName
   }));
   check('「功能 → 网站结构」打开全屏页，并且带进场动画',
-    siteAnim.state === 'open' && /bcSitexIn/.test(siteAnim.anim), JSON.stringify(siteAnim));
+    // v0.4.7 打磨批：进场动画改成和「全部项目/设置页」同一套整页右滑入（bcPageInRight）
+    siteAnim.state === 'open' && /bcPageInRight/.test(siteAnim.anim), JSON.stringify(siteAnim));
   await win.locator('.sitex-back').click();
   await sleep(60);
   const closing = await win.evaluate(() => ({

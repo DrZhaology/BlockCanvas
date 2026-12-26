@@ -25,7 +25,10 @@
 
 /* 页面信息里的每个 prop-row 做成轻量分组：留白一致、去掉多余的硬分隔感 */
 .page-prop-row {
-  padding: 8px 0 10px;
+  /* v0.4.7 打磨批（用户："右侧菜单的页面部分文字贴左边缘，比较丑"）：
+     以前左右内边距是 0 —— 标题/输入框直接顶到面板边缘。现在和属性面板里其它
+     prop-row 一样留 7px 内边距，整块跟着面板的 8px 走，不再贴边。 */
+  padding: 8px 7px 10px;
   border-bottom: 1px solid var(--border, #e8ecf1);
 }
 .page-prop-row:last-child { border-bottom: 0; padding-bottom: 2px; }
@@ -48,7 +51,8 @@
   padding: 0 11px;
   border: 1px solid var(--border, #d9dfe7);
   border-radius: 9px;
-  background: var(--bg-panel-2, #f7f8fa);
+  /* 输入框用纯白底（浅灰/发蓝的底色在这块被用户说"卡片蓝色不符合配色"） */
+  background: var(--bg-panel, #ffffff);
   color: var(--text);
   font-family: inherit;
   font-size: 12.5px;
@@ -96,7 +100,7 @@
   padding: 4px 6px 4px 8px;
   border: 1px solid var(--border, #d9dfe7);
   border-radius: 9px;
-  background: var(--bg-panel-2, #f7f8fa);
+  background: var(--bg-panel, #ffffff);
   box-sizing: border-box;
 }
 .bc-pinfo-icon-line .btn-mini {

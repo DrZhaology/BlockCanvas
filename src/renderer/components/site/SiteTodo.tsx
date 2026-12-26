@@ -158,7 +158,7 @@ export function SiteTodo() {
         </label>
         <div className="sitex-todo-hint">
           {site.freePlace
-            ? '新素材一律落在 temp/，位置由你决定；「文件搬动后自动重写引用路径」在下一批实现。'
+            ? '新素材一律落在 temp/，位置由你决定；文件在工程目录里搬来搬去，导出时会按它的实际位置写相对路径，引用失效时还会按文件名找回来。'
             : '关闭时素材按类型自动归到上面的目录。'}
         </div>
       </div>
