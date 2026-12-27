@@ -1,0 +1,61 @@
+/* ============================================================================
+   v0.4.7 第 6 轮：HTML 逆向导入（运行时画布 / 导入弹窗 / 素材栏 HTML 标记）
+   ========================================================================== */
+/* —— 画布运行时 iframe —— */
+.bc-imported-runtime { position: relative; width: 100%; background: #fff; }
+.bc-imported-frame { display: block; width: 100%; border: 0; background: #fff; }
+.bc-imported-badge {
+  position: absolute; right: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(15, 23, 42, .72); color: #fff; font-size: 11px; line-height: 1.6;
+  pointer-events: none; z-index: 6;
+}
+.bc-imported-err {
+  position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(180, 83, 9, .9); color: #fff; font-size: 11px; line-height: 1.6; cursor: help; z-index: 6;
+}
+.canvas.is-imported { background: #fff; }
+.canvas.is-imported .canvas-empty { display: none; }
+
+/* —— 导入弹窗（复用 .embed-dlg* 外壳，只补内容区） —— */
+.import-dlg { height: fit-content; max-height: min(760px, 90vh); width: min(760px, 94vw); }
+.import-body { padding: 18px 20px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.import-hero { display: flex; align-items: center; gap: 14px; }
+.import-hero-ico { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: color-mix(in srgb, var(--accent, #1e88e5) 12%, transparent); color: var(--accent, #1e88e5); }
+.import-hero-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.import-hero-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+.import-points { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; color: var(--text); line-height: 1.5; }
+.import-pick { align-self: flex-start; height: 38px; padding: 0 18px; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
+.import-pick.is-primary, .import-done-actions .is-primary { background: var(--accent, #1e88e5); border-color: var(--accent, #1e88e5); color: #fff; }
+.import-error { display: flex; align-items: flex-start; gap: 7px; padding: 9px 12px; border-radius: 10px; background: rgba(220, 38, 38, .08); color: #b91c1c; font-size: 12px; line-height: 1.5; }
+.import-error ul { margin: 5px 0 0; padding-left: 18px; max-height: 120px; overflow: auto; }
+.import-running { padding: 10px 0 4px; display: flex; flex-direction: column; gap: 10px; }
+.import-running-phase { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.import-bar { height: 8px; border-radius: 999px; background: var(--panel-tint, #eef2f7); overflow: hidden; }
+.import-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent, #1e88e5); transition: width .25s ease; }
+.import-running-tip { font-size: 12px; color: var(--text-muted); }
+.import-done-head { display: flex; align-items: center; gap: 12px; }
+.import-done-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(22, 163, 74, .14); color: #16a34a; }
+.import-stats { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.import-stats span { padding: 5px 10px; border-radius: 8px; background: var(--panel-tint, #f7f9fc); border: 1px solid var(--border, #eef2f7); font-size: 12px; color: var(--text-muted); }
+.import-stats b { color: var(--text); font-weight: 600; }
+.import-done-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.import-done-actions .btn-mini { height: 34px; padding: 0 16px; border-radius: 9px; }
+html[data-bc-dark] .import-running-tip, html[data-bc-dark] .import-stats span { color: #a8b4c6; }
+html[data-bc-dark] .import-stats span { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .import-hero-title, html[data-bc-dark] .import-stats b { color: #e8edf6; }
+
+/* —— 素材栏：来自 HTML 导入的素材 —— */
+.asset-item.is-html { border-color: rgba(59, 130, 246, .45); }
+.asset-item.is-html .asset-thumb::after {
+  content: 'H'; position: absolute; right: 4px; top: 4px; display: grid; place-items: center;
+  width: 15px; height: 15px; border-radius: 4px; line-height: 15px; white-space: nowrap;
+  background: rgba(37, 99, 235, .90); color: #fff; font-size: 9px; font-weight: 800; letter-spacing: 0; pointer-events: none;
+}
+.asset-item.is-html-inline { border-color: rgba(139, 92, 246, .6); background: color-mix(in srgb, #8b5cf6 7%, transparent); }
+.asset-item.is-html-inline .asset-thumb::after { content: 'H'; background: rgba(124, 58, 237, .96); right: 3px; top: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, #8b5cf6 22%, transparent); }
+.asset-item.is-html-inline::before {
+  content: ''; display: block; position: absolute; inset: 0 auto 0 0; width: 3px; border-radius: 3px 0 0 3px; background: #8b5cf6; pointer-events: none;
+}
+/* base64 素材默认也在「已嵌入」名单里：把左下角那颗通用徽标直接写成「HTML 内嵌」，比再叠一颗 H 更清楚 */
+.asset-item.is-html-inline.is-embedded::after { content: 'HTML 内嵌'; background: rgba(124, 58, 237, .94); }
+.asset-item.is-html-inline.is-embedded .asset-thumb::after { display: none; }

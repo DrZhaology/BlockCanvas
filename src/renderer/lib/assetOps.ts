@@ -91,5 +91,23 @@ export function removeAssetFromProject(assetName: string): number {
   if (list.some((x) => x.name === assetName)) {
     st.setEmbeddedAssets(list.filter((x) => x.name !== assetName));
   }
+  // v0.4.7 第 6 轮：粘性名单也要去掉 —— 用户手动「从工程里移除」才算真的离开项目素材栏
+  const retained = st.scene.projectAssets ?? [];
+  if (retained.some((x) => x.name === assetName)) {
+    st.retainProjectAssets(retained.filter((x) => x.name !== assetName));
+  }
   return cleared;
+}
+
+/**
+ * v0.4.7 第 6 轮：把素材记进「项目素材粘性名单」（已进入就永久保留，直到用户手动移除）。
+ * 只追加不删除；按 name 去重。不触发撤销步。
+ */
+export function retainProjectAsset(ref: { name: string; label?: string; fromHtml?: boolean; fromDataUri?: boolean; bytes?: number; originalPath?: string }): void {
+  if (!ref.name) return;
+  const st = useScene.getState();
+  const cur = st.scene.projectAssets ?? [];
+  if (cur.some((x) => x.name === ref.name)) return;
+  const { name, ...rest } = ref;
+  st.retainProjectAssets([...cur, { name, src: `assets/${name}`, ...rest }]);
 }

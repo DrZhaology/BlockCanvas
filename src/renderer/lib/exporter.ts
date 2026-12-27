@@ -14,10 +14,13 @@ import { applyExportPostHooks } from './pluginHost';
 //   - 无类名无 ID 的元素：unclassified 带回（提示建议添加类名，便于后续用类统一管理）
 //   - <style> 块顺序：① 生成的规则 ② 用户全局 CSS（放最后 → 用户可覆盖）
 
-function buildAttrsString(node: SceneElement, ctx: StyleClassSet): { attrsStr: string } {
+function buildAttrsString(node: SceneElement, ctx: StyleClassSet, bridge?: boolean): { attrsStr: string } {
   const attrs = (node.attrs ?? {}) as Record<string, string | undefined>;
   const get = (k: string): string => (attrs[k] ?? '').trim();
   const out: string[] = [];
+
+  // v0.4.7 第 6 轮：导入项目的画布运行时用 data-bc-id 做点击选中桥接（只在 bridge 模式输出，导出/预览不含）
+  if (bridge && node.type !== 'html') out.push(`data-bc-id="${escapeAttr(node.id)}"`);
 
   // class 与 id 由收集阶段决定（类名优先 → ID → 行内样式），与画布渲染完全一致
   const cls = ctx.byId.get(node.id);
@@ -27,6 +30,9 @@ function buildAttrsString(node: SceneElement, ctx: StyleClassSet): { attrsStr: s
   // 无类名无 ID 的元素 → 行内 style 属性（与画布内联渲染同一文本）
   const inline = ctx.inlineCss.get(node.id);
   if (inline) out.push(`style="${escapeAttr(inline)}"`);
+  // v0.4.7 第 6 轮：导入元素的原始行内 style（原样保留，不参与自动类规则）
+  const rawStyle = get('rawStyle');
+  if (rawStyle) out.push(`style="${escapeAttr(rawStyle)}"`);
 
   // 元素专属属性
   if (node.type === 'img') {
@@ -96,11 +102,17 @@ function buildAttrsString(node: SceneElement, ctx: StyleClassSet): { attrsStr: s
   return { attrsStr };
 }
 
-function nodeToHTML(node: SceneElement, ctx: StyleClassSet, indent = 2): string {
+function nodeToHTML(node: SceneElement, ctx: StyleClassSet, indent = 2, bridge?: boolean, preserveText = false): string {
   if (node.hidden) return '';
   const pad = ' '.repeat(indent);
   const tag = node.type;
-  const { attrsStr } = buildAttrsString(node, ctx);
+  // v0.4.7 第 6 轮：原始 HTML 块（svg / canvas / 自定义元素 / 脚本等）——整段原样输出，不拆不改
+  if (tag === 'html') {
+    const raw = String(node.attrs?.rawHtml ?? '');
+    if (!raw.trim()) return '';
+    return raw.split('\n').map((l) => pad + l).join('\n');
+  }
+  const { attrsStr } = buildAttrsString(node, ctx, bridge);
 
   let html = `${pad}<${tag}${attrsStr}`;
 
@@ -127,11 +139,12 @@ function nodeToHTML(node: SceneElement, ctx: StyleClassSet, indent = 2): string 
       return css ? `<span style="${escapeAttr(css)}">${t}</span>` : t;
     }).join('');
   } else if (node.text) {
-    html += escapeTextBr(node.text);
+    // 导入项目：原文换行/空白按 HTML 默认折叠，不把每个换行变成 <br>（否则排版多出一堆空行）
+    html += preserveText ? escapeText(node.text) : escapeTextBr(node.text);
   }
   if (node.children.length > 0) {
     const childrenHtml = node.children
-      .map((c) => nodeToHTML(c, ctx, indent + 2))
+      .map((c) => nodeToHTML(c, ctx, indent + 2, bridge, preserveText))
       .filter((s) => s.length > 0);
     if (childrenHtml.length > 0) html += '\n' + childrenHtml.join('\n') + `\n${pad}`;
   }
@@ -194,7 +207,73 @@ export interface ExportHead {
   iconHref?: string;
 }
 
-export function exportHTML(scene: SceneGraph, head?: ExportHead): ExportResult {
+/**
+ * v0.4.7 第 6 轮：导入项目的画布运行时桥接脚本。
+ *
+ * 画布把整页放进 srcdoc iframe 里渲染（隔离 + 保真），所以父文档拿不到里面的 DOM。
+ * 这个脚本只做三件事：点击时把最近的 [data-bc-id] 报给父窗口；把父窗口的选中同步成高亮；
+ * 页面加载完报一次 ready。不随导出/预览输出（只有画布运行时传 bridge）。
+ */
+const IMPORT_BRIDGE_SCRIPT = `
+(function(){
+  var post=function(m){ try{ parent.postMessage(m,'*'); }catch(e){} };
+  var addStyle=function(){ if(document.getElementById('__bc_hl_style')) return; var s=document.createElement('style'); s.id='__bc_hl_style'; s.textContent='.__bc_sel{outline:2px solid #f97316 !important;outline-offset:-2px !important;}'; (document.head||document.documentElement).appendChild(s); };
+  var clearSel=function(){ try{ document.querySelectorAll('.__bc_sel').forEach(function(el){el.classList.remove('__bc_sel');}); }catch(e){} };
+  addStyle();
+  document.addEventListener('click',function(e){
+    var t=e.target && e.target.closest ? e.target.closest('[data-bc-id]') : null;
+    e.preventDefault(); e.stopPropagation();
+    if(t) post({source:'bc-import-runtime',type:'select',id:t.getAttribute('data-bc-id')});
+  },true);
+  document.addEventListener('mousedown',function(e){
+    var t=e.target && e.target.closest ? e.target.closest('[data-bc-id]') : null;
+    if(t){ e.preventDefault(); }
+  },true);
+  document.addEventListener('contextmenu',function(e){ e.preventDefault(); },true);
+  window.addEventListener('message',function(e){
+    var d=e.data;
+    if(!d || d.source!=='bc-import-host') return;
+    if(d.type==='select'){ clearSel(); if(d.id){ try{ var el=document.querySelector('[data-bc-id="'+String(d.id).replace(/"/g,'\\\\"')+'"]'); if(el){el.classList.add('__bc_sel'); var r=el.getBoundingClientRect(); if(r.top<0||r.bottom>window.innerHeight){ el.scrollIntoView({block:'nearest'}); } } }catch(err){} } }
+  });
+  window.addEventListener('load',function(){ post({source:'bc-import-runtime',type:'ready'}); });
+})();
+`;
+
+/**
+ * 画布运行时前置脚本：放在原 <head> 之前，抢在页面脚本之前：
+ *   · 给 opaque-origin（sandbox 无 allow-same-origin）里的脚本补一个内存版 localStorage/sessionStorage，
+ *     避免常见主题脚本一读 localStorage 就抛错；
+ *   · 把运行时报错 / 资源错误回报给父窗口（画布显示「运行时提示」，不打断渲染）。
+ */
+const IMPORT_RUNTIME_PRELUDE = `
+(function(){
+  var post=function(m){ try{ parent.postMessage(m,'*'); }catch(e){} };
+  var mem=function(){ var m={}; return { getItem:function(k){ return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null; }, setItem:function(k,v){ m[k]=String(v); }, removeItem:function(k){ delete m[k]; }, clear:function(){ m={}; }, key:function(i){ return Object.keys(m)[i]||null; }, get length(){ return Object.keys(m).length; } }; };
+  try{ window.localStorage.getItem('__bc'); }catch(e){ try{ Object.defineProperty(window,'localStorage',{ value: mem(), configurable:true }); }catch(err){} }
+  try{ window.sessionStorage.getItem('__bc'); }catch(e){ try{ Object.defineProperty(window,'sessionStorage',{ value: mem(), configurable:true }); }catch(err){} }
+  window.addEventListener('error',function(ev){ post({source:'bc-import-runtime',type:'error',message:String(ev.message||'脚本错误')}); }, true);
+  window.addEventListener('unhandledrejection',function(ev){ var r=ev.reason; post({source:'bc-import-runtime',type:'error',message:'Promise 未处理：'+String((r&&r.message)||r||'')}); });
+})();
+`;
+
+/** HTML 属性对象 → 属性串（用于 <html>/<body> 的原始属性，如 class/style/data-*） */
+function attrMapToString(map?: Record<string, string>): string {
+  if (!map) return '';
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(map)) {
+    if (!k || k === 'lang') continue;
+    if (v === undefined || v === null) continue;
+    out.push(`${k}="${escAttr(String(v))}"`);
+  }
+  return out.length ? ' ' + out.join(' ') : '';
+}
+
+export interface ExportOptions {
+  /** 画布运行时桥接：输出 data-bc-id + 注入选中桥接脚本（默认关，导出/预览不受影响） */
+  bridge?: boolean;
+}
+
+export function exportHTML(scene: SceneGraph, head?: ExportHead, opts?: ExportOptions): ExportResult {
   // 预扫全部元素：决定每个元素的选择器 + 去重合并后的规则（与画布渲染共用同一生成逻辑）
   const ctx: StyleClassSet = createStyleClassSet();
   for (const c of scene.root.children) collectStyleClasses(c, ctx);
@@ -267,8 +346,9 @@ export function exportHTML(scene: SceneGraph, head?: ExportHead): ExportResult {
     styleHtml = indentBlock(mainCss) + tableBlocks + indentBlock(tailCss);
   }
 
+  const preserveText = Boolean(scene.importedDoc);
   const bodyInner = scene.root.children
-    .map((c) => nodeToHTML(c, ctx, 2))
+    .map((c) => nodeToHTML(c, ctx, 2, opts?.bridge, preserveText))
     .filter((s) => s.length > 0)
     .join('\n');
 
@@ -277,7 +357,7 @@ export function exportHTML(scene: SceneGraph, head?: ExportHead): ExportResult {
   // （`probe-v047-export` 断言的就是 `<title>BlockCanvas 导出</title>` 那句原文）。
   // 空判断用 trim（纯空白等于没给），写出去的是 trim 之后的值 ——
   // `<title>` 与 `content=""` 里前后空白没有任何意义，留着只会让探针/对比难对齐。
-  const rawTitle = (head?.title ?? '').trim();
+  const rawTitle = (head?.title ?? scene.importedDoc?.title ?? '').trim();
   const rawDesc = (head?.description ?? '').trim();
   const rawIcon = (head?.iconHref ?? '').trim();
   const titleTag = rawTitle ? `<title>${escAttr(rawTitle)}</title>` : '<title>BlockCanvas 导出</title>';
@@ -286,16 +366,27 @@ export function exportHTML(scene: SceneGraph, head?: ExportHead): ExportResult {
   const descTag = rawDesc ? `  <meta name="description" content="${escAttr(rawDesc)}" />\n` : '';
   const iconTag = rawIcon ? `  <link rel="icon" href="${escAttr(rawIcon)}" />\n` : '';
 
+  // v0.4.7 第 6 轮：导入项目 —— 原 <head> 原文（已内联 CSS/JS、已改写资源）接在自动样式之后，
+  // 保证原样式表后出现、同优先级时按原页面口径生效；<html>/<body> 的原始属性也一并还原。
+  const importedHead = scene.importedDoc?.headHtml
+    ? `\n${scene.importedDoc.headHtml}\n`
+    : '';
+  const preludeTag = opts?.bridge ? `<script data-bc-import-prelude="1">${IMPORT_RUNTIME_PRELUDE}</script>\n` : '';
+  const htmlAttrs = attrMapToString(scene.importedDoc?.htmlAttrs);
+  const bodyAttrs = attrMapToString(scene.importedDoc?.bodyAttrs);
+  const htmlLang = scene.importedDoc?.htmlAttrs?.lang || scene.importedDoc?.lang || 'zh-CN';
+  const bridgeTag = opts?.bridge ? `\n<script data-bc-import-bridge="1">${IMPORT_BRIDGE_SCRIPT}</script>\n` : '';
+
   const html = `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${escAttr(htmlLang)}"${htmlAttrs}>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${titleTag}
-${descTag}${iconTag}${styleHtml}</head>
-<body>
+${descTag}${iconTag}${preludeTag}${importedHead}${styleHtml}</head>
+<body${bodyAttrs}>
 ${bodyInner}
-</body>
+${bridgeTag}</body>
 </html>`;
 
   return { html: applyExportPostHooks(html), warnings: ctx.warnings, unclassified: ctx.unclassified };

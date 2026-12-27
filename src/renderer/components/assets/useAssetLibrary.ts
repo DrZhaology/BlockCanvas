@@ -114,6 +114,25 @@ export function useAssetLibrary(): AssetLibraryState {
     const list = (scene as { embeddedAssets?: { name: string }[] }).embeddedAssets ?? [];
     return new Set(list.map((e) => e.name));
   }, [scene]);
+  /** 已进入项目素材栏的素材（粘性，不随画布引用消失） */
+  const retainedNames = useMemo(() => {
+    const list = (scene as { projectAssets?: { name: string }[] }).projectAssets ?? [];
+    return new Set(list.map((e) => e.name));
+  }, [scene]);
+  /** 素材来源元信息：embeddedAssets ∪ projectAssets（HTML 导入的 fromHtml/fromDataUri/label） */
+  const metaByName = useMemo(() => {
+    const m = new Map<string, { fromHtml?: boolean; fromDataUri?: boolean; label?: string }>();
+    const s = scene as { embeddedAssets?: { name: string; fromHtml?: boolean; fromDataUri?: boolean; label?: string }[]; projectAssets?: { name: string; fromHtml?: boolean; fromDataUri?: boolean; label?: string }[] };
+    for (const e of [...(s.projectAssets ?? []), ...(s.embeddedAssets ?? [])]) {
+      const prev = m.get(e.name) || {};
+      m.set(e.name, {
+        fromHtml: Boolean(prev.fromHtml || e.fromHtml),
+        fromDataUri: Boolean(prev.fromDataUri || e.fromDataUri),
+        label: prev.label || e.label
+      });
+    }
+    return m;
+  }, [scene]);
 
   /**
    * v0.4.7 第 14 批：`items` / `projectItems` 都用 useMemo 固定引用。
@@ -121,8 +140,18 @@ export function useAssetLibrary(): AssetLibraryState {
    * 拖面板宽度 / 窗口缩放时把每张卡按"旧位置−新位置"整段推开再滑回（"素材全部消失 / 抽搐"）。
    */
   const decoratedItems = useMemo(
-    () => items.map((a) => ({ ...a, embedded: embeddedNames.has(a.name) })),
-    [items, embeddedNames]
+    () => items.map((a) => {
+      const meta = metaByName.get(a.name);
+      return {
+        ...a,
+        embedded: embeddedNames.has(a.name),
+        retained: retainedNames.has(a.name),
+        fromHtml: Boolean(meta?.fromHtml),
+        fromDataUri: Boolean(meta?.fromDataUri),
+        ...(meta?.label ? { displayName: meta.label, originalName: meta.label } : {})
+      };
+    }),
+    [items, embeddedNames, retainedNames, metaByName]
   );
 
   const state = useMemo(() => {
@@ -142,7 +171,7 @@ export function useAssetLibrary(): AssetLibraryState {
     })();
     // 已嵌入但还没插到页面上的素材：追加在最后（否则"刚嵌入却看不见"）
     const referenced = new Set(ordered.map(([n]) => n));
-    const extra = [...embeddedNames].filter((n) => !referenced.has(n))
+    const extra = [...new Set([...embeddedNames, ...retainedNames])].filter((n) => !referenced.has(n))
       .sort((a, b) => a.localeCompare(b))
       .map((n) => [n, 0] as [string, number]);
     const all = [...ordered, ...extra];
@@ -150,7 +179,14 @@ export function useAssetLibrary(): AssetLibraryState {
 
     const projectItems: GridAsset[] = all.map(([name, count]) => {
       const hit = byName.get(name);
-      if (hit) return { ...hit, refs: count, embedded: embeddedNames.has(name) };
+      if (hit) {
+        const meta = metaByName.get(name);
+        return {
+          ...hit, refs: count, embedded: embeddedNames.has(name), retained: retainedNames.has(name),
+          fromHtml: Boolean(meta?.fromHtml), fromDataUri: Boolean(meta?.fromDataUri),
+          ...(meta?.label ? { displayName: meta.label, originalName: meta.label } : {})
+        };
+      }
       // 引用了但库里没有 → 缺失卡片；嵌入名单里有但库里没了 → 仍然很可能是缺失
       const remembered = nameMemo.current.get(name);
       return {
@@ -161,6 +197,9 @@ export function useAssetLibrary(): AssetLibraryState {
         missing: true,
         refs: count,
         embedded: embeddedNames.has(name),
+        retained: retainedNames.has(name),
+        fromHtml: Boolean(metaByName.get(name)?.fromHtml),
+        fromDataUri: Boolean(metaByName.get(name)?.fromDataUri),
         ...(remembered ? { originalName: remembered, displayName: remembered } : {})
       };
     });
@@ -169,7 +208,7 @@ export function useAssetLibrary(): AssetLibraryState {
       items: decoratedItems,
       projectItems
     };
-  }, [scene, embeddedNames, items, decoratedItems]);
+  }, [scene, embeddedNames, retainedNames, metaByName, items, decoratedItems]);
 
   return {
     items: state.items,

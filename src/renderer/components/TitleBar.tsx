@@ -118,11 +118,18 @@ export function TitleBar() {
       note: !canEmbed,
       fire: () => { window.dispatchEvent(new CustomEvent('bc:open-embed')); }
     };
+    const importHtml: MenuAction = {
+      label: '导入 HTML',
+      hint: '选择一个单页 HTML 文件，逆向导入成一个新项目（外部 CSS / JS / 图片自动读取，保留 SVG / 3D）',
+      disabled: false,
+      fire: () => { window.dispatchEvent(new CustomEvent('bc:open-import-html')); }
+    };
     return {
       id: 'features',
       label: '功能',
       actions: [
         { label: '页面功能', disabled: true, heading: true, fire: () => {} },
+        importHtml,
         ...(canOpenSite ? [openSite] : []),
         ...(canEmbed ? [embed] : [embed, noFeature]),
         ...(ADVANCED_FEATURES.length

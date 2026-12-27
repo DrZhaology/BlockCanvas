@@ -32,6 +32,12 @@ export interface GridAsset extends PreviewAsset {
   missing?: boolean;
   /** 已经嵌进工程文件（卡片用蓝色区分） */
   embedded?: boolean;
+  /** v0.4.7 第 6 轮：已进入项目素材栏（粘性：不随引用消失） */
+  retained?: boolean;
+  /** v0.4.7 第 6 轮：来自 HTML 导入（素材栏给「HTML」小标） */
+  fromHtml?: boolean;
+  /** v0.4.7 第 6 轮：来自 HTML 里的 base64 / data: URI（素材栏给「HTML 内嵌」样式） */
+  fromDataUri?: boolean;
   /**
    * v0.4.7 第 15 批（用户："素材的名称完全没有按照文件名来显示，貌似是一串生成的 UUID"）：
    * 磁盘名必须是内容哈希（去重 + 引用稳定），所以另存一份**原始文件名**给人看。
@@ -359,6 +365,8 @@ export function AssetGrid(props: {
                 'asset-item'
                 + (a.missing ? ' is-missing' : '')
                 + (a.embedded ? ' is-embedded' : '')
+                + (a.fromHtml ? ' is-html' : '')
+                + (a.fromDataUri ? ' is-html-inline' : '')
                 + (a.kind === 'video' ? ' is-video' : '')
                 + (a.kind === 'audio' ? ' is-audio' : '')
                 + (isSel ? ' is-selected' : '')
@@ -444,7 +452,11 @@ export function AssetGrid(props: {
           <div className="bc-info-card-row"><b>状态</b>
             {hoverView.a.missing
               ? '文件已不在素材库里'
-              : (hoverView.a.embedded ? '已嵌入工程文件' : '仅在素材库里')}
+              : (hoverView.a.fromDataUri
+                ? '来自 HTML 导入（内嵌 base64 图片）'
+                : hoverView.a.fromHtml
+                  ? '来自 HTML 导入'
+                  : hoverView.a.embedded ? '已嵌入工程文件' : hoverView.a.retained ? '已进入项目素材（手动移除前保留）' : '仅在素材库里')}
           </div>
           {typeof hoverView.a.refs === 'number' && (
             <div className="bc-info-card-row"><b>引用</b>{hoverView.a.refs > 0 ? `当前工程 ${hoverView.a.refs} 处` : '还没插到页面'}</div>

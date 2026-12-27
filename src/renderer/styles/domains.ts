@@ -119,7 +119,9 @@ export const DOMAIN_OF = {
   // v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片（标题 / 描述 / 文件名 / favicon）
   '61-v047-pageinfo.css': 'inspector',
   // v0.4.7 第 20 批：全屏网站结构页（文件管理器式的表 + 右预览 + 代办菜单）
-  '62-v047-sitex.css': 'shell'
+  '62-v047-sitex.css': 'shell',
+  // v0.4.7 第 6 轮：HTML 逆向导入（运行时画布 / 导入弹窗 / 素材栏 HTML 标记）
+  '63-v047-import.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

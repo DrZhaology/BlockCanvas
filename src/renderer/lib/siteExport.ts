@@ -92,7 +92,8 @@ export function exportHeadOfPage(
   const pages = collectPages(scene);
   const p = (pageId ? pages.find((x) => x.id === pageId) : undefined) || activePageOf(scene) || pages[0];
   return {
-    title: p?.title || p?.name,
+    // v0.4.7 第 6 轮：HTML 导入项目以原始 <title> 为准（页面名可能被用户改成"首页"）
+    title: scene.importedDoc?.title || p?.title || p?.name,
     description: p?.desc,
     iconHref: iconRefOf(p?.icon || site.globalIcon)
   };

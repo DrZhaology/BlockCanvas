@@ -58,7 +58,13 @@ export type ElementType =
    * 与普通容器不同：**没有子元素**，内容全在 attrs.src（网址）或 attrs.srcdoc（粘贴的嵌入代码）里；
    * 画布上渲染成"占位外壳 + 惰性 iframe"，导出/预览时是真正的 <iframe>。
    */
-  | 'iframe';
+  | 'iframe'
+  /**
+   * v0.4.7 第 6 轮：原始 HTML 块（逆向导入用）。
+   * 复杂到场景树表达不了的东西（svg / canvas / 自定义元素 / 内联脚本…）整块保留原始 outerHTML，
+   * 导出时原样输出。只在导入项目的运行时画布里渲染（CanvasNode 不处理它）。
+   */
+  | 'html';
 
 // 自闭合元素：无 children，渲染与导出都需特殊处理（Canvas.tsx 和 exporter.ts 共用）
 export const SELF_CLOSING_TAGS: ReadonlySet<ElementType> = new Set(['img', 'input', 'hr', 'br']);
@@ -288,6 +294,56 @@ export interface ScenePage {
   root: SceneElement;
 }
 
+/** 工程素材名单里的一条（embeddedAssets = 用户主动嵌入；projectAssets = 已进入项目素材栏、长期保留） */
+export interface ProjectAssetRef {
+  name: string;
+  src: string;
+  originalPath?: string;
+  bytes?: number;
+  compressed?: boolean;
+  /** v0.4.7 第 6 轮：这个素材来自「导入 HTML」（素材栏给特殊标记） */
+  fromHtml?: boolean;
+  /** 来自 HTML 里的 base64 / data: URI —— 素材栏用「HTML 内嵌」样式 */
+  fromDataUri?: boolean;
+  /** 导入时的友好显示名（如「内嵌图片 1.png」） */
+  label?: string;
+}
+
+/**
+ * v0.4.7 第 6 轮：HTML 逆向导入的“页面级原文”。
+ *
+ * 为什么不是“每个元素一份行内样式”：用户要的是 C 模式（保留 CSS）——把原 `<style>` / 外链 CSS
+ * 原文收在这里，导出时原样写回 `<head>`，元素只保留原 class/id，浏览器按**原样式表**重新计算。
+ * 脚本同理单独存（部分在 head、部分作为原始块留在 body 原位，保证执行顺序）。
+ */
+export interface ImportedDoc {
+  version: 1;
+  /** 来源文件名 / 原始路径（仅记录，便于排查） */
+  sourceName?: string;
+  originalPath?: string;
+  baseUrl?: string;
+  title?: string;
+  lang?: string;
+  htmlAttrs?: Record<string, string>;
+  bodyAttrs?: Record<string, string>;
+  /** 处理后的 <head> 内容（<style> 已内联、外链 CSS/JS 已读入、图片 URL 已改写为 bc-img） */
+  headHtml: string;
+  /** 页面级脚本（head 里内联/外链读取的；body 脚本作为原始块按原顺序留在树里） */
+  scripts?: { id: string; code: string; type?: string; where?: 'head' | 'body' }[];
+  /** 原始块列表摘要：保存每段 outerHTML 的 kind，便于导入报告展示 */
+  rawBlocks?: { id: string; tag: string }[];
+  stats?: {
+    elements?: number;
+    rawBlocks?: number;
+    styles?: number;
+    scripts?: number;
+    assets?: number;
+    base64Assets?: number;
+    failed?: string[];
+  };
+  importedAt?: string;
+}
+
 export interface SceneGraph {
   root: SceneElement; // <body> 角色。**多页时 = 当前页的权威副本**
   /** 页表（可选：老工程 / 单页工程没有这个字段，一律按 1 页处理） */
@@ -360,13 +416,16 @@ export interface SceneGraph {
    *   · src：HTML 里引用的相对位置（导出时写 assets/<name>）
    *   · compressed：是否经过压缩（>5MB 图片用户选择压缩时写 true）
    */
-  embeddedAssets?: {
-    name: string;
-    src: string;
-    originalPath?: string;
-    bytes?: number;
-    compressed?: boolean;
-  }[];
+  embeddedAssets?: ProjectAssetRef[];
+  /**
+   * v0.4.7 第 6 轮：**已经进入项目素材栏**的素材名单（粘性）。
+   *
+   * 用户口径：「画布上没有图片的时候，项目素材栏不要把这张图片删除。已经进入的除非用户手动删，
+   * 不要自动删掉。」以前项目素材栏 = 画布引用集合 ∪ embeddedAssets，元素一删、引用一没，卡片就消失。
+   * 现在凡是被引用的素材（以及 HTML 导入提取的图片）都会记到这里；只有用户手动「从工程里移除」
+   * （或从素材库删除）才会拿掉。保存工程时这里面的素材也会被收进容器。
+   */
+  projectAssets?: ProjectAssetRef[];
 
   /**
    * 工程级的「网站结构」设置（v0.4.7 第 18 批）。
@@ -376,4 +435,11 @@ export interface SceneGraph {
    * 详见 src/shared/siteMap.ts 的文件头。
    */
   site?: import('../../shared/siteMap').SiteConfig;
+
+  /**
+   * v0.4.7 第 6 轮：HTML 逆向导入的页面级原文（head 样式 / 脚本）。
+   * 有它时画布以 iframe 运行时渲染整页（保留 CSS 级联、脚本、SVG/Canvas/WebGL 等）；
+   * root 仍保存可编辑元素树，供属性面板与导出使用。
+   */
+  importedDoc?: ImportedDoc;
 }

@@ -72,6 +72,12 @@ contextBridge.exposeInMainWorld('bc', {
   importAssets: () => ipcRenderer.invoke('assets:import'),
   /** v0.4.7 第 21 批：把已知路径收进素材库（首页背景 / 媒体属性选完文件后调） */
   importAssetPath: (filePath: string) => ipcRenderer.invoke('assets:import-path', filePath),
+  /** v0.4.7 第 6 轮：HTML 逆向导入 —— 选单个 HTML 文件 / 读外部资源 / 存 base64 素材 */
+  pickHtmlFile: (filePath?: string) => ipcRenderer.invoke('html:pick', filePath),
+  fetchHtmlResource: (url: string, as: 'text' | 'binary' = 'binary', charset?: string) =>
+    ipcRenderer.invoke('html:fetch-resource', url, as, charset),
+  saveAssetBase64: (payload: { base64: string; mime?: string; ext?: string; name?: string }) =>
+    ipcRenderer.invoke('assets:save-b64', payload),
   saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: unknown }, saveAs = false, customPath?: string) =>
     ipcRenderer.invoke('project:save', projectData, saveAs, customPath),
   openProjectFile: (customPath?: string) =>

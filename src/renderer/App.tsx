@@ -53,6 +53,9 @@ import { BackupModal } from '@comp/BackupModal';
 // v0.4.7 第 18 批：网站结构（页面与素材放进导出文件夹的哪里）+ 导出到文件夹
 import { SiteExplorer } from '@comp/site/SiteExplorer';
 import { EmbedDialog } from '@comp/EmbedDialog';
+import { ImportHtmlDialog } from '@comp/ImportHtmlDialog';
+import { scanAssetRefs } from '@comp/assets/useAssetLibrary';
+import { retainProjectAsset } from '@lib/assetOps';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
@@ -477,6 +480,38 @@ export default function App() {
     };
     window.addEventListener('bc:open-embed', onOpen as EventListener);
     return () => window.removeEventListener('bc:open-embed', onOpen as EventListener);
+  }, []);
+  /** v0.4.7 第 6 轮：「导入 HTML」弹窗，入口在 标题栏 → 功能。 */
+  const [importHtmlOpen, setImportHtmlOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setImportHtmlOpen(true);
+    window.addEventListener('bc:open-import-html', onOpen);
+    return () => window.removeEventListener('bc:open-import-html', onOpen);
+  }, []);
+  /**
+   * v0.4.7 第 6 轮：项目素材粘性 —— 画布上一旦引用过某个素材（或被 HTML 导入带进来），
+   * 就把它记进 scene.projectAssets；以后从画布删掉元素，项目素材栏里那张卡还在，直到用户手动移除。
+   */
+  useEffect(() => {
+    let timer = 0;
+    const sweep = () => {
+      try {
+        const sc = useScene.getState().scene;
+        const refs = scanAssetRefs(sc);
+        const cur = new Set((sc.projectAssets ?? []).map((x) => x.name));
+        for (const n of refs.keys()) {
+          if (!cur.has(n)) { cur.add(n); retainProjectAsset({ name: n }); }
+        }
+      } catch { /* 扫描失败不影响编辑 */ }
+    };
+    const unsub = useScene.subscribe((st, prev) => {
+      if (!prev || st.scene === prev.scene) return;
+      if (st.scene.root === prev.scene.root && st.scene.embeddedAssets === prev.scene.embeddedAssets && st.scene.projectAssets === prev.scene.projectAssets) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(sweep, 300);
+    });
+    sweep();
+    return () => { window.clearTimeout(timer); unsub(); };
   }, []);
   const [pocketExpanded, setPocketExpanded] = useState(() => {
     try {
@@ -1349,6 +1384,7 @@ export default function App() {
       {/* v0.4.7 第 20 批：网站结构从「弹窗」升级成**全屏文件管理器页**（左结构 / 右预览） */}
       <SiteExplorer open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
       <EmbedDialog open={embedOpen} editId={embedEditId} onClose={() => { setEmbedOpen(false); setEmbedEditId(null); }} />
+      <ImportHtmlDialog open={importHtmlOpen} onClose={() => setImportHtmlOpen(false)} onOpened={() => switchView('editor')} />
       <ExportProgressOverlay />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}

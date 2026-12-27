@@ -195,6 +195,21 @@ declare global {
         error?: string;
         item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
       }>;
+      /** v0.4.7 第 6 轮：选单个 HTML 文件并读成文本（不传路径时弹系统文件框） */
+      pickHtmlFile: (filePath?: string) => Promise<{
+        ok: boolean; canceled?: boolean; error?: string;
+        path?: string; name?: string; html?: string; baseUrl?: string; charset?: string;
+      }>;
+      /** v0.4.7 第 6 轮：读取外部 CSS/JS/图片/字体（file:// 直接读，http(s) 走主进程 net.fetch） */
+      fetchHtmlResource: (url: string, as?: 'text' | 'binary', charset?: string) => Promise<{
+        ok: boolean; error?: string; status?: number; finalUrl?: string;
+        text?: string; base64?: string; mime?: string; contentType?: string; bytes?: number;
+      }>;
+      /** v0.4.7 第 6 轮：把一段 base64 存进素材缓存（HTML 导入的内嵌/外链资源） */
+      saveAssetBase64: (payload: { base64: string; mime?: string; ext?: string; name?: string }) => Promise<{
+        ok: boolean; error?: string;
+        item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
+      }>;
       saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: { past?: unknown[]; future?: unknown[] } }, saveAs?: boolean, customPath?: string) => Promise<{ ok: boolean; path?: string; name?: string; error?: string; canceled?: boolean }>;
       openProjectFile: (customPath?: string) => Promise<{ ok: boolean; project?: any; path?: string; error?: string; canceled?: boolean; container?: string; history?: { past?: any[]; future?: any[] } }>;
       deleteProject: (fileName: string, projectName?: string) => Promise<{ ok: boolean; error?: string }>;

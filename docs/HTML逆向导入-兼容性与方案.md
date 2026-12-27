@@ -9,6 +9,8 @@
 > 2. **采用 C 模式（保留原 CSS）**，目标是尽量接近原站，而不是把样式拍平成行内。
 > 3. **JavaScript 不做降级**：脚本单独存储，**默认直接运行**，用**工具栏常驻的「脚本开/关」按钮**关掉。
 >
+> **落地状态（v0.4.7 第 6 轮）**：已实现「功能 → 导入 HTML」——单文件 HTML 导入成新项目；外部 CSS/JS/图片/字体自动读取并内联/收进素材；原样式表保留（C 模式）；SVG / Canvas / WebGL 等复杂内容整块保留为原始 HTML 块；画布用 iframe 运行时渲染整页（脚本默认运行、可工具栏关闭）；base64 图片进素材栏并带「HTML 内嵌」样式。实现细节与当前边界见文末第 11 节。
+>
 > 结论先行：
 > 1. **静态排版（HTML 结构 + CSS 外观）在 C 模式下可以做到接近 100% 视觉保真**，关键不在“逐元素拍平”，
 >    而在“**保留原样式表 + 导出照样输出原 CSS**”，并由程序做“差量补齐 / 主动适配”（见第 10 节）。
@@ -269,3 +271,60 @@ input: File | HTML string
 
 **所以你的诉求是可行的**：C 模式 + 差量补齐 + 差量导出，就能做到“不改的地方 100% 原样、改的地方自动适配”，
 不需要逐条改写 CSS 语法。落地重点就是上面 P1/P2 两阶段（DOM 还原 + 导出保留 CSS + 补齐引擎）。
+
+---
+
+## 11. 实际落地（v0.4.7 第 6 轮）
+
+入口：**标题栏 → 功能 → 导入 HTML**。只选**单个 `.html` 文件**，导入成一个新项目（同时存进工程目录）。
+
+### 11.1 管线（lib/htmlImport.ts）
+
+1. 主进程 `html:pick` 选文件并按 `<meta charset>` 解码（UTF-8 / GBK 等）；带 BOM 也能读。
+2. `DOMParser` 解析；`<link rel=stylesheet>` 读取后**内联为 `<style>`**（`@import` 递归展开、保留 media）。
+3. CSS 的 `url(...)`（背景图 / 字体 / 音视频 / 滤镜）递归读取 → 存进素材缓存 → 改写成 `bc-img://asset/<hash>.<ext>`。
+4. `<script src>` 读取后**内联**（去掉 integrity / crossorigin）；内联脚本、JSON-LD、importmap 保留。
+   `<script type="module">`（外链/内联）的**相对 import 会递归读取依赖、转成 `data:` URL 内联**，importmap 映射到的
+   本地模块同样内联（所以 file:// / 原目录的 ES module 也能在沙箱 iframe 里跑）。
+5. HTML 资源属性：`img/src`、`srcset`、`video/audio src`、`poster`、`object data`、`embed src`、
+   `link rel=icon`、SVG `<image href>`、行内 `style` 的 `url()`，全部按 2~4 同样处理。
+6. 保留原 `<head>`（去掉 `charset` meta、会拦脚本的 CSP meta、会跳转的 refresh meta），并补一个
+   `<base href=原始地址>`，让内联后的 module `import './x.js'` / `script` 里 `fetch('data.json')` 仍按原站解析。
+7. body → 场景树：常见块级/行内标签映射成 `SceneElement`（保留 class / id / style 原文）；
+   `svg`、`canvas`、自定义元素、带 `data-*`/`aria-*`/`target` 等复杂属性的元素、混合内容、
+   以及 body 里的 `script` / `style` → **原始 HTML 块**（`type: 'html'`，整段 outerHTML 原样输出，位置不变）。
+8. 所有读到的字节存进素材缓存；记进 `scene.embeddedAssets` 与 `scene.projectAssets`（带 `fromHtml` /
+   `fromDataUri` / `label`），所以素材栏能显示、画布没引用也不会自动消失。
+9. 结果写进新工程：`scene.importedDoc = { headHtml, scripts, htmlAttrs, bodyAttrs, stats… }`；
+   原 `root` 仍有可编辑元素树。画布用 iframe 渲染 `exportHTML(scene)`（与预览/导出同一份 HTML），
+   通过 `data-bc-id` + 注入脚本 `postMessage` 把点击桥接回编辑器选中。
+
+### 11.2 当前能力 / 边界（如实说明）
+
+- **完全支持**：外链/内联 CSS（`@import`、媒体查询、变量、伪元素、动画、flex/grid、滤镜）；
+  外链/内联 JS（默认运行，工具栏「脚本开/关」可关）；base64 图片与普通图片、字体；SVG（原始块）；
+  Canvas / WebGL（原始块 + 脚本运行）；复杂页面整页保真渲染。
+- **可编辑**：常见标签且只带 class/id/style 的元素 → 右侧属性面板可改文字/属性/样式；
+  SVG / Canvas / 自定义元素等原始块不逐元素编辑（但原样输出、可整块挪动）。
+- **行内 style**：按 `attrs.rawStyle` 原样保留（保真优先）；导入元素若带行内 style，属性面板新加的
+  同名属性可能被原行内样式盖住 —— 需要精确改时删掉原行内 style 或改用类名/全局 CSS。
+- **相对路径**：CSS/图片/字体已提取进素材，不依赖原目录；脚本里运行时 `fetch` 相对资源走 `<base href>`，
+  需要能访问原站（本地 `file://` 下跨域加载可能被浏览器拦）。
+- **逐元素差量补齐**（第 10 节所述 computed 差量）仍是后续增强；当前以“原样式表原样保留”为主，
+  所以**不改的地方按原站渲染**；改结构/类后可能需自己在右侧面板调。
+- **不抓取**：`<iframe>` 内的跨域文档、`<link rel=preload>` 指向的资源、`srcset` 的多候选只取候选地址，
+  其余不额外下载。失败清单在导入结果里列出。
+
+### 11.3 素材栏约定
+
+- 项目素材栏 = 画布引用 ∪ `embeddedAssets` ∪ **`projectAssets`（粘性名单）**；
+- 只要素材被画布引用过（或被 HTML 导入提取）就记进 `projectAssets`：**画布删掉图片元素后卡片仍在**，
+  只有用户手动「从工程里移除」（或从素材库删除）才消失；保存工程时 `projectAssets` 里的字节也会打进 `.bcproj`；
+- HTML 导入的图片：普通外链/本地图片卡片带蓝色 `H` 小标；base64 / data: 图片卡片用紫色
+  「HTML 内嵌」徽标 + 左侧紫色条 + 淡紫底区分（悬停信息卡显示「来自 HTML 导入（内嵌 base64 图片）」），缩略图照常显示。
+
+### 11.4 验收
+
+`tests/e2e/probe-v047-import.mjs`（19 条）：功能菜单入口 → 导入弹窗 → 外部 CSS（@import / url）/ 外部 JS 内联 /
+module 相对 import 内联 → base64/普通图片进素材 → SVG/Canvas 原始块 → 画布 iframe 运行时 computed style / JS 执行 /
+Canvas 绘制 → 点击选中桥接 → 素材栏特殊徽章 → 删元素后卡片保留（导入素材 + 普通素材）→ 脚本开关 → 无 page 错误。

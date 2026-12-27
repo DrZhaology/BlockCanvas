@@ -237,13 +237,11 @@ export function registerProjectIpc(): void {
 
       /**
        * v0.4.7 第 9 批：用户主动「嵌入项目文件」的素材也要进容器。
-       *
-       * `collectSceneAssets()` 只收**被元素引用**的素材；而"嵌入"的语义是
-       * "我现在就想把它装进工程里"（哪怕还没插到页面）。所以这里按 scene.embeddedAssets
-       * 再补一遍：库里还在的读出来塞进 assets/，已经有的跳过（同一份 sha1 天然去重）。
+       * collectSceneAssets() 只收被引用的；嵌入 / 项目素材粘性名单（projectAssets）也按此补齐。
        */
       try {
-        const embedded = (projectData.scene as { embeddedAssets?: { name?: string }[] } | undefined)?.embeddedAssets ?? [];
+        const sc = projectData.scene as { embeddedAssets?: { name?: string }[]; projectAssets?: { name?: string }[] };
+        const embedded = [...(sc?.embeddedAssets ?? []), ...(sc?.projectAssets ?? [])];
         for (const e of embedded) {
           const nm = String(e?.name ?? '').trim();
           if (!nm || collectedAssets.some((a) => a.name === nm)) continue;

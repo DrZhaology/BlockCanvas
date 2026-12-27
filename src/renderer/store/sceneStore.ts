@@ -207,6 +207,8 @@ export interface SceneStore {
    * 走撤销栈 —— 嵌入/取消嵌入也算一次可撤销的编辑。
    */
   setEmbeddedAssets: (list: NonNullable<SceneGraph['embeddedAssets']>) => void;
+  /** v0.4.7 第 6 轮：把已进入项目素材栏的素材记进粘性名单（不新增撤销步，只做去重追加） */
+  retainProjectAssets: (list: NonNullable<SceneGraph['projectAssets']>) => void;
   /** 页面「全局样式」：任意 CSS 属性（key=属性名），undefined/空串 = 删除该属性；走撤销栈 */
   setBodyExtra: (patch: Record<string, string | undefined>) => void;
   /** 基准视口高度（v0.4.6 / R6-16）：fixed 的空气墙 + 画布最小高度；走撤销栈 */
@@ -1533,6 +1535,10 @@ export const useScene = create<SceneStore>((set, get) => ({
   setEmbeddedAssets: (list) => set((st) => ({
     scene: { ...st.scene, embeddedAssets: list },
     history: pushPast(st.history, st.scene)
+  })),
+  /** 只更新粘性名单：不 push 撤销栈（否则每次插图都会多一步"无感"撤销记录） */
+  retainProjectAssets: (list) => set((st) => ({
+    scene: { ...st.scene, projectAssets: list }
   }))
 }));
 

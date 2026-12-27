@@ -13,6 +13,7 @@ import * as projectFileApi from './projectFile';
 import { registerExportIpc } from './ipc/export';
 import { registerExtensionIpc, extRoot } from './ipc/extensions';
 import { registerProjectIpc } from './ipc/project';
+import { registerHtmlImportIpc } from './ipc/htmlImport';
 import { registerUpdateIpc } from './ipc/update';
 import { registerDataIpc } from './ipc/data';
 import { registerBackupArchiveIpc } from './ipc/backup';
@@ -374,7 +375,8 @@ ipcMain.handle('data:open-path', async (_evt, target: string) => {
 // ============ 系统集成（shell:* · help:* · cfg:* · preview:* · pick-src） ============
 // v0.4.6（R6-4）：整块搬到 ipc/system.ts
 registerUpdateIpc();
-registerProjectIpc();
+  registerProjectIpc();
+  registerHtmlImportIpc();
 registerExportIpc();
 registerExtensionIpc();
 registerSystemIpc();

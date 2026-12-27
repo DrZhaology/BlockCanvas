@@ -646,6 +646,35 @@ export function importAssetToCache(srcPath: string): CachedAsset | null {
 }
 
 /**
+ * v0.4.7 第 6 轮：直接保存一段字节进素材缓存（HTML 导入用：base64 图片、外链图片、字体、音视频）。
+ * 与 importAssetToCache 一样按 sha1 命名、天然去重；originalName 记进 sidecar 供素材栏展示。
+ */
+export function saveAssetBuffer(data: Buffer, ext = 'bin', originalName = ''): CachedAsset | null {
+  try {
+    if (!data || data.length === 0) return null;
+    const safeExt = String(ext || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const hash = createHash('sha1').update(data).digest('hex').slice(0, 16);
+    const name = `${hash}.${safeExt}`;
+    const existed = existsSync(join(assetCacheDir(), name));
+    writeCache(name, data);
+    if (!existed && originalName) rememberOriginalName(name, originalName);
+    const meta = readAssetMeta();
+    const shown = String(meta[name]?.originalName || '').trim() || originalName || name;
+    return {
+      name,
+      originalName: shown,
+      displayName: shown,
+      url: `${ASSET_PREFIX}${name}`,
+      bytes: data.length,
+      mtime: new Date().toISOString(),
+      kind: kindOfName(name)
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 从素材库里删掉一个素材（v0.4.7 第 8 批，素材面板右键删除用）。
  *
  * 只删**缓存文件 + 它的缩略图**：工程容器（.bcproj）里那份不受影响 ——

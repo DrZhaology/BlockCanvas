@@ -19,6 +19,7 @@ import { useEnterAnim } from './canvas/useEnterAnim';
 import { useCanvasSizeBroadcast } from '@lib/useCanvasSizeBroadcast';
 import { useResolvedAssetRefs } from '@lib/webAssets';
 import { CanvasSelFrames } from './canvas/CanvasSelFrames';
+import { ImportedRuntime } from './canvas/ImportedRuntime';
 
 // BlockCanvas · 画布（组装层）
 //
@@ -38,6 +39,8 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
   onUserResize?: (px: number) => void;
 }) {
   const root = useScene((s) => s.scene.root);
+  // v0.4.7 第 6 轮：导入的 HTML 项目用 iframe 运行时保真渲染（原 CSS/脚本/SVG/Canvas/WebGL 都能跑）
+  const importedDoc = useScene((s) => s.scene.importedDoc);
   const globalCss = useScene((s) => s.scene.globalCss);
   const quickCss = useScene((s) => s.scene.quickCss);
   const bodyExtra = useScene((s) => s.scene.bodyExtra);
@@ -302,7 +305,7 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
       {canvasResponsiveCss && <style className="bc-canvas-responsive-css">{responsiveCssResolved ?? canvasResponsiveCss}</style>}
       <div
         ref={canvasRef}
-        className="canvas"
+        className={'canvas' + (importedDoc ? ' is-imported' : '')}
         style={{
           ...(canvasWidth === 'auto' ? undefined : { width: canvasWidth }),
           // transform 让 .canvas 成为 fixed 的包含块（fixed 元素被关在画布内）；
@@ -321,9 +324,13 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
         onWheel={alt.onCanvasWheel}
       >
         <FixedLayerContext.Provider value={fixedLayerEl}>
-          {root.children.map((c) => (
-            <CanvasNode key={c.id} node={c} depth={0} selectedIds={selectedIds} onSelect={select} onSelectParent={selectParent} onToggleSelect={toggleSelect} onTextMenu={openTextMenu} />
-          ))}
+          {importedDoc ? (
+            <ImportedRuntime />
+          ) : (
+            root.children.map((c) => (
+              <CanvasNode key={c.id} node={c} depth={0} selectedIds={selectedIds} onSelect={select} onSelectParent={selectParent} onToggleSelect={toggleSelect} onTextMenu={openTextMenu} />
+            ))
+          )}
         </FixedLayerContext.Provider>
         {root.children.length === 0 && (
           <div className="canvas-empty">从下方元素面板点一个元素，就能插入到画布</div>
@@ -356,7 +363,7 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
         />
       )}
       {/* 选中框覆盖层：行内合并框 + 橙框呼吸（见 canvas/CanvasSelFrames.tsx） */}
-      <CanvasSelFrames selectedIds={selectedIds} root={root} zoom={zoom} canvasWidth={canvasWidth} />
+      {!importedDoc && <CanvasSelFrames selectedIds={selectedIds} root={root} zoom={zoom} canvasWidth={canvasWidth} />}
       {/* Alt 覆盖层：高亮框 / 盒模型 / 气泡 / 墙提示 / 吸附线 / 放入目标 */}
       <AltOverlays
         api={{
