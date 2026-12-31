@@ -306,10 +306,20 @@ input: File | HTML string
   Canvas / WebGL（原始块 + 脚本运行）；复杂页面整页保真渲染。
 - **可编辑**：常见标签且只带 class/id/style 的元素 → 右侧属性面板可改文字/属性/样式；
   SVG / Canvas / 自定义元素等原始块不逐元素编辑（但原样输出、可整块挪动）。
-- **行内 style**：按 `attrs.rawStyle` 原样保留（保真优先）；导入元素若带行内 style，属性面板新加的
-  同名属性可能被原行内样式盖住 —— 需要精确改时删掉原行内 style 或改用类名/全局 CSS。
-- **相对路径**：CSS/图片/字体已提取进素材，不依赖原目录；脚本里运行时 `fetch` 相对资源走 `<base href>`，
-  需要能访问原站（本地 `file://` 下跨域加载可能被浏览器拦）。
+- **行内 style（第 7 轮起）**：解析进元素自己的 `style`（camelCase，padding/margin/border-radius/border 等简写展开成
+  面板口径的长写），右侧「CSS 样式属性」可见可改；`!important`、复杂 `background`、`font` 简写等模型表达不了的
+  才留在 `attrs.rawStyle` 原样输出。带原行内样式的元素导出时仍按行内优先级输出（`attrs.keepInline`），不生成类规则。
+- **原页面样式基线（第 7 轮起）**：只带 class 的元素也会在导入时匹配原样式表的普通规则（`el.matches` + 特异性+
+  先后顺序；`@media`/`@container`/`:hover` 等不进来），命中声明存进 `SceneElement.importedStyle`，只供右侧面板
+  显示与取值。导出器**不读** `importedStyle` —— 外观仍由原样式表决定；在面板里改一个属性写进 `node.style` 覆盖层，
+  导出时按行内样式输出，于是能盖过原 CSS，未改的部分（含响应式/伪类/变量）一点不动。
+- **相对路径 / 根相对路径（第 7 轮修）**：本地导入的站点根 = **HTML 文件所在目录**；`/assets/index.css`、
+  `/assets/index.js`、CSS 里 `url("/img/…")`、JS 里 `import "/assets/chunk.js"` / `new URL("/assets/…", import.meta.url)`、
+  `<base href="/">` 都按站点根解析，不再落到磁盘根。`src.baseUrl` 来自主进程 `pathToFileURL()`（已编码），
+  导入器不再二次 `encodeURI`（避免 `%20` → `%2520`）；只有缺 `baseUrl` 退回 `src.path` 时才自己拼 `file://` 并逐段编码。
+  `<link rel=modulepreload|preload|prefetch…>` 在单文件内联后没有意义且会残留 /assets 悬空引用，导入时移除。
+  CSS/图片/字体已提取进素材，不依赖原目录；脚本里运行时 `fetch` 相对资源走 `<base href>`，需要能访问原站
+  （本地 `file://` 下跨域加载可能被浏览器拦；脚本里根相对 fetch 仍受浏览器 file:// 根解析限制）。
 - **逐元素差量补齐**（第 10 节所述 computed 差量）仍是后续增强；当前以“原样式表原样保留”为主，
   所以**不改的地方按原站渲染**；改结构/类后可能需自己在右侧面板调。
 - **不抓取**：`<iframe>` 内的跨域文档、`<link rel=preload>` 指向的资源、`srcset` 的多候选只取候选地址，
@@ -328,3 +338,77 @@ input: File | HTML string
 `tests/e2e/probe-v047-import.mjs`（19 条）：功能菜单入口 → 导入弹窗 → 外部 CSS（@import / url）/ 外部 JS 内联 /
 module 相对 import 内联 → base64/普通图片进素材 → SVG/Canvas 原始块 → 画布 iframe 运行时 computed style / JS 执行 /
 Canvas 绘制 → 点击选中桥接 → 素材栏特殊徽章 → 删元素后卡片保留（导入素材 + 普通素材）→ 脚本开关 → 无 page 错误。
+第 7 轮新增 `tests/e2e/probe-v047-import-url.mjs`（20 条）与单测 `tests/unit/html-import-url.test.mjs`（30 条）、
+`tests/unit/inline-style.test.mjs`（27 条），覆盖见第 12 节。
+
+## 12. 第 7 轮（2026-12-31）：根相对路径修复 + 原页面样式可读可改
+
+> 用户反馈：「导入的页面找它的 css 和 js 根本找不到，css 和 js 写的是相对路径，但是全部都好像看成绝对路径的了，
+>   导入失败。导入的网页没有一个是有样式属性的，一个都没有，这个你再反复测试修复。」
+
+### 12.1 根因
+
+1. **根相对引用落到了磁盘根**：`new URL('/assets/index.css', 'file:///E:/站点/dist/index.html')` 得到
+   `file:///E:/assets/index.css`（磁盘/盘符根），而不是 `dist/assets/index.css`。Vite / CRA 等构建产物默认就是
+   `/assets/index-xxx.css`、`/assets/index-xxx.js`，所以 CSS/JS 全部读取失败，页面自然一点样式都没有。
+2. **`<base href="/">` 同理**：原代码 `new URL('/', fileUrl)` → `file:///`；而且处理完不回写 `<base>`，导出页/srcdoc 里
+   仍按 `/` 解析。Vite 的 `index.html` 很常见这一行。
+3. **二次编码**：主进程 `html:pick` 已用 `pathToFileURL()` 编码（空格 → `%20`），上一版在渲染层又 `encodeURI(baseUrl)`
+   → `%2520`，带空格/中文的目录直接全部找不到。
+4. **样式属性面板为空**：映射出的元素 `style` 恒为 `{}`（原行内 style 只塞进 `attrs.rawStyle`；类样式只存在原样式表里），
+   右侧「CSS 样式属性」按 `node.style` 判断显示，于是任何元素都显示"暂未添加特殊样式"。
+
+### 12.2 修复（按文件）
+
+- `src/shared/htmlImportUrl.ts`（新，零依赖纯函数，渲染层与 Node 单测共用）：
+  `pathToFileUrlLoose`（逐段 percent-encode，盘符/UNC/中文/空格/#/? 都正确）、`normalizeImportBaseUrl`
+  （已有 `baseUrl` 只做 URL 规范化、绝不二次编码；缺 baseUrl 才用 path 自己拼）、`siteRootOf`
+  （本地导入 = HTML 所在目录）、`resolveImportRef`（根相对 → siteRoot；相对 → 传入 base；`//cdn` → https；
+  远程 http(s) 走标准语义；反斜杠归一）。
+- `src/renderer/lib/htmlImport.ts`：所有 `new URL(ref, base)` 统一改走 `resolveImportRef`（外链 CSS/JS、CSS
+  `@import` 与 `url()`、HTML 资源属性、srcset、iframe、行内 style url、module 说明符、importmap）；
+  `<base href>` 结果回写为绝对地址；补的 `<base>` 也保证是真实目录。`rewriteModuleSpecifiers` 新增
+  `new URL("/assets/…", import.meta.url)` 的资产内联（读二进制 → `data:` URL），并移除 modulepreload/preload/
+  prefetch/preconnect/dns-prefetch 提示链接。元素映射：原行内 style → `parseInlineStyleToScene` → 元素 `style`；
+  模型表达不了的留 `rawStyle`；每个可编辑元素标 `attrs.keepInline='1'`；计算并挂 `importedStyle`（原样式表命中声明）。
+- `src/shared/inlineStyle.ts`（新）：行内 style 解析（顶层分号/冒号/空白拆分，引号/括号感知）、camelCase 转换、
+  padding/margin/border-radius/border/border-width-style-color 简写按面板口径展开、纯色 background → backgroundColor；
+  `!important` / 复杂 background / font 简写 / 椭圆圆角 → rest 原样保留。
+- `src/renderer/lib/importedStyle.ts`（新）：`collectImportedStyleRules` 用构造式 `CSSStyleSheet.replaceSync`
+  解析各 `<style>`（只收 SCHEMA 认识的字段；`@supports`/`@layer` 展开，`@media`/`@container`/`@keyframes` 跳过）；
+  `computeImportedBaseline` 用 `el.matches` + 特异性 + 先后（`!important` 优先）算元素命中的原页面样式；
+  动态伪类/伪元素不参与基线（交给原 CSS 生效）。
+- `src/renderer/lib/types.ts`：`SceneElement.importedStyle?: ElementStyle`（只读基线，不参与导出）。
+- `src/renderer/lib/styleClass.ts` + `exporter.ts`：`keepInline` 的导入元素不生成类规则 —— `node.style` 走行内
+  （原行内样式的值 + 用户修改的覆盖层），同 class 不同行内值的元素互不覆盖；`inlineCss` 与 `rawStyle` 合并成**一个**
+  `style` 属性输出（以前两个 style 属性是非法 HTML，浏览器只认第一个）。
+- `src/renderer/store/scene/style.ts`：`getEffectiveStyle` 把 `importedStyle` 作为基线、`node.style` 覆盖其上
+  （响应式层照旧叠加）；没有 `importedStyle` 的普通元素行为不变。
+- `src/renderer/components/inspector/ElementPropsBody.tsx`：`styleForPresence` 计入 `importedStyle`，
+  于是右侧「CSS 样式属性」列出原页面样式（行/值/可改）；改为使用 `getEffectiveStyle` 的行组件自动读到基线值。
+- `src/renderer/store/sceneStore.ts`：`removeVisibleProp` 同时把该属性从 `importedStyle` 去掉（否则删了行会立刻"复活"；
+  原 CSS 仍在页面里生效，想改外观请在面板里设新值或用全局 CSS）。
+
+### 12.3 验收
+
+- 新探针 `tests/e2e/probe-v047-import-url.mjs`（20/20）：构造 Vite 风格 dist（`<base href="/">`、`/assets/index-test.css`、
+  module `/assets/index-test.js` → import `/assets/chunk-helper.js`、`@import "/assets/extra.css"`、`url("/img/bg.png")`、
+  `/assets/logo.bmp`、`new URL("/assets/pic.bmp", import.meta.url)`、modulepreload/preload、目录名带中文+空格）→
+  无失败项；CSS/JS/图片/字体路径全部命中 dist；iframe 里 computed style / JS / Canvas / 图片真生效；
+  行内 style 进元素 style 并在右侧出现 padding/letterSpacing 行且可改成 9px 实时生效；
+  只带 class 的 `h1.title` 带 importedStyle（color/fontSize/fontWeight）并在右侧出现对应行；
+  iframe 缩到 480px 时原 `@media (max-width:500px)` 仍把标题变红（基线不锁死响应式）；
+  在面板把 h1 的 fontSize 改成 40 → 写进 node.style、iframe 字号 40px 且原 color 保留。
+- 单测：`tests/unit/html-import-url.test.mjs` 30/30、`tests/unit/inline-style.test.mjs` 27/27（已加进 `pnpm test:unit`）。
+- 回归：`probe-v047-import` 19/19、`probe-inspector` 20/20、`probe-v045-props` 4/4、`probe-v047-pages` 82/82、
+  `probe-v047-export` 17/17、`probe-v047-assets` 57/57、`probe-css-domains` 7/7、`probe-arch` 28/28。
+
+### 12.4 已知边界
+
+- 本地导入的站点根按「HTML 文件所在目录」推断：`dist/index.html` 没问题；如果选的是 `pages/about.html` 这类子目录页面，
+  根相对 `/assets/...` 会找 `pages/assets/...` 而不是项目根 —— 先选根目录的 `index.html` 导入。
+- 基线只收原样式表里**直接命中**该元素的普通规则；继承来的字体/颜色、`@media`/`:hover` 等状态不列在面板里
+  （它们仍由原 CSS 生效）。基线不参与导出。
+- 删除面板里的基线属性只会从面板移除显示，不会去改原样式表；要真正去掉外观请设覆盖值或用「页面 CSS / 全局 CSS」。
+- 脚本运行时 `fetch('/api/...')` 之类的根相对请求仍受 `file://` 协议限制（浏览器会把 `/` 解到盘符根）；
+  静态资源已提取/内联，不依赖原目录。多 HTML 文件站点导入仍未做（P6 待办）。

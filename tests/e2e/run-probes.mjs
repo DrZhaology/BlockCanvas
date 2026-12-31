@@ -156,6 +156,9 @@ const PROBES = [
   'probe-v047-touch-resize',
   'probe-v047-freeplace',
   'probe-v047-embed',
+  // v0.4.7 第 7 轮：HTML 逆向导入（原探针 + 根相对路径/原页面样式基线回归）
+  'probe-v047-import',
+  'probe-v047-import-url',
   // v0.4.8：多页项目导出二级菜单（选择文件夹→导出 / 切换文件夹全屏弹窗 / 全屏进度 / 干净目录）
   'probe-v048-exportui'
 ];

@@ -237,7 +237,15 @@ export function collectStyleClasses(root: SceneElement, ctx: StyleClassSet): voi
       ctx.unclassified.push({ id: node.id, type: node.type });
     } else {
       ctx.byId.set(node.id, info.classAttr);
-      if (info.selector) {
+      // v0.4.7 第 7 轮：HTML 导入元素原本的**行内** style（已解析进 node.style）仍按行内优先级输出，
+      // 不生成类规则 —— 否则同一 class 的两个元素行内值不同时，规则只保留第一个，第二个会被改坏。
+      // 用户之后在属性面板里改这些字段，改的也是这份行内输出，所见即所得。
+      const keepInline = (node.attrs?.keepInline ?? '') === '1';
+      if (keepInline) {
+        const cssText = styleToCssText(simplifyStyle(node.style));
+        if (cssText) ctx.inlineCss.set(node.id, cssText);
+      }
+      if (!keepInline && info.selector) {
         const cssText = styleToCssText(simplifyStyle(node.style));
         if (cssText) {
           const existing = ctx.rules.get(info.selector);

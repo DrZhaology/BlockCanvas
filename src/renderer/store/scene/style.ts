@@ -57,11 +57,14 @@ export function clampOffsets(partial: StylePatch, currentPosition: string): Styl
  * desktop 直接返回 `node.style`（不复制 —— 调用方只读，复制反而增加 GC 压力）。
  */
 export function getEffectiveStyle(node: SceneElement, breakpoint: 'desktop' | 'tablet' | 'mobile' = 'desktop'): ElementStyle {
-  if (breakpoint === 'desktop') return node.style;
+  // v0.4.7 第 7 轮：HTML 导入元素的原页面样式（基线）也参与面板取值；node.style 是用户覆盖层，压在基线之上。
+  // 没有 importedStyle 的普通元素走原分支（desktop 仍直接返回 node.style，不复制）。
+  const base: ElementStyle = node.importedStyle ? { ...node.importedStyle, ...node.style } : node.style;
+  if (breakpoint === 'desktop') return base;
   const tabStyle = node.responsive?.tablet ?? {};
-  if (breakpoint === 'tablet') return { ...node.style, ...tabStyle };
+  if (breakpoint === 'tablet') return { ...base, ...tabStyle };
   const mobStyle = node.responsive?.mobile ?? {};
-  return { ...node.style, ...tabStyle, ...mobStyle };
+  return { ...base, ...tabStyle, ...mobStyle };
 }
 
 /**

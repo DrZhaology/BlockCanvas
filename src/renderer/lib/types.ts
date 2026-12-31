@@ -226,6 +226,11 @@ export interface SceneElement {
   runs?: TextRun[];
   children: SceneElement[]; // 流式布局：子元素按数组顺序堆叠
   style: ElementStyle; // 内联样式
+  /**
+   * v0.4.7 第 7 轮：HTML 导入元素的「原页面样式基线」——原样式表里命中该元素的声明（只读展示用）。
+   * 不参与导出：外观仍由原样式表决定；用户在面板里的修改写进 style（覆盖层，导出时按行内样式输出）。
+   */
+  importedStyle?: ElementStyle;
   attrs?: {
     // HTML 原生属性（非 CSS）
     className?: string;

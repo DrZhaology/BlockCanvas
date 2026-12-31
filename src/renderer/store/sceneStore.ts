@@ -1139,7 +1139,11 @@ export const useScene = create<SceneStore>((set, get) => ({
       // 彻底删除对应 style 字段（含简写展开）
       for (const k of delKeys) {
         delete (node.style as Record<string, string | undefined>)[k];
+        // v0.4.7 第 7 轮：HTML 导入元素的原页面样式基线也一起从面板移除（否则行会立刻"复活"）。
+        // 只删面板展示；原 CSS 仍由 importedDoc 的原样式表生效，想改外观请在面板里设置新值（覆盖层）。
+        if (node.importedStyle) delete (node.importedStyle as Record<string, string | undefined>)[k];
       }
+      if (node.importedStyle && Object.keys(node.importedStyle).length === 0) delete node.importedStyle;
       /**
        * ⚠ v0.4.7 修的真 BUG（用户：「删除属性卡片删不掉，会卡」）：
        *   上面只删了**基础层**（node.style）。可面板判断"这条属性在不在"用的是

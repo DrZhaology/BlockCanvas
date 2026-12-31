@@ -175,7 +175,7 @@ export function ElementPropsBody(props: { selected: SceneElement; justAddedKey: 
    * 合并之后"面板里看到的行"与"画布上生效的样式"始终一致。
    */
   const styleForPresence: Record<string, string | undefined> = {
-    ...(selected.style as unknown as Record<string, string | undefined>),
+    ...((selected.importedStyle ?? {}) as unknown as Record<string, string | undefined>), ...(selected.style as unknown as Record<string, string | undefined>),
     ...((activeBreakpoint !== 'desktop'
       ? (selected.responsive?.[activeBreakpoint] as unknown as Record<string, string | undefined>)
       : undefined) ?? {})

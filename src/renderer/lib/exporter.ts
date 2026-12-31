@@ -27,12 +27,12 @@ function buildAttrsString(node: SceneElement, ctx: StyleClassSet, bridge?: boole
   if (cls) out.push(`class="${escapeAttr(cls)}"`);
   if (get('id')) out.push(`id="${escapeAttr(get('id'))}"`);
 
-  // 无类名无 ID 的元素 → 行内 style 属性（与画布内联渲染同一文本）
+  // 行内 style：无名元素 / 导入元素的解析后行内样式（inlineCss）＋ 模型表达不了的原始声明（rawStyle）
+  // v0.4.7 第 7 轮：两者合并成**一个** style 属性输出 —— 写两个 style 属性是非法 HTML，浏览器只认第一个。
   const inline = ctx.inlineCss.get(node.id);
-  if (inline) out.push(`style="${escapeAttr(inline)}"`);
-  // v0.4.7 第 6 轮：导入元素的原始行内 style（原样保留，不参与自动类规则）
   const rawStyle = get('rawStyle');
-  if (rawStyle) out.push(`style="${escapeAttr(rawStyle)}"`);
+  const styleText = [inline, rawStyle].filter(Boolean).join(' ');
+  if (styleText) out.push(`style="${escapeAttr(styleText)}"`);
 
   // 元素专属属性
   if (node.type === 'img') {

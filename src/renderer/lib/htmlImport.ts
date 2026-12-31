@@ -18,6 +18,9 @@
 //     fromDataUri 标记），素材栏据此显示、且不会因画布上没有引用就自动消失。
 // ============================================================================
 import type { SceneElement, SceneGraph, ElementType, ImportedDoc } from '@lib/types';
+import { normalizeImportBaseUrl, siteRootOf, resolveImportRef } from '@shared/htmlImportUrl';
+import { parseInlineStyleToScene } from '@shared/inlineStyle';
+import { collectImportedStyleRules, computeImportedBaseline } from './importedStyle';
 
 export interface ImportedAssetRecord {
   name: string;
@@ -82,6 +85,18 @@ const MIME_EXT: Record<string, string> = {
 
 function extOfMime(mime: string): string {
   return MIME_EXT[String(mime || '').split(';')[0].trim().toLowerCase()] || '';
+}
+const EXT_MIME: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
+  woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
+  mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+  json: 'application/json', txt: 'text/plain', css: 'text/css',
+  js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', glb: 'model/gltf-binary',
+  gltf: 'model/gltf+json'
+};
+function mimeOfExtUrl(url: string): string {
+  return EXT_MIME[extOfUrl(url)] || 'application/octet-stream';
 }
 function extOfUrl(url: string): string {
   try {
@@ -158,19 +173,22 @@ export async function importHtmlToScene(
   const doc = parser.parseFromString(src.html || '', 'text/html');
   if (!doc || !doc.documentElement) throw new Error('不是有效的 HTML 文档');
   const name = src.name || (src.path ? src.path.split(/[\\/]/).pop() || '导入页面' : '导入页面');
-  const baseUrl = src.baseUrl || (src.path ? 'file:///' + src.path.replace(/\\/g, '/') : '');
+  // v0.4.7 第 7 轮：本地导入的站点根 = HTML 所在目录（siteRoot）。pathToFileURL() 已编码，绝不能再 encodeURI。
+  const baseUrl = normalizeImportBaseUrl(src);
+  const siteRoot = siteRootOf(baseUrl);
 
-  // 原文档的 <base href>：相对资源按它解析（处理完保留/移除见下）
+  // 原文档的 <base href>：按站点根口径解析（<base href="/"> 就是 HTML 所在目录），并回写成绝对地址，
+  // 否则导出页 / srcdoc 里它还按 "/" 解析到宿主的根（磁盘根 / 页面源站根）。
   let base = baseUrl;
   const baseEl = doc.querySelector('base[href]');
   if (baseEl) {
-    try { base = new URL(baseEl.getAttribute('href') || '', baseUrl).href; } catch { /* 用原 base */ }
+    const rawBaseHref = (baseEl.getAttribute('href') || '').trim();
+    if (rawBaseHref) {
+      base = resolveImportRef(rawBaseHref, baseUrl, siteRoot) || baseUrl;
+      baseEl.setAttribute('href', base);
+    }
   }
-  const resolve = (ref: string): string => {
-    const r = String(ref || '').trim();
-    if (!r) return '';
-    try { return new URL(r, base).href; } catch { return r; }
-  };
+  const resolve = (ref: string): string => resolveImportRef(ref, base, siteRoot);
 
   // ---------- 素材注册 / 读取 ----------
   const assetMap = new Map<string, ImportedAssetRecord>();
@@ -250,6 +268,7 @@ export async function importHtmlToScene(
 
   // ---------- ES module 依赖图内联（把相对 import 递归转成 data: URL，摆脱原目录/CORS） ----------
   const moduleCache = new Map<string, string>();
+  const assetDataUrlCache = new Map<string, string>();
   const moduleBuilding = new Set<string>();
   const moduleFailed = new Set<string>();
   const rewriteModuleSpecifiers = async (code: string, moduleUrl: string, depth = 0): Promise<string> => {
@@ -257,7 +276,8 @@ export async function importHtmlToScene(
     const resolveSpec = async (spec: string): Promise<string> => {
       if (!moduleSpecNeedsInline(spec)) return spec;
       let abs = '';
-      try { abs = new URL(spec, moduleUrl).href; } catch { return spec; }
+      abs = resolveImportRef(spec, moduleUrl, siteRoot);
+      if (!abs) return spec;
       if (moduleCache.has(abs)) return moduleCache.get(abs)!;
       if (moduleBuilding.has(abs) || moduleFailed.has(abs)) return abs;
       moduleBuilding.add(abs);
@@ -296,6 +316,29 @@ export async function importHtmlToScene(
         if (next && next !== h.spec) out = out.split(h.full).join(h.full.replace(h.spec, next));
       }
     }
+    // Vite 的资源引用：new URL("/assets/logo-xxx.png", import.meta.url) → 读字节内联成 data: URL
+    // （内联 module 跑在 srcdoc 里，import.meta.url 已不是原站地址，不内联的话图片/字体就是断的）
+    const assetUrlRe = /\bnew\s+URL\s*\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g;
+    const assetHits: { full: string; spec: string }[] = [];
+    let am: RegExpExecArray | null;
+    while ((am = assetUrlRe.exec(out))) assetHits.push({ full: am[0], spec: am[2] });
+    for (const h of assetHits) {
+      if (!moduleSpecNeedsInline(h.spec)) continue;
+      const abs = resolveImportRef(h.spec, moduleUrl, siteRoot);
+      if (!abs) continue;
+      let du = assetDataUrlCache.get(abs);
+      if (!du) {
+        const r = await fetchBinary(abs);
+        if (r.ok && r.base64) {
+          const mime = (r.mime || '').split(';')[0].trim() || mimeOfExtUrl(abs);
+          du = `data:${mime};base64,${r.base64}`;
+          assetDataUrlCache.set(abs, du);
+        } else {
+          report0.failed.push(`脚本资源读取失败：${baseNameOf(abs, abs)} ${r.error || ''}`.trim());
+        }
+      }
+      if (du) out = out.split(h.full).join(`new URL(${JSON.stringify(du)}, import.meta.url)`);
+    }
     return out;
   };
 
@@ -321,7 +364,7 @@ export async function importHtmlToScene(
           out = out.split(f.full).join(f.media ? `@media ${f.media}{${inner}}` : inner);
           continue;
         }
-        const abs = new URL(f.ref.startsWith('//') ? new URL(cssBase).protocol + f.ref : f.ref, cssBase).href;
+        const abs = resolveImportRef(f.ref, cssBase, siteRoot);
         if (importVisited.has(abs)) { out = out.split(f.full).join(''); continue; }
         importVisited.add(abs);
         const r = await fetchText(abs);
@@ -346,8 +389,7 @@ export async function importHtmlToScene(
         if (url) out = out.split(r.full).join(`url("${url}")`);
         continue;
       }
-      let abs = r.ref;
-      try { abs = new URL(r.ref, cssBase).href; } catch { abs = resolve(r.ref); }
+      let abs = resolveImportRef(r.ref, cssBase, siteRoot) || resolve(r.ref);
       const url = await registerAsset({ sourceUrl: abs, name: baseNameOf(abs, `资源-${assetSeq + 1}`), fromDataUri: false, mime: extOfUrl(abs) === 'svg' ? 'image/svg+xml' : '' });
       if (url) out = out.split(r.full).join(`url("${url}")`);
     }
@@ -370,7 +412,7 @@ export async function importHtmlToScene(
         const d = parseDataUri(rawHref);
         if (d) text = new TextDecoder().decode(Uint8Array.from(atob(d.base64), (c) => c.charCodeAt(0)));
       } else {
-        abs = resolve(rawHref.startsWith('//') ? (new URL(base).protocol || 'https:') + rawHref : rawHref);
+        abs = resolve(rawHref);
         const r = await fetchText(abs);
         if (r.ok && r.text !== undefined) { text = r.text; abs = r.finalUrl || abs; }
         else {
@@ -392,6 +434,11 @@ export async function importHtmlToScene(
     styleEl.textContent = css;
     link.replaceWith(styleEl);
     styleCount += 1;
+  }
+  // 预加载 / 预取 / 预连接提示：单文件导入后资源都已内联，原提示只会残留 /assets/… 悬空引用 → 移除
+  for (const l of Array.from(doc.querySelectorAll('link[rel]'))) {
+    const rel = (l.getAttribute('rel') || '').toLowerCase();
+    if (/(?:^|\s)(?:modulepreload|preload|prefetch|preconnect|dns-prefetch)(?:\s|$)/.test(rel)) l.remove();
   }
 
   // ---------- 2) 原有 <style>（head/body/svg 都处理） ----------
@@ -419,7 +466,7 @@ export async function importHtmlToScene(
         const d = parseDataUri(rawSrc);
         if (d) text = new TextDecoder().decode(Uint8Array.from(atob(d.base64), (c) => c.charCodeAt(0)));
       } else {
-        abs = resolve(rawSrc.startsWith('//') ? (new URL(base).protocol || 'https:') + rawSrc : rawSrc);
+        abs = resolve(rawSrc);
         const r = await fetchText(abs);
         if (r.ok && r.text !== undefined) text = r.text;
         else { report0.failed.push(`JS 读取失败：${baseNameOf(abs, abs)} ${r.error || ''}`.trim()); s.setAttribute('src', abs); continue; }
@@ -486,8 +533,7 @@ export async function importHtmlToScene(
       if (url) { el.setAttribute(attr, url); return true; }
       return false;
     }
-    let abs = '';
-    try { abs = new URL(val, base).href; } catch { abs = resolve(val); }
+    const abs = resolve(val);
     const url = await registerAsset({ sourceUrl: abs, name: baseNameOf(abs, `资源-${assetSeq + 1}`), fromDataUri: false });
     if (url) { el.setAttribute(attr, url); return true; }
     return false;
@@ -511,8 +557,7 @@ export async function importHtmlToScene(
             if (!m) continue;
             const u = m[1];
             const desc = m[2] || '';
-            let abs = u;
-            try { abs = new URL(u, base).href; } catch { /* 保留 */ }
+            const abs = resolve(u) || u;
             const url = await registerAsset({ sourceUrl: abs, name: baseNameOf(abs, `资源-${assetSeq + 1}`), fromDataUri: false });
             out.push((url || abs) + desc);
           }
@@ -554,7 +599,8 @@ export async function importHtmlToScene(
     } else if (tag === 'iframe') {
       const s = el.getAttribute('src') || '';
       if (s && !/^(about:|javascript:|data:)/i.test(s)) {
-        try { el.setAttribute('src', new URL(s, base).href); } catch { /* 保留 */ }
+        const next = resolve(s);
+        if (next) el.setAttribute('src', next);
       }
     }
     // 行内 style 的 url(...)
@@ -589,6 +635,9 @@ export async function importHtmlToScene(
   for (const a of Array.from(doc.documentElement.attributes)) htmlAttrs[a.name] = a.value;
   const bodyAttrs: Record<string, string> = {};
   for (const a of Array.from(doc.body.attributes)) bodyAttrs[a.name] = a.value;
+
+  // v0.4.7 第 7 轮：原样式表里命中各元素的声明（只读基线，供右侧「CSS 样式属性」显示原站样式）
+  const importedStyleRules = collectImportedStyleRules(doc);
 
   // ---------- 5) body DOM → 场景树 ----------
   onProgress({ phase: '生成元素树…', percent: 72 });
@@ -658,8 +707,18 @@ export async function importHtmlToScene(
     if (cls) attrs.className = cls;
     const id = el.getAttribute('id');
     if (id) attrs.id = id;
+    // v0.4.7 第 7 轮：原行内 style 解析进元素自己的 style（右侧「CSS 样式属性」才看得到、改得动）；
+    //   模型表达不了的（!important / 复杂 background / font 简写…）留在 rawStyle 原样输出。
+    //   keepInline 标记：导出时仍按行内优先级输出，不生成类规则（同 class 不同行内值的元素互不覆盖）。
+    let elementStyle: Record<string, string> = {};
     const styleAttr = (el.getAttribute('style') || '').trim();
-    if (styleAttr) attrs.rawStyle = styleAttr;
+    if (styleAttr) {
+      const parsedStyle = parseInlineStyleToScene(styleAttr);
+      elementStyle = parsedStyle.style;
+      if (parsedStyle.rest) attrs.rawStyle = parsedStyle.rest;
+    }
+    // 所有导入的可编辑元素，之后的样式修改都按行内覆盖输出（盖过原页面类规则，且不破坏原 CSS 的响应式/伪类）
+    attrs.keepInline = '1';
     if (tag === 'img') { attrs.src = el.getAttribute('src') || ''; attrs.alt = el.getAttribute('alt') || ''; }
     if (tag === 'a') attrs.href = el.getAttribute('href') || '';
     if (tag === 'input') { attrs.typeAttr = el.getAttribute('type') || 'text'; if (el.getAttribute('placeholder')) attrs.placeholder = el.getAttribute('placeholder') || ''; }
@@ -673,12 +732,14 @@ export async function importHtmlToScene(
     if (tag === 'form') { /* action/method 等属性会被上面判成 raw */ }
 
     elementCount += 1;
+    const importedStyle = computeImportedBaseline(el, importedStyleRules);
     return {
       id: uuid(),
       type: tag as ElementType,
       text,
       children: childNodes,
-      style: {},
+      style: elementStyle,
+      importedStyle: Object.keys(importedStyle).length > 0 ? importedStyle : undefined,
       attrs: Object.keys(attrs).length ? attrs : undefined
     };
   };
