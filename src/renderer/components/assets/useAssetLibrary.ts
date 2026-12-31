@@ -121,14 +121,25 @@ export function useAssetLibrary(): AssetLibraryState {
   }, [scene]);
   /** 素材来源元信息：embeddedAssets ∪ projectAssets（HTML 导入的 fromHtml/fromDataUri/label） */
   const metaByName = useMemo(() => {
-    const m = new Map<string, { fromHtml?: boolean; fromDataUri?: boolean; label?: string }>();
-    const s = scene as { embeddedAssets?: { name: string; fromHtml?: boolean; fromDataUri?: boolean; label?: string }[]; projectAssets?: { name: string; fromHtml?: boolean; fromDataUri?: boolean; label?: string }[] };
+    type Meta = {
+      fromHtml?: boolean; fromDataUri?: boolean; label?: string; originalName?: string; bytes?: number;
+      sourceKind?: string; originalPath?: string; inlineSourcePath?: string; sourceUrl?: string; mime?: string;
+    };
+    const m = new Map<string, Meta>();
+    const s = scene as { embeddedAssets?: ({ name: string } & Meta)[]; projectAssets?: ({ name: string } & Meta)[] };
     for (const e of [...(s.projectAssets ?? []), ...(s.embeddedAssets ?? [])]) {
       const prev = m.get(e.name) || {};
       m.set(e.name, {
         fromHtml: Boolean(prev.fromHtml || e.fromHtml),
         fromDataUri: Boolean(prev.fromDataUri || e.fromDataUri),
-        label: prev.label || e.label
+        label: prev.label || e.label,
+        originalName: prev.originalName || e.originalName,
+        bytes: prev.bytes ?? e.bytes,
+        sourceKind: prev.sourceKind || e.sourceKind,
+        originalPath: prev.originalPath || e.originalPath,
+        inlineSourcePath: prev.inlineSourcePath || e.inlineSourcePath,
+        sourceUrl: prev.sourceUrl || e.sourceUrl,
+        mime: prev.mime || e.mime
       });
     }
     return m;
@@ -185,6 +196,35 @@ export function useAssetLibrary(): AssetLibraryState {
           ...hit, refs: count, embedded: embeddedNames.has(name), retained: retainedNames.has(name),
           fromHtml: Boolean(meta?.fromHtml), fromDataUri: Boolean(meta?.fromDataUri),
           ...(meta?.label ? { displayName: meta.label, originalName: meta.label } : {})
+        };
+      }
+      // v0.4.7 第 23 批（方案 R）：项目素材不复制进全局库 —— 清单里有来源/元信息的直接合成项目卡片，
+      // 不再要求它出现在 listAssets()（全局素材库只列用户手动添加的素材）。
+      const meta = metaByName.get(name);
+      if (meta && (meta.sourceKind || meta.fromHtml || meta.originalPath || meta.inlineSourcePath || meta.sourceUrl)) {
+        const ext = (name.split('.').pop() || '').toLowerCase();
+        const kind = /^(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/.test(ext) ? 'image'
+          : /^(mp4|webm|ogv|mov|mkv|m4v)$/.test(ext) ? 'video'
+            : /^(mp3|wav|ogg|flac|m4a|aac|opus)$/.test(ext) ? 'audio' : 'other';
+        const display = meta.label || meta.originalName || nameMemo.current.get(name) || name;
+        return {
+          name,
+          url: `bc-img://asset/${encodeURIComponent(name)}`,
+          thumbUrl: null,
+          kind,
+          bytes: meta.bytes,
+          mime: meta.mime,
+          refs: count,
+          embedded: embeddedNames.has(name),
+          retained: retainedNames.has(name),
+          fromHtml: Boolean(meta.fromHtml),
+          fromDataUri: Boolean(meta.fromDataUri),
+          sourceKind: meta.sourceKind,
+          originalPath: meta.originalPath,
+          inlineSourcePath: meta.inlineSourcePath,
+          sourceUrl: meta.sourceUrl,
+          originalName: display,
+          displayName: display
         };
       }
       // 引用了但库里没有 → 缺失卡片；嵌入名单里有但库里没了 → 仍然很可能是缺失

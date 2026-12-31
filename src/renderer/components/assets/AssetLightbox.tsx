@@ -131,7 +131,6 @@ export function AssetLightbox({ asset, onClose }: { asset: PreviewAsset | null; 
       role="dialog"
       aria-modal="true"
       aria-label={`预览 ${view.name}`}
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <div className="asset-preview-top">
         <span className="asset-preview-name" title={view.name}>{view.name}</span>

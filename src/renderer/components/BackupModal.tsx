@@ -88,7 +88,6 @@ export function BackupModal() {
       className="bcbak-modal bc-mx-scrim"
       data-state={presence.state}
       role="presentation"
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <div
         className="bcbak-dialog bc-mx-dialog"

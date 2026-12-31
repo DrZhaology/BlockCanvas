@@ -167,7 +167,6 @@ export function SiteMapModal({ open, onClose }: { open: boolean; onClose: () => 
       role="dialog"
       aria-modal="true"
       aria-label="网站结构"
-      onClick={onClose}
     >
       <div
         className={'bc-sitemap bc-mx-dialog' + (portrait ? ' is-pt' : '')}

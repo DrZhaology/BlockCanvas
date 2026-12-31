@@ -165,6 +165,8 @@ export function AssetThumb({ item, compact }: { item: GridAsset; compact?: boole
   const [near, setNear] = useState(false);
   /** 观测点：首帧/波形算出来之前，卡片里一定有个占位图标能当锚 */
   const icoRef = useRef<HTMLSpanElement>(null);
+  /** 动图（gif / webp）只在鼠标悬停在缩略图上时播放原图，平时显示静态首帧缩略图 */
+  const [imgHover, setImgHover] = useState(false);
 
   useEffect(() => {
     alive.current = true;
@@ -219,16 +221,21 @@ export function AssetThumb({ item, compact }: { item: GridAsset; compact?: boole
   }, [near, item.name, item.url, item.kind, item.missing]);
 
   if (item.kind === 'image' && !item.missing) {
+    const animated = /\.(gif|webp|apng)(?:[?#]|$)/i.test(`${item.url || ''} ${item.name || ''}`);
+    const wantAnim = animated && imgHover && item.url;
     return (
       <img
-        src={item.thumbUrl || item.url}
+        src={wantAnim ? item.url : (item.thumbUrl || item.url)}
         alt=""
         draggable={false}
         loading="lazy"
         decoding="async"
+        onMouseEnter={() => { if (animated) setImgHover(true); }}
+        onMouseLeave={() => { if (imgHover) setImgHover(false); }}
         onError={(e) => {
           const img = e.currentTarget;
-          if (item.thumbUrl && img.src !== item.url) img.src = item.url;
+          // 静态缩略图坏了才退回原图；悬停播放的原图坏了就还回首帧
+          if (item.thumbUrl && img.src !== item.url && !animated) img.src = item.url;
         }}
       />
     );

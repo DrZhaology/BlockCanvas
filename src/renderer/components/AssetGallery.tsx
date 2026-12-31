@@ -36,6 +36,8 @@ const fmtMB = (n?: number) => `${((Number(n) || 0) / 1024 / 1024).toFixed(1)} MB
 
 export function AssetGallery() {
   const { items, projectItems, loading, reload } = useAssetLibrary();
+  // 方案 R（assetMode='ref'）：项目素材只是源引用，不再有「嵌入 / 取消嵌入工程文件」的概念
+  const refMode = useScene((s) => s.scene.assetMode === 'ref');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<GridAsset | null>(null);
   const [projOpen, setProjOpen] = useState(true);
@@ -503,10 +505,10 @@ export function AssetGallery() {
               onInsert={insert}
               onPreview={setPreview}
               onDelete={(a) => void removeFromProject(a)}
-              onEmbed={embedOne}
-              onUnembed={unembedOne}
-              onEmbedSelected={(list) => void embedSelected(list)}
-              onUnembedSelected={(list) => void unembedSelected(list)}
+              onEmbed={refMode ? undefined : embedOne}
+              onUnembed={refMode ? undefined : unembedOne}
+              onEmbedSelected={refMode ? undefined : (list) => void embedSelected(list)}
+              onUnembedSelected={refMode ? undefined : (list) => void unembedSelected(list)}
               onInsertSelected={(list) => insertSelected(list)}
               onDeleteSelected={(list) => void removeSelected(list)}
               selected={selectMode ? selected : undefined}
@@ -540,10 +542,10 @@ export function AssetGallery() {
               onInsert={insert}
               onPreview={setPreview}
               onDelete={(a) => void removeFromLibrary(a)}
-              onEmbed={embedOne}
-              onUnembed={unembedOne}
-              onEmbedSelected={(list) => void embedSelected(list)}
-              onUnembedSelected={(list) => void unembedSelected(list)}
+              onEmbed={refMode ? undefined : embedOne}
+              onUnembed={refMode ? undefined : unembedOne}
+              onEmbedSelected={refMode ? undefined : (list) => void embedSelected(list)}
+              onUnembedSelected={refMode ? undefined : (list) => void unembedSelected(list)}
               onInsertSelected={(list) => insertSelected(list)}
               onDeleteSelected={(list) => void removeSelected(list)}
               selected={selectMode ? selected : undefined}

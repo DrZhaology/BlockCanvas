@@ -20,7 +20,10 @@ import { useRunScripts, toggleRunScripts } from '@lib/runScripts';
 import { exportSiteFolder, exportHeadOfPage } from '@lib/siteExport';
 import { Icon, resolveIconName, type IconName } from './Icon';
 import { ExportMenu } from './ExportMenu';
-import { pageCount } from '@shared/scenePages';
+import { pageCount, collectPages, activePageIdOf } from '@shared/scenePages';
+import { pageExportPath } from '@shared/siteMap';
+import { MultiPreviewNotice } from './MultiPreviewNotice';
+import { useTabStore } from '@store/tabStore';
 
 // BlockCanvas · 顶部工具栏（全按钮自由池 + 二级工具组）
 //
@@ -67,6 +70,9 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   useScene((s) => s.history.future.length);
   const [tips, setTips] = useState<string | null>(null);
   const tipsTimer = useRef(0);
+  // v0.4.7 第 23 批：多页预览首次说明弹窗 + 待执行预览
+  const [previewNoticeOpen, setPreviewNoticeOpen] = useState(false);
+  const pendingPreviewRef = useRef<{ dir: string; pagePath: string; dirtyWarn: boolean } | null>(null);
   // 缩放：按住百分比拖拽 / 双击手输
   const [zoomDrag, setZoomDrag] = useState<{ startX: number; startPct: number } | null>(null);
   const [zoomEdit, setZoomEdit] = useState(false);
@@ -165,6 +171,31 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   const previewNow = async () => {
     // v0.4.8：预览也用这一页的 title / description（不再显示默认的 "BlockCanvas 导出"）
     const cur = useScene.getState().scene;
+    // v0.4.7 第 23 批（用户拍板）：多页项目预览必须「先导出」，直接读导出文件夹（本机静态服务器），
+    // 不生成任何临时预览 HTML；单页项目保持原来的临时预览逻辑不变。
+    if (!portrait) {
+      const pages = collectPages(cur);
+      if (pages.length > 1) {
+        const site = (cur as unknown as { site?: { lastExportDir?: string; exportDir?: string; lastExportFiles?: string[] } }).site || {};
+        const dir = String(site.lastExportDir || '').trim();
+        if (!dir || !Array.isArray(site.lastExportFiles) || site.lastExportFiles.length === 0) {
+          void appAlert('多页项目需要先「导出到文件夹」，再预览。\n预览直接读取导出的文件，不会生成临时预览页。', '还不能预览');
+          return;
+        }
+        const activeId = activePageIdOf(cur as never);
+        const page = pages.find((p) => p.id === activeId) || pages[0];
+        const pagePath = pageExportPath(page as never);
+        const tabState = useTabStore.getState();
+        const tab = tabState.tabs.find((t) => t.id === tabState.activeTabId);
+        const dirtyWarn = Boolean(tab && (tab as unknown as { dirty?: boolean }).dirty);
+        let dont = false;
+        try { dont = localStorage.getItem('bc-multi-preview-notice-off') === '1'; } catch { /* ignore */ }
+        if (dont) { await runMultiPreview(dir, pagePath, dirtyWarn); return; }
+        pendingPreviewRef.current = { dir, pagePath, dirtyWarn };
+        setPreviewNoticeOpen(true);
+        return;
+      }
+    }
     const result = exportHTML(cur, exportHeadOfPage(cur));
     // v0.4.6 竖屏：预览走**程序内**全屏 iframe（第一条栏留着「返回」可以退出）。
     // 手机上"交给系统浏览器"= 跳出应用，回来还得重新找会话，体验是断的。
@@ -176,6 +207,16 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
     const res = await window.bc.previewOpen(result.html);
     if (!res.ok) void appAlert('预览失败：' + (res.error ?? '未知错误'), '预览失败');
     else showExportTips(result);
+  };
+  /** 启动（或复用）本机预览服务器并用系统浏览器打开导出的当前页 */
+  const runMultiPreview = async (dir: string, pagePath: string, dirtyWarn: boolean) => {
+    if (typeof window.bc?.previewMultiPage !== 'function') {
+      void appAlert('当前环境不支持多页预览（需要桌面版）。', '预览失败');
+      return;
+    }
+    const res = await window.bc.previewMultiPage({ dir, pagePath });
+    if (!res?.ok) { void appAlert('预览失败：' + (res?.error || '未知错误'), '预览失败'); return; }
+    if (dirtyWarn) { try { const { showToast } = await import('@lib/toast'); showToast('正在预览上次导出的文件；有新修改请重新导出'); } catch { /* ignore */ } }
   };
   const doExportTemplate = async () => {
     const st = useScene.getState();
@@ -540,6 +581,18 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   return (
     <div className="toolbar" data-bc-avoid="toolbar">
+      {previewNoticeOpen && (
+        <MultiPreviewNotice
+          onCancel={() => { setPreviewNoticeOpen(false); pendingPreviewRef.current = null; }}
+          onConfirm={(dont) => {
+            try { if (dont) localStorage.setItem('bc-multi-preview-notice-off', '1'); } catch { /* ignore */ }
+            setPreviewNoticeOpen(false);
+            const p = pendingPreviewRef.current;
+            pendingPreviewRef.current = null;
+            if (p) void runMultiPreview(p.dir, p.pagePath, p.dirtyWarn);
+          }}
+        />
+      )}
       {portrait ? (
         /* v0.4.6 竖屏：固定 9 个按钮（顶部 操作/设备/更多 + 6 个直出），
            桌面那套排序 / 停靠 / 分组完全不参与。 */

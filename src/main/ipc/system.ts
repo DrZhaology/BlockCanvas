@@ -23,6 +23,7 @@ import { extRoot } from './extensions';
 import { showOpenDialog } from './context';
 import { associationStatus, registerFileAssociations, unregisterFileAssociations } from '../assoc';
 import { takePendingOsOpen } from '../osOpen';
+import { ensurePreviewServer } from '../previewServer';
 
 // ============ 帮助文档（项目介绍 / 使用手册 / 开发历程） ============
 // 「打包时硬编码、运行时直读」：
@@ -276,6 +277,28 @@ export function registerSystemIpc(): void {
       return { ok: true, path: file };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
+    }
+  });
+  /**
+   * v0.4.7 第 23 批：多页项目预览 —— 直接读「已导出的文件夹」，本机静默起静态服务器后用系统浏览器打开当前页。
+   * 不再生成临时预览 HTML；没导出/导出目录里没有该页 → 明确报错让用户先导出。
+   */
+  ipcMain.handle('preview:multi-page', async (_evt, payload: { dir?: string; pagePath?: string }) => {
+    try {
+      const dir = String(payload?.dir || '').trim();
+      const pagePath = String(payload?.pagePath || 'index.html').replace(/^\/+/, '').replace(/\\/g, '/');
+      if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) return { ok: false, error: '还没有导出到文件夹：请先点「导出到文件夹」，再预览' };
+      if (!pagePath || pagePath.includes('..')) return { ok: false, error: '页面路径不合法' };
+      const target = join(dir, pagePath);
+      if (!existsSync(target) || !statSync(target).isFile()) return { ok: false, error: '导出文件夹里还没有这个页面：请先重新导出' };
+      const srv = await ensurePreviewServer(dir);
+      if (!srv.ok || !srv.port) return { ok: false, error: srv.error || '启动本机预览服务器失败' };
+      const safePath = pagePath.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+      const url = `http://127.0.0.1:${srv.port}/${safePath}`;
+      await shell.openExternal(url);
+      return { ok: true, url, port: srv.port };
+    } catch (e) {
+      return { ok: false, error: String((e as Error)?.message ?? e) };
     }
   });
 

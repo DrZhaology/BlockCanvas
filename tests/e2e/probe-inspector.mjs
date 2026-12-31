@@ -36,6 +36,8 @@ async function main() {
   await ensureEditor(win);
   await win.waitForSelector('.toolbar', { timeout: 20000 });
   await sleep(700);
+  // v0.4.7 第 23 批：默认「不记录各元素板块开关」已开；这一节专门验证关闭该设置后的旧行为（每元素记忆）
+  await win.evaluate(() => { try { localStorage.setItem('bc-inspector-no-record', '0'); } catch { /* ignore */ } });
 
   // 准备两个带类名的元素
   const ids = await win.evaluate(() => {

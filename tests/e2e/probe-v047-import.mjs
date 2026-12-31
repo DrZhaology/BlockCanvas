@@ -166,13 +166,14 @@ async function main() {
       hasHtmlFlag: (sc.embeddedAssets || []).some((a) => a.fromHtml),
       rawHasSvg: json.includes('<svg'),
       rawHasCanvas: json.includes('<canvas'),
+      assetEntries: (sc.projectAssets || []).map((a) => ({ name: a.name, fromDataUri: a.fromDataUri, fromHtml: a.fromHtml, sourceKind: a.sourceKind, label: a.label, inlineSourcePath: a.inlineSourcePath, originalPath: a.originalPath, hash: a.hash })),
       headHtml: head.slice(0, 400)
     };
   });
   check('③ 导入成新项目（新标签页）', sceneInfo.hasDoc && sceneInfo.tabs === 1 && sceneInfo.activeName.includes('导入测试页'), JSON.stringify({ tabs: sceneInfo.tabs, name: sceneInfo.activeName }));
   check('③ 外部 CSS 已读取内联（含 @import 展开）', sceneInfo.headHasCss && sceneInfo.headHasImport, JSON.stringify(sceneInfo.headHtml).slice(0, 260));
   check('③ 外部 JS 已读取内联（不再引用原 src）', sceneInfo.headHasJsInline, 'json contains data-js-ran / no js src');
-  check('④ base64 图片和普通图片都进素材名单并带来源标记', sceneInfo.hasBase64Flag && sceneInfo.hasHtmlFlag, JSON.stringify({ b64: sceneInfo.hasBase64Flag, html: sceneInfo.hasHtmlFlag }));
+  check('④ base64 图片和普通图片都进素材名单并带来源标记', sceneInfo.hasBase64Flag && sceneInfo.hasHtmlFlag, JSON.stringify({ b64: sceneInfo.hasBase64Flag, html: sceneInfo.hasHtmlFlag, entries: sceneInfo.assetEntries }));
   check('⑤ SVG / Canvas 以原始块保留', sceneInfo.rawHasSvg && sceneInfo.rawHasCanvas && sceneInfo.raw >= 2, JSON.stringify({ raw: sceneInfo.raw }));
 
   // ⑤b 画布 iframe 运行时：外部 CSS/JS/图片/Canvas 真生效（Playwright 可跨沙箱访问 frame）

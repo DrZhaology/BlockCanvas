@@ -29,6 +29,13 @@ export interface ImportedAssetRecord {
   bytes?: number;
   fromDataUri: boolean;
   sourceUrl?: string;
+  /** v0.4.7 第 23 批（方案 R）：零复制引用 —— 源文件路径 / 所在原文件 / 源类型 / 内容 hash */
+  originalPath?: string;
+  inlineSourcePath?: string;
+  sourceKind?: 'file' | 'html-inline' | 'url' | 'global' | 'embedded';
+  hash?: string;
+  mime?: string;
+  fromHtml?: boolean;
 }
 
 export interface HtmlImportProgress {
@@ -131,6 +138,35 @@ function toJsDataUrl(code: string): string {
   }
 }
 
+/** file:// URL → 本地绝对路径（Windows 盘符去掉前导斜杠；UNC 保留主机） */
+function fileUrlToLocalPath(u: string): string {
+  try {
+    const url = new URL(u);
+    if (url.protocol !== 'file:') return '';
+    let p = decodeURIComponent(url.pathname);
+    if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+    if (url.host && url.host !== 'localhost') return `//${url.host}${p}`;
+    return p;
+  } catch { return ''; }
+}
+
+/** base64 内容 → sha1（Web Crypto，退回主进程 IPC；都没有返回空串 → 走旧的缓存保存兜底） */
+async function sha1HexBase64(base64: string): Promise<string> {
+  try {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const d = await crypto.subtle.digest('SHA-1', bytes);
+      return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch { /* 退回 IPC */ }
+  try {
+    const r = await (window.bc as unknown as { hashAssetBase64?: (b: string) => Promise<{ hash?: string }> })?.hashAssetBase64?.(base64);
+    return r?.hash || '';
+  } catch { return ''; }
+}
+
 /** 要内联的模块说明符：相对路径 / 绝对 URL / 站内根路径；裸包名（three）交给 importmap） */
 function moduleSpecNeedsInline(spec: string): boolean {
   if (!spec || /^(data:|node:|bc-img:|about:|javascript:)/i.test(spec)) return false;
@@ -196,7 +232,7 @@ export async function importHtmlToScene(
   let assetSeq = 0;
 
   const registerAsset = async (p: {
-    base64?: string; url?: string; mime?: string; ext?: string; name?: string; fromDataUri: boolean; sourceUrl?: string;
+    base64?: string; url?: string; mime?: string; ext?: string; name?: string; fromDataUri: boolean; sourceUrl?: string; dataSource?: string;
   }): Promise<string> => {
     const key = p.fromDataUri
       ? 'data:' + (p.base64 || '').slice(0, 64) + ':' + (p.base64 || '').length
@@ -207,11 +243,13 @@ export async function importHtmlToScene(
     let base64 = p.base64 || '';
     let mime = p.mime || '';
     let ext = p.ext || '';
+    let finalUrl = p.sourceUrl || '';
     if (!base64 && p.sourceUrl) {
       try {
         const r = await fetchBinary(p.sourceUrl);
         if (r.ok && r.base64) {
           base64 = r.base64; mime = r.mime || mime; ext = ext || extOfMime(mime) || extOfUrl(r.finalUrl || p.sourceUrl);
+          finalUrl = r.finalUrl || p.sourceUrl;
         } else {
           report0.failed.push(`资源读取失败：${baseNameOf(p.sourceUrl, p.sourceUrl)} ${r.error || ''}`.trim());
           return '';
@@ -222,20 +260,50 @@ export async function importHtmlToScene(
       }
     }
     if (!base64) return '';
-    const res = await window.bc.saveAssetBase64({ base64, mime, ext: ext || extOfMime(mime) || 'bin', name: label });
-    if (!res.ok || !res.item) {
-      report0.failed.push(`素材保存失败：${label} ${res.error || ''}`.trim());
-      return '';
+    ext = ext || extOfMime(mime) || 'bin';
+    ext = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin';
+    // v0.4.7 第 23 批（方案 R）：默认「零复制引用」——不写全局缓存、不复制进项目，
+    // 只按内容 sha1 起名并记录「源在哪」；协议层按需直接读源文件 / 从原文件提取 data URI / 下载 URL。
+    const hash = await sha1HexBase64(base64);
+    const name = hash ? `${hash}.${ext}` : '';
+    const filePath = p.sourceUrl ? fileUrlToLocalPath(finalUrl || p.sourceUrl) : '';
+    const isHttp = /^https?:/i.test(finalUrl || p.sourceUrl || '');
+    const inlinePath = p.fromDataUri ? fileUrlToLocalPath(p.dataSource || '') : '';
+    let rec: ImportedAssetRecord | null = null;
+    if (name) {
+      const existing = assetMap.get(name);
+      if (existing) {
+        // 同一份内容既被普通外链引用、又被 data: URI 内嵌引用 → 合并来源标记（仍是同一份素材）
+        if (p.fromDataUri) existing.fromDataUri = true;
+        if (key) assetBySource.set(key, existing.url);
+        return existing.url;
+      }
+      const bytes = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+      if (p.fromDataUri && inlinePath) {
+        rec = { name, url: `bc-img://asset/${name}`, label, bytes, fromDataUri: true, fromHtml: true,
+          sourceKind: 'html-inline', inlineSourcePath: inlinePath, hash, mime };
+      } else if (filePath) {
+        rec = { name, url: `bc-img://asset/${name}`, label, bytes, fromDataUri: p.fromDataUri, fromHtml: true,
+          sourceKind: 'file', originalPath: filePath, sourceUrl: p.sourceUrl, hash, mime };
+      } else if (isHttp) {
+        rec = { name, url: `bc-img://asset/${name}`, label, bytes, fromDataUri: false, fromHtml: true,
+          sourceKind: 'url', sourceUrl: finalUrl || p.sourceUrl, hash, mime };
+      }
     }
-    const item = res.item;
-    const url = `bc-img://asset/${item.name}`;
-    const rec: ImportedAssetRecord = {
-      name: item.name, url, label: item.originalName || label, bytes: item.bytes,
-      fromDataUri: p.fromDataUri, sourceUrl: p.sourceUrl
-    };
-    assetMap.set(item.name, rec);
-    if (key) assetBySource.set(key, url);
-    return url;
+    if (!rec) {
+      // 兜底：没有源路径（如直接喂 HTML 字符串 / 无主进程的测试环境）→ 沿用旧的缓存保存
+      const res = await window.bc.saveAssetBase64({ base64, mime, ext, name: label });
+      if (!res.ok || !res.item) {
+        report0.failed.push(`素材保存失败：${label} ${res.error || ''}`.trim());
+        return '';
+      }
+      const item = res.item;
+      const url = `bc-img://asset/${item.name}`;
+      rec = { name: item.name, url, label: item.originalName || label, bytes: item.bytes, fromDataUri: p.fromDataUri, sourceUrl: p.sourceUrl };
+    }
+    assetMap.set(rec.name, rec);
+    if (key) assetBySource.set(key, rec.url);
+    return rec.url;
   };
 
   // 每次读取都走 window.bc.fetchHtmlResource；测试环境若缺这个 API，就回退成 fetch()。
@@ -266,6 +334,71 @@ export async function importHtmlToScene(
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
   };
 
+  // ---------- 第 23 批（#5）：JS 引用的静态资源追踪（字符串字面量 / fetch JSON 里的图片路径） ----------
+  // 只处理本地 file: 源；改写为 bc-img://asset/<hash>（导出时 siteWriter 会把 HTML 文本里的 bc-img 引用统一改成相对路径）。
+  // 运行时还有 bridge/prelude 兜底（new Image / img.src / fetch / XHR / JSON 返回的路径）。
+  const jsAssetMap: Record<string, string> = {};
+  const JS_ASSET_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif|woff2?|ttf|otf|eot|mp4|webm|ogv|mov|m4v|mp3|wav|ogg|flac|m4a|aac|opus|json|wasm)$/i;
+  const mapJsAssetValue = async (rawVal: string, baseForValue: string): Promise<string> => {
+    const val = String(rawVal || '').trim();
+    if (!val || val.length > 500) return '';
+    if (/^(?:data:|bc-img:|https?:|\/\/|#|mailto:|tel:|javascript:|blob:)/i.test(val)) return '';
+    if (/\s/.test(val)) return '';
+    const clean = val.split(/[?#]/)[0];
+    if (!JS_ASSET_EXT.test(clean)) return '';
+    let abs = '';
+    try { abs = resolveImportRef(val, baseForValue, siteRoot); } catch { abs = ''; }
+    if (!abs || !/^file:/i.test(abs)) return '';
+    if (jsAssetMap[val] || jsAssetMap[abs]) return jsAssetMap[val] || jsAssetMap[abs];
+    const r = await fetchBinary(abs);
+    if (!r.ok || !r.base64) return '';
+    const mapped = await registerAsset({ base64: r.base64, sourceUrl: abs, mime: r.mime || '', name: baseNameOf(abs, '脚本引用资源'), fromDataUri: false });
+    if (!mapped) return '';
+    jsAssetMap[val] = mapped;
+    jsAssetMap[abs] = mapped;
+    // fetch('/data.json')：JSON 里的图片/字体路径也登记进映射（JSON 文本不改，运行时按映射解析）
+    if (/\.json$/i.test(clean)) {
+      try {
+        const text = new TextDecoder().decode(Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0)));
+        await scanJsonAssetStrings(text, abs);
+      } catch { /* JSON 解析失败不影响主流程 */ }
+    }
+    return mapped;
+  };
+  const scanJsonAssetStrings = async (text: string, baseForJson: string): Promise<void> => {
+    try {
+      const re = /"((?:\\.|[^"\\\r\n])*)"/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text))) {
+        const v = m[1];
+        if (v && v.length <= 300 && JS_ASSET_EXT.test(v.split(/[?#]/)[0])) await mapJsAssetValue(v, baseForJson);
+      }
+    } catch { /* ignore */ }
+  };
+  const rewriteJsAssetLiterals = async (code: string, baseForCode: string, depth = 0): Promise<string> => {
+    if (!code) return code;
+    let out = code;
+    const re = /(['"])((?:\\.|(?!\1)[^\\\r\n])*)\1/g;
+    const hits: { full: string; value: string }[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(out))) {
+      const v = m[2];
+      if (!v || v.length > 400) continue;
+      if (/^(?:data:|bc-img:|https?:|\/\/|#|mailto:|tel:|javascript:|blob:)/i.test(v)) continue;
+      if (/\s/.test(v)) continue;
+      if (!JS_ASSET_EXT.test(v.split(/[?#]/)[0])) continue;
+      hits.push({ full: m[0], value: v });
+    }
+    for (const h of hits) {
+      const mapped = await mapJsAssetValue(h.value, baseForCode);
+      if (!mapped) continue;
+      const quote = h.full.startsWith("'") ? "'" : '"';
+      out = out.split(h.full).join(quote + mapped + quote);
+      void depth;
+    }
+    return out;
+  };
+
   // ---------- ES module 依赖图内联（把相对 import 递归转成 data: URL，摆脱原目录/CORS） ----------
   const moduleCache = new Map<string, string>();
   const assetDataUrlCache = new Map<string, string>();
@@ -288,7 +421,8 @@ export async function importHtmlToScene(
           report0.failed.push(`模块读取失败：${baseNameOf(abs, abs)} ${r.error || ''}`.trim());
           return abs;
         }
-        const child = await rewriteModuleSpecifiers(r.text, r.finalUrl || abs, depth + 1);
+        const child0 = await rewriteModuleSpecifiers(r.text, r.finalUrl || abs, depth + 1);
+        const child = await rewriteJsAssetLiterals(child0, r.finalUrl || abs);
         const du = toJsDataUrl(child);
         moduleCache.set(abs, du);
         return du;
@@ -339,7 +473,7 @@ export async function importHtmlToScene(
       }
       if (du) out = out.split(h.full).join(`new URL(${JSON.stringify(du)}, import.meta.url)`);
     }
-    return out;
+    return await rewriteJsAssetLiterals(out, moduleUrl);
   };
 
   // ---------- CSS：@import + url() 递归读取 ----------
@@ -385,7 +519,7 @@ export async function importHtmlToScene(
         if (!d) continue;
         const mime = d.mime;
         const label = `${mime.startsWith('image/') ? '内嵌图片' : (mime.startsWith('font/') ? '内嵌字体' : '内嵌资源')}-${assetSeq + 1}.${extOfMime(mime) || 'bin'}`;
-        const url = await registerAsset({ base64: d.base64, mime, name: label, fromDataUri: true });
+        const url = await registerAsset({ base64: d.base64, mime, name: label, fromDataUri: true, dataSource: /^file:/i.test(cssBase) ? cssBase : baseUrl });
         if (url) out = out.split(r.full).join(`url("${url}")`);
         continue;
       }
@@ -468,7 +602,7 @@ export async function importHtmlToScene(
       } else {
         abs = resolve(rawSrc);
         const r = await fetchText(abs);
-        if (r.ok && r.text !== undefined) text = r.text;
+        if (r.ok && r.text !== undefined) { text = r.text; abs = r.finalUrl || abs; }
         else { report0.failed.push(`JS 读取失败：${baseNameOf(abs, abs)} ${r.error || ''}`.trim()); s.setAttribute('src', abs); continue; }
       }
     } catch (e) {
@@ -482,15 +616,18 @@ export async function importHtmlToScene(
     s.setAttribute('data-bc-import-src', rawSrc.slice(0, 300));
     const isModule = (s.getAttribute('type') || '').toLowerCase() === 'module';
     if (isModule && abs && !abs.startsWith('data:')) text = await rewriteModuleSpecifiers(text, abs);
+    else if (!isModule) text = await rewriteJsAssetLiterals(text, abs && !abs.startsWith('data:') ? abs : base);
     s.textContent = safeInlineScript(text);
     scriptCount += 1;
   }
-  // 内联 module 脚本里的相对 import 同样要内联（否则从 about:srcdoc 里解析原相对路径会失败）
+  // 内联脚本：module 的依赖图/资源字符串、普通脚本的资源字符串都处理
   for (const s of Array.from(doc.querySelectorAll('script:not([src])'))) {
-    if ((s.getAttribute('type') || '').toLowerCase() !== 'module') continue;
+    const type = (s.getAttribute('type') || '').toLowerCase();
     const txt = s.textContent || '';
-    if (/\b(?:from|import)\s*\(?\s*['"]/.test(txt)) {
+    if (type === 'module') {
       s.textContent = safeInlineScript(await rewriteModuleSpecifiers(txt, base));
+    } else if (txt && type !== 'importmap' && type !== 'application/json' && type !== 'application/ld+json') {
+      s.textContent = safeInlineScript(await rewriteJsAssetLiterals(txt, base));
     }
   }
   // importmap：把映射到的本地/相对模块也转成 data URL（裸包名 three → 映射后就能在内联 module 里 import）
@@ -529,7 +666,7 @@ export async function importHtmlToScene(
       if (!d) return false;
       const mime = d.mime;
       const label = `${mime.startsWith('image/') ? '内嵌图片' : (mime.startsWith('font/') ? '内嵌字体' : '内嵌资源')}-${assetSeq + 1}.${extOfMime(mime) || 'bin'}`;
-      const url = await registerAsset({ base64: d.base64, mime, name: label, fromDataUri: true });
+      const url = await registerAsset({ base64: d.base64, mime, name: label, fromDataUri: true, dataSource: baseUrl });
       if (url) { el.setAttribute(attr, url); return true; }
       return false;
     }
@@ -769,6 +906,7 @@ export async function importHtmlToScene(
   }
   const importedDoc: ImportedDoc = {
     version: 1,
+    jsAssetMap: Object.keys(jsAssetMap).length > 0 ? jsAssetMap : undefined,
     sourceName: name,
     originalPath: src.path,
     baseUrl,
@@ -795,12 +933,22 @@ export async function importHtmlToScene(
   const assetEntries = assets.map((a) => ({
     name: a.name,
     src: a.url,
-    originalPath: a.sourceUrl,
+    originalPath: a.originalPath || '',
+    inlineSourcePath: a.inlineSourcePath || '',
+    sourceKind: a.sourceKind,
+    sourceUrl: a.sourceUrl,
+    hash: a.hash,
+    mime: a.mime,
     bytes: a.bytes,
     fromHtml: true,
     fromDataUri: a.fromDataUri,
     label: a.label
   }));
+  // 注册素材来源（协议层按需直接读原文件 / 原 HTML 里的 data URI / 原 URL；不复制、不进全局库）
+  try {
+    const regFn = (window.bc as unknown as { registerAssetSources?: (l: unknown) => Promise<unknown> })?.registerAssetSources;
+    if (typeof regFn === 'function') await regFn(assetEntries);
+  } catch { /* 注册失败不影响导入；App 的 sweep 还会再注册 */ }
   const scene: SceneGraph = {
     root: {
       id: 'root', type: 'div', children: bodyChildren,
@@ -809,6 +957,7 @@ export async function importHtmlToScene(
     selectedId: null,
     selectedIds: [],
     tokens: [],
+    assetMode: 'ref',
     embeddedAssets: assetEntries,
     projectAssets: assetEntries,
     importedDoc

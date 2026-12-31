@@ -88,7 +88,7 @@ export function ImportHtmlDialog({ open, onClose, onOpened }: {
 
   return createPortal(
     <>
-      <div className="embed-dlg-scrim bc-mx-scrim" data-state={state} onClick={() => { if (phase !== 'running') onClose(); }} />
+      <div className="embed-dlg-scrim bc-mx-scrim" data-state={state} />
       <div className="embed-dlg bc-mx-dialog import-dlg" data-state={state} role="dialog" aria-modal="true" aria-label="导入 HTML">
         <div className="embed-dlg-head">
           <div className="embed-dlg-title">

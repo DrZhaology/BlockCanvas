@@ -45,6 +45,12 @@ export interface GridAsset extends PreviewAsset {
   originalName?: string;
   /** 显示名 = 原始文件名，同名不同内容用「名字 (2)」区分；旧素材回落成 name */
   displayName?: string;
+  /** v0.4.7 第 23 批（方案 R）：项目素材的零复制来源信息（file / html-inline / url / global） */
+  sourceKind?: string;
+  originalPath?: string;
+  inlineSourcePath?: string;
+  sourceUrl?: string;
+  mime?: string;
 }
 
 /** 卡片上给人看的名字（磁盘哈希名只用于内部 key） */
@@ -455,9 +461,20 @@ export function AssetGrid(props: {
               : (hoverView.a.fromDataUri
                 ? '来自 HTML 导入（内嵌 base64 图片）'
                 : hoverView.a.fromHtml
-                  ? '来自 HTML 导入'
-                  : hoverView.a.embedded ? '已嵌入工程文件' : hoverView.a.retained ? '已进入项目素材（手动移除前保留）' : '仅在素材库里')}
+                  ? '来自 HTML 导入（普通外链 / 内嵌提取的图片或字体；卡片上的 H 就是「HTML 导入」标记）'
+                  : hoverView.a.sourceKind === 'global' ? '来自全局素材库（项目里只是引用，没有复制一份）'
+                    : hoverView.a.embedded ? '已嵌入工程文件' : hoverView.a.retained ? '已进入项目素材（手动移除前保留）' : '仅在素材库里')}
           </div>
+          {hoverView.a.sourceKind === 'file' && hoverView.a.originalPath && (
+            <div className="bc-info-card-row"><b>源文件</b><span style={{ wordBreak: 'break-all' }}>{hoverView.a.originalPath}</span></div>
+          )}
+          {hoverView.a.sourceKind === 'html-inline' && hoverView.a.inlineSourcePath && (
+            <div className="bc-info-card-row"><b>源文件</b><span style={{ wordBreak: 'break-all' }}>{hoverView.a.inlineSourcePath}（data URI 内嵌，不复制图片字节）</span></div>
+          )}
+          {hoverView.a.sourceKind === 'url' && hoverView.a.sourceUrl && (
+            <div className="bc-info-card-row"><b>源地址</b><span style={{ wordBreak: 'break-all' }}>{hoverView.a.sourceUrl}</span></div>
+          )}
+          {hoverView.a.mime && <div className="bc-info-card-row"><b>格式</b>{hoverView.a.mime}</div>}
           {typeof hoverView.a.refs === 'number' && (
             <div className="bc-info-card-row"><b>引用</b>{hoverView.a.refs > 0 ? `当前工程 ${hoverView.a.refs} 处` : '还没插到页面'}</div>
           )}
@@ -527,6 +544,16 @@ export function AssetGrid(props: {
                 <Icon name="download" size={13} /> 嵌入项目文件
               </button>
             )
+          )}
+          {typeof (window.bc as unknown as { revealAssetSource?: unknown })?.revealAssetSource === 'function' && (
+            <button className="asset-menu-item" onClick={() => {
+              const a = menuView.asset; setMenu(null);
+              void (window.bc as unknown as { revealAssetSource: (n: string) => Promise<{ ok: boolean; error?: string }> }).revealAssetSource(a.name).then((r) => {
+                if (r && !r.ok) import('@lib/toast').then(({ showToast }) => showToast(r.error || '找不到源文件', 'err')).catch(() => {});
+              });
+            }}>
+              <Icon name="folderOpen" size={13} /> 打开所在文件夹（追踪源地址）
+            </button>
           )}
           {onDelete && (
             <button

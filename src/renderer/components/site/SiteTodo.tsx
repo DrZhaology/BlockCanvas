@@ -34,6 +34,8 @@ const DIR_ROWS: { key: keyof SiteDirs; label: string; locked: boolean; options: 
   { key: 'image', label: '图片资源', locked: true, options: [] },
   { key: 'audio', label: '音频资源', locked: true, options: [] },
   { key: 'video', label: '视频资源', locked: true, options: [] },
+  { key: 'font', label: '字体资源', locked: true, options: [] },
+  { key: 'file', label: '其他文件', locked: true, options: [] },
   { key: 'js', label: 'JavaScript', locked: false, options: JS_DIR_OPTIONS },
   { key: 'css', label: 'CSS', locked: false, options: CSS_DIR_OPTIONS }
 ];

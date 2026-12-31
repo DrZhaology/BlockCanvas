@@ -50,6 +50,9 @@ function makeViteFixture(dir) {
   mkdirSync(join(site, 'assets'), { recursive: true });
   mkdirSync(join(site, 'img'), { recursive: true });
   writeFileSync(join(site, 'img', 'bg.png'), Buffer.from(PNG_B64, 'base64'));
+  writeFileSync(join(site, 'img', 'js-a.bmp'), Buffer.from(bmpBase64(30, 160, 90), 'base64'));
+  writeFileSync(join(site, 'img', 'js-b.bmp'), Buffer.from(bmpBase64(200, 60, 140), 'base64'));
+  writeFileSync(join(site, 'data.json'), JSON.stringify({ ok: true, img: '/img/js-b.bmp' }));
   writeFileSync(join(site, 'assets', 'logo.bmp'), Buffer.from(bmpBase64(10, 120, 220), 'base64'));
   writeFileSync(join(site, 'assets', 'pic.bmp'), Buffer.from(bmpBase64(220, 120, 10), 'base64'));
   writeFileSync(join(site, 'assets', 'extra.css'), [
@@ -68,11 +71,16 @@ function makeViteFixture(dir) {
   ].join('\n'));
   writeFileSync(join(site, 'assets', 'chunk-helper.js'), [
     'export function boot() {',
+    '  window.__bootCount = (window.__bootCount || 0) + 1;',
     "  document.documentElement.setAttribute('data-vite-js', 'ok');",
     "  document.documentElement.setAttribute('data-vite-chunk', 'ok');",
     "  var app = document.getElementById('app'); if (app) app.setAttribute('data-js-mark', 'yes');",
     '  var u = new URL("/assets/pic.bmp", import.meta.url).href;',
     "  document.documentElement.setAttribute('data-js-asset', u.indexOf('data:image/bmp') === 0 ? 'ok' : 'bad:' + u.slice(0, 40));",
+    "  var jm = document.getElementById('js-img'); if (jm) jm.src = '/img/js-a.bmp';",
+    "  fetch('/data.json').then(function(r){ return r.json(); }).then(function(d){",
+    "    var ji = document.getElementById('json-img'); if (ji) ji.src = d.img; window.__jsonOk = d.ok === true;",
+    '  }).catch(function(e){ window.__jsonOk = false; window.__jsonErr = String(e); });',
     '}'
   ].join('\n'));
   writeFileSync(join(site, 'assets', 'index-test.js'), [
@@ -95,6 +103,8 @@ function makeViteFixture(dir) {
 <h1 class="title">Vite 构建页标题</h1>
 <p id="lead" class="lead" style="letter-spacing: 4px; padding: 6px 10px">根路径CSS与JS都要生效</p>
 <img id="logo" src="/assets/logo.bmp" alt="logo">
+<img id="js-img" alt="js">
+<img id="json-img" alt="json">
 <div id="hero" class="hero">hero</div>
 <button id="btn" class="btn" type="button">普通按钮</button>
 </div>
@@ -195,6 +205,7 @@ async function main() {
   check('⑤ 画布出现导入项目的 iframe 运行时', Boolean(frame), win.frames().map((f) => f.url()).join(' | '));
   if (frame) {
     await frame.waitForFunction(() => document.documentElement.getAttribute('data-vite-js') === 'ok', null, { timeout: 15000 }).catch(() => {});
+    await frame.waitForFunction(() => window.__jsonOk === true, null, { timeout: 8000 }).catch(() => {});
     const inFrame = await frame.evaluate(() => {
       const g = (id) => document.getElementById(id);
       const lead = g('lead'), title = document.querySelector('.title'), hero = g('hero'), logo = g('logo'), app = g('app');
@@ -202,6 +213,7 @@ async function main() {
       return {
         jsRan: document.documentElement.getAttribute('data-vite-js'),
         chunk: document.documentElement.getAttribute('data-vite-chunk'),
+        bootCount: window.__bootCount || 0,
         jsAsset: document.documentElement.getAttribute('data-js-asset'),
         jsMark: app?.getAttribute('data-js-mark') || '',
         titleColor: title ? c(title).color : '',
@@ -213,6 +225,10 @@ async function main() {
         leadPad: lead ? c(lead).padding : '',
         heroBg: hero ? c(hero).backgroundImage : '',
         logoW: logo?.naturalWidth || 0,
+        jsImgW: g('js-img')?.naturalWidth || 0,
+        jsonImgW: g('json-img')?.naturalWidth || 0,
+        jsonOk: window.__jsonOk === true,
+        jsonErr: window.__jsonErr || '',
         btnBg: g('btn') ? c(g('btn')).backgroundColor : '',
         styleAttr: g('btn')?.getAttribute('style') || '',
         scripts: document.querySelectorAll('script[src]').length,
@@ -230,6 +246,10 @@ async function main() {
       inFrame.jsRan === 'ok' && inFrame.chunk === 'ok' && inFrame.jsMark === 'yes', JSON.stringify({ js: inFrame.jsRan, chunk: inFrame.chunk, mark: inFrame.jsMark }));
     check('⑥ 脚本里的 new URL("/assets/pic.bmp", import.meta.url) 被内联成 data: URL（Vite 资源引用）',
       inFrame.jsAsset === 'ok', JSON.stringify({ jsAsset: inFrame.jsAsset }));
+    check('⑥ JS 动态引用的图片（img.src = "/img/js-a.bmp"）载入成功',
+      inFrame.jsImgW > 0, JSON.stringify({ jsImgW: inFrame.jsImgW }));
+    check('⑥ JS fetch("/data.json") 读到 JSON，JSON 里的图片路径 /img/js-b.bmp 也被追踪并载入',
+      inFrame.jsonOk && inFrame.jsonImgW > 0, JSON.stringify({ jsonOk: inFrame.jsonOk, jsonImgW: inFrame.jsonImgW, err: inFrame.jsonErr }));
     check('⑥ 行内 style 生效（letter-spacing 4px + padding 6px 10px）',
       inFrame.leadSpacing === '4px' && inFrame.leadPad === '6px 10px', JSON.stringify({ sp: inFrame.leadSpacing, pad: inFrame.leadPad }));
   }
@@ -293,6 +313,19 @@ async function main() {
       } catch { /* ignore */ }
       check('⑨ 在 CSS 样式属性里把字间距改成 9 → 场景 style=9px，iframe 实时渲染也变 9px',
         /^9(px)?$/.test(after.spacing) && frameSpacing === '9px', JSON.stringify({ scene: after.spacing, frame: frameSpacing }));
+      const bootAfter = await (await win.locator('.bc-imported-frame').elementHandle({ timeout: 3000 }))?.contentFrame();
+      const bootCount = await bootAfter?.evaluate(() => window.__bootCount || 0);
+      const ov = await win.evaluate(() => {
+        const el = document.querySelector('.bc-sel-overlay');
+        const st = el ? getComputedStyle(el) : null;
+        const f = document.querySelector('.bc-imported-frame');
+        const fr = f?.getBoundingClientRect();
+        const ovr = el?.getBoundingClientRect();
+        return { has: Boolean(el), anim: st?.animationName || '', border: st?.borderColor || '', iframeH: fr?.height || 0, ovH: ovr?.height || 0 };
+      });
+      check('⑨ 改属性后 iframe 没有重载（脚本 boot 只执行 1 次）', bootCount === 1, JSON.stringify({ bootCount }));
+      check('⑨ 选中框是父层浮层（有橙色边框动画，不是 iframe 内 outline），且落在 iframe 视口内',
+        ov.has && /bcImportSelPulse/.test(ov.anim) && ov.border === 'rgb(249, 115, 22)' && ov.ovH > 0 && ov.ovH < ov.iframeH, JSON.stringify(ov));
     } catch (e) {
       check('⑨ 在 CSS 样式属性里改字间距 → iframe 实时生效', false, String(e?.message || e).slice(0, 300));
     }
@@ -327,11 +360,11 @@ async function main() {
         JSON.stringify(titlePanel));
 
       // 基线只用于显示、不锁死响应式：把 iframe 拉窄到 480，原 @media (max-width:500px) 仍把标题变红
-      await win.evaluate(() => { const f = document.querySelector('.bc-imported-frame'); if (f) f.style.width = '480px'; });
+      await win.evaluate(() => { const f = document.querySelector('.bc-imported-frame'); if (f) { f.style.width = '480px'; f.style.flex = '0 0 480px'; } });
       await sleep(500);
       const narrow = await (await win.locator('.bc-imported-frame').elementHandle({ timeout: 3000 }))?.contentFrame();
       const narrowColor = await narrow?.evaluate(() => { const t = document.querySelector('.title'); return t ? getComputedStyle(t).color : ''; });
-      await win.evaluate(() => { const f = document.querySelector('.bc-imported-frame'); if (f) f.style.width = ''; });
+      await win.evaluate(() => { const f = document.querySelector('.bc-imported-frame'); if (f) { f.style.width = ''; f.style.flex = ''; } });
       await sleep(300);
       check('⑩ 基线不参与导出、不锁死原 CSS 响应式：iframe 480px 时 @media 仍让标题变红 (rgb(200, 0, 0))',
         narrowColor === 'rgb(200, 0, 0)', JSON.stringify({ narrowColor }));

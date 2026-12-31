@@ -54,6 +54,9 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.invoke('export:clean-files', payload),
   previewOpen: (html: string) =>
     ipcRenderer.invoke('preview:open', html),
+  /** v0.4.7 第 23 批：多页预览 —— 读已导出文件夹（本机静态服务器 + 系统浏览器） */
+  previewMultiPage: (payload: { dir: string; pagePath: string }) =>
+    ipcRenderer.invoke('preview:multi-page', payload),
 
   // 项目工程管理 (.bcproj)
   listProjects: () =>
@@ -78,6 +81,10 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.invoke('html:fetch-resource', url, as, charset),
   saveAssetBase64: (payload: { base64: string; mime?: string; ext?: string; name?: string }) =>
     ipcRenderer.invoke('assets:save-b64', payload),
+  /** v0.4.7 第 23 批（方案 R）：注册项目素材来源（file / html-inline / url / global），不复制字节 */
+  registerAssetSources: (list: unknown) => ipcRenderer.invoke('assets:register-sources', list),
+  hashAssetBase64: (base64: string) => ipcRenderer.invoke('assets:hash-b64', base64),
+  revealAssetSource: (name: string) => ipcRenderer.invoke('assets:reveal-source', name),
   saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: unknown }, saveAs = false, customPath?: string) =>
     ipcRenderer.invoke('project:save', projectData, saveAs, customPath),
   openProjectFile: (customPath?: string) =>

@@ -21,6 +21,7 @@ import { readSession, writeSession } from '../session';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
 import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir, inheritOriginalName } from '../assets';
+import { registerAssetSources } from '../assetRegistry';
 import { showOpenDialog, showSaveDialog } from './context';
 import { emitLoad } from '../main';
 
@@ -220,13 +221,14 @@ export function registerProjectIpc(): void {
           };
         }
       } catch { /* 历史保存失败不影响工程保存 */ }
-
       // v0.4.5：素材打包 —— 把场景里 bc-img://file/<本地路径> 引用的文件读进容器
       // （assets/<sha1>.<ext>），并把引用改写成 bc-img://asset/<hash>.<ext>。
       // 这样工程换机器/换目录打开也不会丢图。
       let sceneToSave = projectData.scene;
       let collectedAssets: { name: string; data: Buffer; mime?: string }[] = [];
       let missingAssets: string[] = [];
+      // 方案 R：ref 模式不再把素材字节复制进 .bcproj（旧工程仍内嵌）
+      if (projectData.scene?.assetMode !== 'ref') {
       try {
         // projectDir 让"相对路径写法"能解析成本机绝对路径（权威路径 srcAbs 缺失时的兜底）
         const collected = collectSceneAssets(projectData.scene, { projectDir: dirname(targetPath) });
@@ -234,7 +236,6 @@ export function registerProjectIpc(): void {
         collectedAssets = collected.assets;
         missingAssets = collected.missing;
       } catch { /* 收集失败就按原样保存，至少不丢工程 */ }
-
       /**
        * v0.4.7 第 9 批：用户主动「嵌入项目文件」的素材也要进容器。
        * collectSceneAssets() 只收被引用的；嵌入 / 项目素材粘性名单（projectAssets）也按此补齐。
@@ -250,7 +251,7 @@ export function registerProjectIpc(): void {
           collectedAssets.push({ name: nm, data: readFileSync(full) });
         }
       } catch { /* 补嵌失败不影响主存盘 */ }
-
+      }
       // v2：写 ZIP 容器（manifest.json + scene.json + assets/），原子替换、自动继承 createdAt
       const w = writeProject(targetPath, {
         name: pName,
@@ -274,7 +275,6 @@ export function registerProjectIpc(): void {
       return { ok: false, error: (e as Error).message };
     }
   });
-
   ipcMain.handle('project:open-file', async (_evt, customPath?: string) => {
     const loadId = 'open-' + Date.now().toString(36);
     try {
@@ -306,6 +306,7 @@ export function registerProjectIpc(): void {
           emitLoad(loadId, `正在准备素材 ${done}/${total || assetCount}…`, 34 + span * 58);
         });
       } catch { /* 解包失败不阻断打开 */ }
+      try { const scRef = (r.payload as any)?.scene; registerAssetSources(scRef?.projectAssets); registerAssetSources(scRef?.embeddedAssets); } catch { /* ignore */ }
       emitLoad(loadId, '正在登记到项目列表…', 95);
       // v0.4.5：从 data/projects 以外打开的工程登记进项目列表（否则用户在列表里找不到它）
       try { registerExternalProject(targetPath, r.payload.name); } catch { /* 登记失败不影响打开 */ }

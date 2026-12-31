@@ -24,6 +24,7 @@ import { readCanvasDefaults, writeCanvasDefaults } from '@lib/canvasDefaults';
 import { WebDataSection } from './WebDataSection';
 import { BackupPanel } from './BackupPanel';
 import { GlobalAssetsSection } from './assets/GlobalAssetsSection';
+import { InspectorCustomSettings } from './InspectorCustomSettings';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -876,6 +877,7 @@ export function Settings(props: Props) {
           {/* ——— 2. 编辑器与画布 ——— */}
           {active === 'editor' && (
             <>
+              <InspectorCustomSettings />
               {/* v0.4.6（R6-9）：竖屏验收 —— 把窗口一键设成手机尺寸。
                   用户提到"电脑完全支持屏幕竖屏"，竖屏显示器就是现成的手机验收台；
                   但手动把窗口拖到 412×915 很难精确，所以给三个真机尺寸的按钮。 */}

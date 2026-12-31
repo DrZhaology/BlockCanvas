@@ -23,7 +23,7 @@
 // ============================================================================
 
 /** 素材类型（决定默认子目录名） */
-export type AssetKind = 'image' | 'video' | 'audio' | 'file';
+export type AssetKind = 'image' | 'video' | 'audio' | 'font' | 'file';
 
 /** 非页面文件（css / js / 空文件夹）—— 第 20 批新增 */
 export type SiteFileKind = 'css' | 'js' | 'folder';
@@ -44,11 +44,13 @@ export interface SiteFile {
   mtime?: number;
 }
 
-/** 第 20 批：五类静态资源的放置位置（前三个锁死，后两个可选） */
+/** 第 20 批：静态资源的放置位置；第 23 批补 font / file 两类 */
 export interface SiteDirs {
   image: string;
   video: string;
   audio: string;
+  font: string;
+  file: string;
   js: string;
   css: string;
 }
@@ -57,12 +59,14 @@ export const DEFAULT_DIRS: SiteDirs = {
   image: 'assets/images',
   video: 'assets/video',
   audio: 'assets/audio',
+  font: 'assets/fonts',
+  file: 'assets/files',
   js: 'assets/js',
   css: 'assets/css'
 };
 
-/** 不能被改的三个（用户口述："这个地方前三个不可以修改，后两个是选择框"） */
-export const LOCKED_DIR_KEYS: (keyof SiteDirs)[] = ['image', 'video', 'audio'];
+/** 固定约定、不可改的目录（js/css 可由用户选） */
+export const LOCKED_DIR_KEYS: (keyof SiteDirs)[] = ['image', 'video', 'audio', 'font', 'file'];
 
 /** 文件大小单位口径：bin = KiB/MiB/GiB（默认，Windows 口径）；dec = KB/MB/GB */
 export type SizeUnit = 'bin' | 'dec';
@@ -330,13 +334,14 @@ export function assetRelPath(cfg: SiteConfig, kind: AssetKind, fileName: string)
   const dirs = (cfg as Partial<SiteConfig>).dirs;
   if (dirs) {
     const d = normalizeDirs(dirs);
-    // 'file'（其它附件）没有自己的目录，跟图片放一起
-    const dir = kind === 'image' ? d.image : kind === 'video' ? d.video : kind === 'audio' ? d.audio : d.image;
+    // 图片/视频/音频/字体/其它附件各归各目录（第 23 批：字体不再混进 assets/images）
+    const dir = kind === 'image' ? d.image : kind === 'video' ? d.video : kind === 'audio' ? d.audio
+      : kind === 'font' ? d.font : d.file;
     return `${normalizeDirPath(dir || 'assets', 'assets')}/${file}`;
   }
   const dir = normalizeDirPath(cfg.assetDir || 'assets', 'assets');
   const sub = cfg.assetByKind
-    ? ({ image: 'images', video: 'videos', audio: 'audio', file: 'files' } as const)[kind]
+    ? ({ image: 'images', video: 'videos', audio: 'audio', font: 'fonts', file: 'files' } as const)[kind]
     : '';
   return sub ? `${dir}/${sub}/${file}` : `${dir}/${file}`;
 }
@@ -503,6 +508,8 @@ export function normalizeDirs(input: Partial<SiteDirs> | null | undefined): Site
     image: pick('image', DEFAULT_DIRS.image),
     video: pick('video', DEFAULT_DIRS.video),
     audio: pick('audio', DEFAULT_DIRS.audio),
+    font: pick('font', DEFAULT_DIRS.font),
+    file: pick('file', DEFAULT_DIRS.file),
     js: pick('js', DEFAULT_DIRS.js),
     css: pick('css', DEFAULT_DIRS.css)
   };

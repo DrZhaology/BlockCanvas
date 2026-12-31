@@ -139,7 +139,7 @@ export function SwitchFolderModal({ open, onClose }: { open: boolean; onClose: (
   };
 
   return createPortal(
-    <div className="exp-switch-scrim" role="dialog" aria-modal="true" aria-label="切换导出文件夹" onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+    <div className="exp-switch-scrim" role="dialog" aria-modal="true" aria-label="切换导出文件夹">
       <div className="exp-switch-card">
         <div className="exp-switch-head">
           <span className="exp-switch-ico"><Icon name="folderTree" size={22} /></span>

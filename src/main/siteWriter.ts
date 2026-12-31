@@ -16,6 +16,7 @@
 import { join, basename, dirname, relative as relativePath, isAbsolute as isAbsolutePath } from 'node:path';
 import { writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync, rmSync, readdirSync, rmdirSync, statSync } from 'node:fs';
 import { resolveCachedAsset } from './assets';
+import { readRegisteredAssetBytes, assetNameOfRef } from './assetRegistry';
 import {
   normalizeRelPath, normalizeDirPath, relLink, assetRelPath,
   type AssetKind, type SiteConfig, type SiteFile
@@ -94,6 +95,7 @@ function kindOfExt(p: string): AssetKind {
   if (/^\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/.test(ext)) return 'image';
   if (/^\.(mp4|webm|ogv|mov|mkv|m4v)$/.test(ext)) return 'video';
   if (/^\.(mp3|wav|ogg|flac|m4a|aac|opus)$/.test(ext)) return 'audio';
+  if (/^\.(woff2?|ttf|otf|eot)$/.test(ext)) return 'font';
   return 'file';
 }
 
@@ -336,6 +338,14 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
       pct: 5 + Math.round((idx / Math.max(1, total)) * 80)
     });
     let file = resolveMediaFile(ref, projectDir);
+    // v0.4.7 第 23 批（方案 R）：html-inline / url 源没有本地文件路径 —— 按需取字节（导出时落成真实文件就是第二份）
+    let regBuf: Buffer | null = null;
+    let regName = '';
+    if ((!file || !existsSync(file)) && /^bc-img:\/\/asset\//i.test(ref)) {
+      regName = assetNameOfRef(ref);
+      const reg = await readRegisteredAssetBytes(regName);
+      if (reg && reg.buf) regBuf = reg.buf;
+    }
     /**
      * 自由放置：引用失效时按文件名在工程目录里找回来（见 findByBasename）。
      * 只在开了 freePlace 时做 —— 关闭时素材由程序统一收进缓存/固定目录，不该乱猜。
@@ -345,23 +355,25 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
       const guess = findByBasename(projectDir, base);
       if (guess) file = guess;
     }
-    if (!file || !existsSync(file)) continue;
+    if ((!file || !existsSync(file)) && !regBuf) continue;
     if (!site.includeAssets) {
       try {
-        const buf = readFileSync(file);
-        inlineByRef.set(ref, `data:${mediaMimeOf(file)};base64,${buf.toString('base64')}`);
+        const buf = regBuf || readFileSync(file);
+        inlineByRef.set(ref, `data:${mediaMimeOf(file || regName)};base64,${buf.toString('base64')}`);
       } catch { /* 读不到就算了 */ }
       continue;
     }
-    let destRel = copiedByFile.get(file) || '';
+    const copyKey = file && existsSync(file) ? file : `reg:${regName}`;
+    let destRel = copiedByFile.get(copyKey) || '';
     if (!destRel) {
-      let want = assetRelPath(site, kindOfExt(file), basename(file));
+      const nameForKind = file || regName;
+      let want = assetRelPath(site, kindOfExt(nameForKind), basename(nameForKind));
       /**
        * 自由放置：文件本来就在工程目录里 → **保留它相对工程目录的位置**（temp/ 或用户自己
        * 建的任意子目录都行），而不是再按类型拍到 assets/images。这样用户在资源管理器里
        * 挪文件，导出后的相对路径和工程里一致。
        */
-      if (site.freePlace && projectDir) {
+      if (site.freePlace && projectDir && file && existsSync(file)) {
         const inside = toRelFromPath(file, projectDir);
         if (!inside.crossDrive && inside.rel && !inside.rel.startsWith('..')) {
           want = normalizeRelPath(inside.rel, { fallback: want });
@@ -370,21 +382,22 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
       const abs = join(outDir, want);
       mkdirSync(dirname(abs), { recursive: true });
       if (existsSync(abs) && !previous.known.has(want)) {
-        want = `${want.slice(0, want.lastIndexOf('/') + 1)}${uniqueFileName(dirname(abs), basename(file))}`;
+        want = `${want.slice(0, want.lastIndexOf('/') + 1)}${uniqueFileName(dirname(abs), basename(nameForKind))}`;
       }
       try {
         const dest = join(outDir, want);
         mkdirSync(dirname(dest), { recursive: true });
-        copyFileSync(file, dest);
+        if (regBuf) writeFileSync(dest, regBuf);
+        else copyFileSync(file, dest);
         destRel = want;
-        copiedByFile.set(file, destRel);
+        copiedByFile.set(copyKey, destRel);
         if (!writtenRel.includes(want)) writtenRel.push(want);
         copied += 1;
       } catch {
         // 拷不过去就退回内联（宁可文件大，也不破图）
         try {
-          const buf = readFileSync(file);
-          inlineByRef.set(ref, `data:${mediaMimeOf(file)};base64,${buf.toString('base64')}`);
+          const buf = regBuf || readFileSync(file);
+          inlineByRef.set(ref, `data:${mediaMimeOf(file || nameForKind)};base64,${buf.toString('base64')}`);
         } catch { /* 彻底读不到就保持原样 */ }
         continue;
       }
@@ -399,6 +412,9 @@ export async function writeSiteFolder(args: SiteWriteArgs): Promise<SiteWriteRes
     let h = htmlByPage[i];
     for (const [ref, rel] of destByRef) h = h.split(ref).join(relLink(p.path, rel));
     for (const [ref, uri] of inlineByRef) h = h.split(ref).join(uri);
+    // v0.4.7 第 23 批：导出成静态站点时去掉导入时补的 <base href="file:///原目录/">，
+    // 否则页面里的相对素材/脚本仍按原机器目录解析，换机/本机移动导出目录后全部失效。
+    h = h.replace(/<base\b[^>]*>/gi, '');
     written.push(writeRel(p.path, h));
   });
 

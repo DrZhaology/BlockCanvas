@@ -19,6 +19,7 @@ import { basename, extname, join } from 'path';
 import { nativeImage } from 'electron';
 import { dataRoot } from './userData';
 import { readAsset, type ProjectManifest } from './projectFile';
+import { lookupRegisteredAssetPath } from './assetRegistry';
 
 /** 解出来的素材缓存目录 */
 export function assetCacheDir(): string {
@@ -443,6 +444,9 @@ export function extractProjectAssets(
 export function resolveCachedAsset(name: string): string | null {
   const clean = String(name || '').replace(/^\/+/, '');
   if (!clean || clean.includes('..')) return null;
+  // v0.4.7 第 23 批（方案 R）：注册的项目素材（file / global 源）直接返回源文件路径，不复制进缓存
+  const registered = lookupRegisteredAssetPath(clean);
+  if (registered) return registered;
   const p = join(assetCacheDir(), clean);
   return existsSync(p) ? p : null;
 }
@@ -571,8 +575,11 @@ export function assetThumbUrl(assetName: string): string | null {
     const img = nativeImage.createFromPath(src);
     if (img.isEmpty()) return null;
     const size = img.getSize();
+    // v0.4.7 第 23 批：动图（gif / 动态 webp）即使原图很小也要生成静态首帧缩略图 ——
+    // 素材卡平时只显示静态缩略图，鼠标悬停才换回原图播放（见 AssetThumb）。
+    const animated = /\.(gif|webp|apng)$/i.test(clean);
     // 原图本来就比缩略图小 → 没必要再生成（直接用原图更清晰）
-    if (size.width <= THUMB_SIZE && size.height <= THUMB_SIZE) return null;
+    if (!animated && size.width <= THUMB_SIZE && size.height <= THUMB_SIZE) return null;
     const ratio = Math.min(THUMB_SIZE / size.width, THUMB_SIZE / size.height);
     const resized = img.resize({
       width: Math.max(1, Math.round(size.width * ratio)),

@@ -497,6 +497,11 @@ export default function App() {
     const sweep = () => {
       try {
         const sc = useScene.getState().scene;
+        // v0.4.7 第 23 批（方案 R）：把项目素材的源引用同步给主进程（file / html-inline / url / global）
+        try {
+          const regFn = (window.bc as unknown as { registerAssetSources?: (l: unknown) => Promise<unknown> })?.registerAssetSources;
+          if (typeof regFn === 'function' && sc.projectAssets?.length) void regFn(sc.projectAssets);
+        } catch { /* ignore */ }
         const refs = scanAssetRefs(sc);
         const cur = new Set((sc.projectAssets ?? []).map((x) => x.name));
         for (const n of refs.keys()) {

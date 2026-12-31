@@ -38,7 +38,9 @@ for (const s of SCHEMA as Array<{ key?: string; sides?: Array<{ key?: string }> 
 for (const k of [
   'borderColor', 'borderStyle', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor',
   'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-  'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle', 'background'
+  'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle', 'background',
+  // 文字渐变配套（QuickHelper 识别文字渐变要靠这组字段；不在 SCHEMA 里但必须进基线）
+  'backgroundImage', 'backgroundClip', 'WebkitBackgroundClip', 'WebkitTextFillColor'
 ]) PANEL_KEYS.add(k);
 
 /** 从文档当前的 <style> 收集普通规则（@supports/@layer 里的也收；@media/@container/@keyframes 跳过） */

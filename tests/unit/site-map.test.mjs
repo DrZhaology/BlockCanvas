@@ -108,7 +108,8 @@ console.log('\n── ⑤ assetRelPath：五类资源目录（第 20 批改口�
 ok('默认：图片进 assets/images', assetRelPath(DEFAULT_SITE, 'image', 'a.png') === 'assets/images/a.png', assetRelPath(DEFAULT_SITE, 'image', 'a.png'));
 ok('默认：视频进 assets/video', assetRelPath(DEFAULT_SITE, 'video', 'v.mp4') === 'assets/video/v.mp4', assetRelPath(DEFAULT_SITE, 'video', 'v.mp4'));
 ok('默认：音频进 assets/audio', assetRelPath(DEFAULT_SITE, 'audio', 's.mp3') === 'assets/audio/s.mp3', assetRelPath(DEFAULT_SITE, 'audio', 's.mp3'));
-ok('其它附件跟图片走（没有独立目录）', assetRelPath(DEFAULT_SITE, 'file', 'x.zip') === 'assets/images/x.zip');
+  ok('字体进 assets/fonts（不再混进 images）', assetRelPath(DEFAULT_SITE, 'font', 'a.woff2') === 'assets/fonts/a.woff2', assetRelPath(DEFAULT_SITE, 'font', 'a.woff2'));
+  ok('其它附件进 assets/files（有独立目录）', assetRelPath(DEFAULT_SITE, 'file', 'x.zip') === 'assets/files/x.zip', assetRelPath(DEFAULT_SITE, 'file', 'x.zip'));
 ok('dirs 可自定义（js/css 两个在代办菜单里可改）',
   assetRelPath({ ...DEFAULT_SITE, dirs: { ...DEFAULT_SITE.dirs, image: 'static/media' } }, 'image', 'a.png') === 'static/media/a.png');
 ok('开启自由放置 → 一律落根目录 temp/',

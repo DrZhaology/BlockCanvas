@@ -153,6 +153,8 @@ declare global {
       cleanExportFiles?: (payload: { dir?: string; files?: string[] }) =>
         Promise<{ ok: boolean; cleaned?: number; error?: string }>;
       previewOpen: (html: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+      /** v0.4.7 第 23 批：多页预览 —— 只读已导出文件夹；本机起静态服务器后系统浏览器打开 */
+      previewMultiPage?: (payload: { dir: string; pagePath: string }) => Promise<{ ok: boolean; url?: string; port?: number; error?: string }>;
 
       // 项目工程管理 (.bcproj)
       listProjects: () => Promise<ProjectFileInfo[]>;
@@ -210,6 +212,10 @@ declare global {
         ok: boolean; error?: string;
         item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
       }>;
+      /** v0.4.7 第 23 批（方案 R）：注册项目素材来源（file / html-inline / url / global） */
+      registerAssetSources?: (list: unknown) => Promise<{ ok: boolean; count?: number }>;
+      hashAssetBase64?: (base64: string) => Promise<{ ok: boolean; hash?: string; error?: string }>;
+      revealAssetSource?: (name: string) => Promise<{ ok: boolean; path?: string; kind?: string; error?: string }>;
       saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: { past?: unknown[]; future?: unknown[] } }, saveAs?: boolean, customPath?: string) => Promise<{ ok: boolean; path?: string; name?: string; error?: string; canceled?: boolean }>;
       openProjectFile: (customPath?: string) => Promise<{ ok: boolean; project?: any; path?: string; error?: string; canceled?: boolean; container?: string; history?: { past?: any[]; future?: any[] } }>;
       deleteProject: (fileName: string, projectName?: string) => Promise<{ ok: boolean; error?: string }>;

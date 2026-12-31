@@ -217,25 +217,69 @@ export interface ExportHead {
 const IMPORT_BRIDGE_SCRIPT = `
 (function(){
   var post=function(m){ try{ parent.postMessage(m,'*'); }catch(e){} };
-  var addStyle=function(){ if(document.getElementById('__bc_hl_style')) return; var s=document.createElement('style'); s.id='__bc_hl_style'; s.textContent='.__bc_sel{outline:2px solid #f97316 !important;outline-offset:-2px !important;}'; (document.head||document.documentElement).appendChild(s); };
-  var clearSel=function(){ try{ document.querySelectorAll('.__bc_sel').forEach(function(el){el.classList.remove('__bc_sel');}); }catch(e){} };
-  addStyle();
+  var selId=null, autoHide=true, hideMargin=50, hidden=false, lastRect=null, roiRaf=0, ro=null;
+  function byId(id){ try{ return document.querySelector('[data-bc-id="'+String(id).replace(/"/g,'\\"')+'"]'); }catch(e){ return null; } }
+  function reportRect(){
+    if(!selId){ post({source:'bc-import-runtime',type:'rect',id:null}); return; }
+    var el=byId(selId); if(!el){ post({source:'bc-import-runtime',type:'rect',id:selId,missing:true}); return; }
+    var r=el.getBoundingClientRect();
+    lastRect={left:r.left,top:r.top,width:r.width,height:r.height};
+    post({source:'bc-import-runtime',type:'rect',id:selId,rect:lastRect,hidden:hidden});
+  }
+  function scheduleRect(){ if(roiRaf) return; roiRaf=requestAnimationFrame(function(){ roiRaf=0; reportRect(); }); }
+  function bindRO(el){ try{ if(ro){ro.disconnect();ro=null;} if(el && typeof ResizeObserver!=='undefined'){ ro=new ResizeObserver(scheduleRect); ro.observe(el); } }catch(e){} }
+  function setHidden(h){ if(hidden===h) return; hidden=h; post({source:'bc-import-runtime',type:'hide',id:selId,hidden:h}); }
+  function inside(r,x,y,pad){ return x>=r.left-pad && x<=r.left+r.width+pad && y>=r.top-pad && y<=r.top+r.height+pad; }
+  document.addEventListener('mousemove',function(e){
+    if(!selId || !lastRect) return;
+    var x=e.clientX, y=e.clientY;
+    if(!hidden){ if(autoHide && inside(lastRect,x,y,0)) setHidden(true); }
+    else { if(!inside(lastRect,x,y,hideMargin)) setHidden(false); }
+  }, true);
+  document.addEventListener('mouseleave',function(){ if(hidden) setHidden(false); });
   document.addEventListener('click',function(e){
     var t=e.target && e.target.closest ? e.target.closest('[data-bc-id]') : null;
     e.preventDefault(); e.stopPropagation();
-    if(t) post({source:'bc-import-runtime',type:'select',id:t.getAttribute('data-bc-id')});
+    if(t) post({source:'bc-import-runtime',type:'select',id:t.getAttribute('data-bc-id'),altKey:!!e.altKey});
   },true);
   document.addEventListener('mousedown',function(e){
     var t=e.target && e.target.closest ? e.target.closest('[data-bc-id]') : null;
     if(t){ e.preventDefault(); }
   },true);
   document.addEventListener('contextmenu',function(e){ e.preventDefault(); },true);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Alt'){ post({source:'bc-import-runtime',type:'key',key:'Alt',down:true}); }
+    else if(e.key==='Escape'){ post({source:'bc-import-runtime',type:'key',key:'Escape',down:true}); }
+  }, true);
+  document.addEventListener('keyup',function(e){
+    if(e.key==='Alt'){ post({source:'bc-import-runtime',type:'key',key:'Alt',down:false}); }
+  }, true);
+  window.addEventListener('scroll',scheduleRect,true);
+  window.addEventListener('resize',scheduleRect);
   window.addEventListener('message',function(e){
-    var d=e.data;
-    if(!d || d.source!=='bc-import-host') return;
-    if(d.type==='select'){ clearSel(); if(d.id){ try{ var el=document.querySelector('[data-bc-id="'+String(d.id).replace(/"/g,'\\\\"')+'"]'); if(el){el.classList.add('__bc_sel'); var r=el.getBoundingClientRect(); if(r.top<0||r.bottom>window.innerHeight){ el.scrollIntoView({block:'nearest'}); } } }catch(err){} } }
+    var d=e.data; if(!d || d.source!=='bc-import-host') return;
+    if(d.type==='config'){ if(typeof d.autoHide==='boolean') autoHide=d.autoHide; if(typeof d.hideMargin==='number') hideMargin=d.hideMargin; }
+    if(d.type==='select'){
+      selId=d.id||null; hidden=false; bindRO(selId?byId(selId):null); reportRect();
+    }
+    if(d.type==='scrollTo'){ var scEl=byId(d.id); if(scEl){ try{ scEl.scrollIntoView({block:'center',inline:'center',behavior:'smooth'}); }catch(err){} } }
+    if(d.type==='patch' && typeof d.html==='string'){
+      try{ morphDoc(d.html); scheduleRect(); }catch(err){ post({source:'bc-import-runtime',type:'error',message:'增量更新失败：'+String(err&&err.message||err)}); }
+    }
   });
-  window.addEventListener('load',function(){ post({source:'bc-import-runtime',type:'ready'}); });
+  function keyOf(n){ if(n&&n.nodeType===1&&n.getAttribute){ var id=n.getAttribute('data-bc-id'); if(id) return 'id:'+id; } return ''; }
+  function syncAttrs(o,n){ var i,a; for(i=o.attributes.length-1;i>=0;i--){ a=o.attributes[i]; if(!n.hasAttribute(a.name)) o.removeAttribute(a.name); } for(i=0;i<n.attributes.length;i++){ a=n.attributes[i]; if(o.getAttribute(a.name)!==a.value) o.setAttribute(a.name,a.value); } }
+  function findMatch(oldKids,nk){ var k=keyOf(nk), i; if(k){ for(i=0;i<oldKids.length;i++) if(keyOf(oldKids[i])===k) return oldKids[i]; return null; } for(i=0;i<oldKids.length;i++){ var ok=oldKids[i]; if(keyOf(ok)) continue; if(ok.nodeType!==nk.nodeType) continue; if(nk.nodeType===1){ if(ok.tagName===nk.tagName && ok.outerHTML===nk.outerHTML) return ok; } else if(nk.nodeType===3 && (ok.textContent||'')===(nk.textContent||'')) return ok; } return null; }
+  function morphNode(ok,nk){ if(ok.nodeType!==nk.nodeType || (ok.nodeType===1 && ok.tagName!==nk.tagName)){ ok.parentNode.replaceChild(document.importNode(nk,true),ok); return; } if(ok.nodeType===3){ if((ok.textContent||'')!==(nk.textContent||'')) ok.textContent=nk.textContent; return; } if(ok.nodeType===1){ syncAttrs(ok,nk); morphChildren(ok,nk); } }
+  function morphChildren(op,np){ var oldKids=Array.prototype.slice.call(op.childNodes), newKids=Array.prototype.slice.call(np.childNodes), ref=null, i; for(i=newKids.length-1;i>=0;i--){ var nk=newKids[i], m=findMatch(oldKids,nk); if(m){ var ix=oldKids.indexOf(m); if(ix>=0) oldKids.splice(ix,1); morphNode(m,nk); if(m.parentNode!==op || m.nextSibling!==ref) op.insertBefore(m,ref); ref=m; } else { var c=document.importNode(nk,true); op.insertBefore(c,ref); ref=c; } } for(i=0;i<oldKids.length;i++){ var k=oldKids[i]; if(k.parentNode===op) op.removeChild(k); } }
+  function morphDoc(html){
+    var nd=new DOMParser().parseFromString(html,'text/html'); if(!nd||!nd.body) return;
+    var os=Array.prototype.slice.call(document.head.querySelectorAll('style')), ns=Array.prototype.slice.call(nd.head.querySelectorAll('style')), i;
+    if(os.length!==ns.length){ for(i=0;i<os.length;i++) os[i].remove(); for(i=0;i<ns.length;i++) document.head.appendChild(document.importNode(ns[i],true)); }
+    else { for(i=0;i<ns.length;i++){ if(os[i].textContent!==ns[i].textContent) os[i].textContent=ns[i].textContent; var md=ns[i].getAttribute('media'); if(md===null) os[i].removeAttribute('media'); else if(os[i].getAttribute('media')!==md) os[i].setAttribute('media',md); } }
+    syncAttrs(document.body,nd.body); morphChildren(document.body,nd.body);
+  }
+  window.addEventListener('load',function(){ post({source:'bc-import-runtime',type:'ready'}); reportRect(); });
 })();
 `;
 
@@ -255,6 +299,26 @@ const IMPORT_RUNTIME_PRELUDE = `
   window.addEventListener('unhandledrejection',function(ev){ var r=ev.reason; post({source:'bc-import-runtime',type:'error',message:'Promise 未处理：'+String((r&&r.message)||r||'')}); });
 })();
 `;
+
+/**
+ * v0.4.7 第 23 批（#5）：JS 运行时资源桥 —— 放在所有页面脚本之前（导出 / 预览 / 画布都要带），
+ * 把 JS 动态设置的 img.src / setAttribute('src') / fetch / XHR 中的原始路径按导入时的映射
+ * 换成项目素材引用（导出时这些 bc-img 引用会被 siteWriter 统一改成导出相对路径）。
+ */
+function importAssetRuntimeScript(map: Record<string, string>): string {
+  const json = JSON.stringify(map || {}).replace(/<\/script/gi, '<\\/script');
+  return `<script data-bc-asset-runtime="1">(function(){
+  var M=${json};
+  function fix(u){ if(typeof u!=='string'||!u) return u; if(M[u]) return M[u]; try{ var a=new URL(u,document.baseURI).href; if(M[a]) return M[a]; }catch(e){} return u; }
+  try{
+    var setSrc=function(proto){ try{ var d=Object.getOwnPropertyDescriptor(proto,'src'); if(d&&d.set){ Object.defineProperty(proto,'src',{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){ return d.set.call(this,fix(v)); }}); } }catch(e){} };
+    setSrc(HTMLImageElement.prototype); if(window.HTMLMediaElement) setSrc(HTMLMediaElement.prototype); if(window.HTMLSourceElement) setSrc(HTMLSourceElement.prototype);
+  }catch(e){}
+  try{ var sa=Element.prototype.setAttribute; Element.prototype.setAttribute=function(n,v){ if(typeof v==='string' && (n==='src'||n==='href'||n==='poster')) v=fix(v); return sa.call(this,n,v); }; }catch(e){}
+  try{ var of=window.fetch; if(of) window.fetch=function(input,init){ try{ if(typeof input==='string') input=fix(input); else if(input && typeof input.url==='string'){ var nu=fix(input.url); if(nu!==input.url) input=new Request(nu,input); } }catch(e){} return of.call(this,input,init); }; }catch(e){}
+  try{ var xo=XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open=function(){ var a=[].slice.call(arguments); if(a.length>1) a[1]=fix(a[1]); return xo.apply(this,a); }; }catch(e){}
+})();</script>\n`;
+}
 
 /** HTML 属性对象 → 属性串（用于 <html>/<body> 的原始属性，如 class/style/data-*） */
 function attrMapToString(map?: Record<string, string>): string {
@@ -372,6 +436,8 @@ export function exportHTML(scene: SceneGraph, head?: ExportHead, opts?: ExportOp
     ? `\n${scene.importedDoc.headHtml}\n`
     : '';
   const preludeTag = opts?.bridge ? `<script data-bc-import-prelude="1">${IMPORT_RUNTIME_PRELUDE}</script>\n` : '';
+  const jsAssetMap = scene.importedDoc?.jsAssetMap;
+  const assetRuntimeTag = jsAssetMap && Object.keys(jsAssetMap).length > 0 ? importAssetRuntimeScript(jsAssetMap) : '';
   const htmlAttrs = attrMapToString(scene.importedDoc?.htmlAttrs);
   const bodyAttrs = attrMapToString(scene.importedDoc?.bodyAttrs);
   const htmlLang = scene.importedDoc?.htmlAttrs?.lang || scene.importedDoc?.lang || 'zh-CN';
@@ -383,7 +449,7 @@ export function exportHTML(scene: SceneGraph, head?: ExportHead, opts?: ExportOp
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${titleTag}
-${descTag}${iconTag}${preludeTag}${importedHead}${styleHtml}</head>
+  ${descTag}${iconTag}${preludeTag}${assetRuntimeTag}${importedHead}${styleHtml}</head>
 <body${bodyAttrs}>
 ${bodyInner}
 ${bridgeTag}</body>

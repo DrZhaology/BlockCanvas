@@ -13,6 +13,7 @@ import * as projectFileApi from './projectFile';
 import { registerExportIpc } from './ipc/export';
 import { registerExtensionIpc, extRoot } from './ipc/extensions';
 import { registerProjectIpc } from './ipc/project';
+import { registerAssetSourceIpc } from './ipc/assetSources';
 import { registerHtmlImportIpc } from './ipc/htmlImport';
 import { registerUpdateIpc } from './ipc/update';
 import { registerDataIpc } from './ipc/data';
@@ -23,6 +24,7 @@ import { registerMediaIpc } from './ipc/media';
 import { probeCodec, codecAdvice } from './codecProbe';
 // v0.4.5：工程素材（保存时收集本地图片/视频进容器，打开时解包到缓存）
 import { resolveCachedAsset, resolveThumbPath } from './assets';
+import { registeredAssetResponse } from './assetRegistry';
 import { getLocalVersion, getAppStage, ulog } from './updater';
 import { flushTasksOnQuit } from './tasks';
 // v0.4.6：窗口改为无系统标题栏，菜单模板搬到 ./menu.ts（标题栏自绘，这里只负责快捷键）
@@ -94,7 +96,8 @@ function appIconPath(): string | null {
 
 // ============ 本地图片协议 ============
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'bc-img', privileges: { standard: true, secure: true } }
+  // supportFetchAPI/corsEnabled：v0.4.7 第 23 批 JS 资源桥要能在 iframe 里 fetch('bc-img://asset/…json')
+  { scheme: 'bc-img', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
 ]);
 
 // ============ 「双击 .bcproj 直接用 BlockCanvas 打开」 ============
@@ -376,6 +379,7 @@ ipcMain.handle('data:open-path', async (_evt, target: string) => {
 // v0.4.6（R6-4）：整块搬到 ipc/system.ts
 registerUpdateIpc();
   registerProjectIpc();
+  registerAssetSourceIpc();
   registerHtmlImportIpc();
 registerExportIpc();
 registerExtensionIpc();
@@ -438,7 +442,13 @@ app.whenReady().then(() => {
             });
           }
         }
-        const cached = resolveCachedAsset(decodeURIComponent(url.pathname));
+        const assetName = decodeURIComponent(url.pathname);
+        const cached = resolveCachedAsset(assetName);
+        if (!cached) {
+          // v0.4.7 第 23 批（方案 R）：html-inline / url 源按需读原文件或原地址（不复制进缓存）
+          const regResp = await registeredAssetResponse(assetName, request);
+          if (regResp) return regResp;
+        }
         if (!cached) return new Response(null, { status: 404 });
         const mime = mediaMimeOf(cached);
         const cors = {

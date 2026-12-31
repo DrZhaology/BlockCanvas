@@ -366,7 +366,8 @@ export function QuickHelper(props: Props) {
   };
 
   // —— 文字渐变 ——
-  const textGradCss = isGradient(eff.backgroundImage) && eff.WebkitTextFillColor === 'transparent'
+  // v0.4.7 第 23 批：除了 -webkit-text-fill-color: transparent，也认标准写法 color: transparent
+  const textGradCss = isGradient(eff.backgroundImage) && (eff.WebkitTextFillColor === 'transparent' || eff.color === 'transparent')
     ? (eff.backgroundImage as string)
     : '';
   const hasTextGrad = Boolean(textGradCss);

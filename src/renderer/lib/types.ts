@@ -304,6 +304,12 @@ export interface ProjectAssetRef {
   name: string;
   src: string;
   originalPath?: string;
+  /** v0.4.7 第 23 批（方案 R）：零复制引用 —— 含 data URI 的原文件 / 源地址 / 源类型 / hash */
+  inlineSourcePath?: string;
+  sourceKind?: 'file' | 'html-inline' | 'url' | 'global' | 'embedded';
+  sourceUrl?: string;
+  hash?: string;
+  mime?: string;
   bytes?: number;
   compressed?: boolean;
   /** v0.4.7 第 6 轮：这个素材来自「导入 HTML」（素材栏给特殊标记） */
@@ -323,6 +329,8 @@ export interface ProjectAssetRef {
  */
 export interface ImportedDoc {
   version: 1;
+  /** v0.4.7 第 23 批（#5）：JS 静态引用的本地资源路径 → bc-img://asset/<name> 映射（运行时 fetch/Image 桥用） */
+  jsAssetMap?: Record<string, string>;
   /** 来源文件名 / 原始路径（仅记录，便于排查） */
   sourceName?: string;
   originalPath?: string;
@@ -357,6 +365,8 @@ export interface SceneGraph {
   activePageId?: string;
   selectedId: string | null; // 当前选中元素（多选时的"主选中"，Ctrl+A/拷贝等以其为准）
   selectedIds: string[]; // 多选集合（阶段2：Ctrl+点击 / Ctrl+A / 拖框选中）
+  /** v0.4.7 第 23 批（方案 R）：ref = 项目素材只存源引用+指纹，.bcproj 不再内嵌素材字节；无 = 旧内嵌模式 */
+  assetMode?: 'ref' | 'embed';
   // 用户全局 CSS 文本（阶段3）：进导出 <style> 块末尾，可覆盖自动生成的样式类
   globalCss?: string;
   // 页面快速设置（阶段4・D 批）：可视化常用项，导出顺序：自动样式 → 快速设置 → 高级 CSS

@@ -314,7 +314,7 @@ export function EmbedDialog({ open, onClose, editId }: { open: boolean; onClose:
 
   return createPortal(
     <>
-      <div className="embed-dlg-scrim bc-mx-scrim" data-state={state} onClick={onClose} />
+      <div className="embed-dlg-scrim bc-mx-scrim" data-state={state} />
       <div className="embed-dlg bc-mx-dialog" data-state={state} role="dialog" aria-modal="true" aria-label="嵌入第三方应用">
         <div className="embed-dlg-head">
           <div className="embed-dlg-title">

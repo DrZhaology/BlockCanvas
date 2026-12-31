@@ -287,7 +287,7 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
 
   return (
     <div
-      className={'canvas-wrap' + (alt.altHover ? ' is-alt-mode' : '')}
+      className={'canvas-wrap' + (alt.altHover ? ' is-alt-mode' : '') + (importedDoc ? ' is-imported-wrap' : '')}
       style={wDrag ? { justifyContent: 'flex-start', paddingLeft: wDrag.padLeft, paddingRight: 0, paddingBottom: 24, paddingTop: 24 } : undefined}
       title="提示：Ctrl+点击 多选；空白/条纹处拖框批量选中（可拖出画布，靠边自动滚动）；Alt+点击 选中父级；Alt+贴边拖 改大小；Alt+按住文字左右拖 改字号；Alt+按住元素中间拖 移动；Ctrl+滚轮 缩放画布"
       onPointerDown={mq.onCanvasPointerDown}
@@ -315,7 +315,8 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
           // v0.4.6（R6-16）：画布至少撑到基准视口高度 ——
           // 短页面下 fixed 的 bottom:0 才有落点，也才看得见"整屏大概多长"。
           // CSS 里还有 min-height: 600px 兜底（viewportHeight 通常 900 会覆盖它）。
-          minHeight: viewportHeight,
+          // v0.4.7 第 23 批：HTML 导入项目的 iframe 视口 = 画布可用区（底部菜单栏之上），不再按内容/固定 900 长一截
+          ...(importedDoc ? { minHeight: 0, height: '100%' } : { minHeight: viewportHeight }),
           // 拖拽调宽时关掉过渡（否则 1:1 跟手会变成"追不上"）
           ...(wDrag ? { transition: 'none' } : undefined),
           // Alt 拖动时临时加长画布（松手归零）
