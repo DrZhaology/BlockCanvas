@@ -408,9 +408,6 @@ In one sentence: **using it yourself, modifying it for yourself, and websites yo
 To contribute code or documentation: read [Contributing](CONTRIBUTING.md) first — every commit must carry a **DCO sign-off** (`git commit -s`), which is a precondition for accepting external contributions (see [Contributor Licensing · CLA / DCO](./docs/长期规范/贡献者许可-CLA与DCO.md)).
 
 ---
- **This project is participating in the [Jiangsu OPC Innovation and Entrepreneurship Competition](https://www.opcjs.com/) Youth AI Hackathon special event.**
-
----
 ## 🔩 Project Statement
 This section always stays at the end of **README.md** (the Chinese README carries the canonical wording).
 

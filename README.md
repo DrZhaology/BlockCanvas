@@ -428,9 +428,6 @@ data/extensions/
 想给这个项目贡献代码或文档：先读 [参与贡献](CONTRIBUTING.md) —— 每条提交都要带 **DCO 签名**（`git commit -s`），这是本项目接受外部贡献的前提（规则说明见 [贡献者许可 · CLA / DCO](./docs/长期规范/贡献者许可-CLA与DCO.md)）。
 
 ---
- **此项目正在参加[江苏省OPC创新创业大赛](https://www.opcjs.com/)青少年AI黑客松专项活动** 
-
----
 ## 🔩 项目声明
 此段文本始终放在 **README.md** 最后
 
