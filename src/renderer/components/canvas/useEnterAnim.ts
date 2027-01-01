@@ -48,8 +48,11 @@ export function useEnterAnim(root: SceneElement, canvasRef: React.RefObject<HTML
           const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           el.animate(
             [
-              { opacity: 0, translate: '0 8px', scale: '0.985' },
-              { opacity: 1, translate: '0 0', scale: '1' }
+              // v0.4.7 第 23 批（用户："刚插入元素橙框偏移"）：
+              // 入场动画只淡入、不改 translate/scale —— 元素的矩形从第一帧起就是最终位置，
+              // 选中浮层（以及任何按 getBoundingClientRect 定位的覆盖层）不会再追着动画跑偏。
+              { opacity: 0 },
+              { opacity: 1 }
             ],
             { duration: reduced ? 1 : 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' }
           );

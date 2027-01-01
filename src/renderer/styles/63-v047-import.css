@@ -19,8 +19,8 @@
 .canvas.is-imported { background: #fff; }
 .canvas.is-imported .canvas-empty { display: none; }
 /* v0.4.7 第 23 批：选中框浮层（不碰元素边框/outline），橙色呼吸只动 opacity。
-   收尾：用户反馈「闪烁度不够、不显眼」→ 呼吸幅度加大（1 ↔ .18）、节奏加快（.9s）；
-   同时普通画布的选中框也统一用这一层（.is-fixed），元素自身 outline 让位，避免两层橙框错位。 */
+   用户反馈：闪烁太快 → 周期放慢到 2s；要大光晕、强显眼（接受 GPU 成本）；
+   第二次移入时淡出隐藏 → .is-hidden 用 opacity 过渡淡出（不是啪一下消失）。 */
 @keyframes bcImportSelPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 /* 用户明确要求：大光晕、极致显眼（接受 GPU 成本）。光晕单独一层、只动 opacity（不逐帧重绘阴影），
    但静态阴影本身就很大 → 亮度脉动时像一圈橙色大光在呼吸。 */
@@ -29,7 +29,7 @@
   position: absolute; z-index: 5; box-sizing: border-box; pointer-events: none;
   border: 2px solid #f97316;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .92);
-  animation: bcImportSelPulse .82s ease-in-out infinite;
+  animation: bcImportSelPulse 2s ease-in-out infinite;
   will-change: opacity;
 }
 .bc-sel-overlay.is-fixed { position: fixed; z-index: 88; }
@@ -40,17 +40,31 @@
     0 0 14px 5px rgba(249, 115, 22, .95),
     0 0 42px 16px rgba(249, 115, 22, .62),
     0 0 88px 32px rgba(249, 115, 22, .34);
-  animation: bcSelHaloPulse .82s ease-in-out infinite;
+  animation: bcSelHaloPulse 2s ease-in-out infinite;
   will-change: opacity;
 }
 .bc-sel-halo.is-fixed { position: fixed; z-index: 87; }
 html[data-bc-anim='lite'] .bc-sel-halo,
 html[data-bc-anim='lite'] .bc-sel-overlay.is-fixed { animation-duration: .01ms; }
+/* 淡出用「无动画的父层」做 opacity 过渡（子层的呼吸动画继续跑，但父层整体淡出）；
+   直接给带动画子层加 opacity:0 会瞬间消失，踩过。 */
+.bc-sel-fade { position: absolute; inset: 0; z-index: 4; pointer-events: none; transition: opacity .3s ease; }
+.bc-sel-fade.is-fixed { position: fixed; z-index: 87; }
+.bc-sel-fade.is-hidden { opacity: 0; }
+/* 淡出只 0.3s，属于功能性反馈：即使动画总督在 lite 档也保留 */
+html[data-bc-anim='lite'] .bc-sel-fade { transition-duration: .3s !important; }
+/* v0.4.7 第 23 批（用户："箭头太小；不要方形+白色箭头；要橙色大箭头"）
+   → 56px 纯橙色三角箭头（无圆角底、无白字），按方向旋转；带一圈橙色投影。 */
 .bc-sel-arrow {
-  position: absolute; z-index: 7; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
-  background: #f97316; color: #fff; font-size: 14px; line-height: 1; cursor: pointer;
-  display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  position: absolute; z-index: 7; width: 56px; height: 56px; padding: 0; border: 0;
+  -webkit-appearance: none; appearance: none; border-radius: 0; background: #f97316; color: transparent;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  filter: drop-shadow(0 0 10px rgba(249, 115, 22, .85));
+  cursor: pointer; transform-origin: 50% 50%; line-height: 0; font-size: 0;
 }
+.bc-sel-arrow[data-bc-sel-arrow='down'] { transform: rotate(180deg); }
+.bc-sel-arrow[data-bc-sel-arrow='left'] { transform: rotate(-90deg); }
+.bc-sel-arrow[data-bc-sel-arrow='right'] { transform: rotate(90deg); }
 .bc-sel-arrow:hover { background: #ea580c; }
 .bc-sel-arrow.is-fixed { position: fixed; z-index: 89; }
 body.bc-alt-down .bc-sel-overlay.is-fixed,

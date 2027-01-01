@@ -210,17 +210,20 @@ export function ImportedRuntime() {
   }, [selectedId, runScripts]);
 
   const r = overlay.rect;
-  const ov = r && !overlay.hidden && r.width > 0 && r.height > 0 ? r : null;
+  const ovBox = r && r.width > 0 && r.height > 0 ? r : null;
+  const ov = ovBox && !overlay.hidden ? ovBox : null;
   const vw = overlay.vw || 0;
   const vh = overlay.vh || 0;
-  const arrows: { key: string; label: string; style: React.CSSProperties }[] = [];
+  const ARROW_W = 56;
+  const ARROW_HALF = ARROW_W / 2;
+  const arrows: { key: string; dir: string; style: React.CSSProperties }[] = [];
   if (ov && vw && vh) {
-    const cx = Math.max(24, Math.min(vw - 24, ov.left + ov.width / 2));
-    const cy = Math.max(24, Math.min(vh - 24, ov.top + ov.height / 2));
-    if (ov.top + ov.height < 0 || ov.top < 0) arrows.push({ key: 'up', label: '↑', style: { left: cx - 14, top: 8 } });
-    if (ov.top > vh || ov.top + ov.height > vh) arrows.push({ key: 'down', label: '↓', style: { left: cx - 14, top: vh - 36 } });
-    if (ov.left + ov.width < 0 || ov.left < 0) arrows.push({ key: 'left', label: '←', style: { left: 8, top: cy - 14 } });
-    if (ov.left > vw || ov.left + ov.width > vw) arrows.push({ key: 'right', label: '→', style: { left: vw - 36, top: cy - 14 } });
+    const cx = Math.max(8 + ARROW_HALF, Math.min(vw - 8 - ARROW_HALF, ov.left + ov.width / 2));
+    const cy = Math.max(8 + ARROW_HALF, Math.min(vh - 8 - ARROW_HALF, ov.top + ov.height / 2));
+    if (ov.top + ov.height < 0 || ov.top < 0) arrows.push({ key: 'up', dir: 'up', style: { left: cx - ARROW_HALF, top: 8 } });
+    if (ov.top > vh || ov.top + ov.height > vh) arrows.push({ key: 'down', dir: 'down', style: { left: cx - ARROW_HALF, top: vh - 8 - ARROW_W } });
+    if (ov.left + ov.width < 0 || ov.left < 0) arrows.push({ key: 'left', dir: 'left', style: { left: 8, top: cy - ARROW_HALF } });
+    if (ov.left > vw || ov.left + ov.width > vw) arrows.push({ key: 'right', dir: 'right', style: { left: vw - 8 - ARROW_W, top: cy - ARROW_HALF } });
   }
   const scrollToSelected = () => {
     if (runRef.current) { post({ type: 'scrollTo', id: selectedIdRef.current }); return; }
@@ -251,14 +254,14 @@ export function ImportedRuntime() {
           }
         }}
       />
-      {ov && (
-        <>
-          <div className="bc-sel-halo" style={{ left: ov.left, top: ov.top, width: ov.width, height: ov.height }} />
-          <div className="bc-sel-overlay" data-import-sel="1" style={{ left: ov.left, top: ov.top, width: ov.width, height: ov.height }} />
-        </>
+      {ovBox && (
+        <div className={'bc-sel-fade' + (overlay.hidden ? ' is-hidden' : '')}>
+          <div className={'bc-sel-halo' + (overlay.hidden ? ' is-hidden' : '')} style={{ left: ovBox.left, top: ovBox.top, width: ovBox.width, height: ovBox.height }} />
+          <div className={'bc-sel-overlay' + (overlay.hidden ? ' is-hidden' : '')} data-import-sel="1" style={{ left: ovBox.left, top: ovBox.top, width: ovBox.width, height: ovBox.height }} />
+        </div>
       )}
       {arrows.map((a) => (
-        <button key={a.key} type="button" className="bc-sel-arrow" style={a.style} title="选中元素在视口外，点击滚动定位" onClick={scrollToSelected}>{a.label}</button>
+        <button key={a.key} type="button" className="bc-sel-arrow" data-bc-sel-arrow={a.dir} style={a.style} title="选中元素在视口外，点击滚动定位" aria-label="选中元素在视口外，点击滚动定位" onClick={scrollToSelected} />
       ))}
       <span className="bc-imported-badge" aria-hidden="true">
         HTML 导入 · {runScripts ? '实时渲染' : '脚本已关 · 静态'}

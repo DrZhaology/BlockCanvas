@@ -16,10 +16,13 @@ import { useSelGlow } from './useSelGlow';
 
 const AUTO_HIDE_KEY = 'bc-import-sel-autohide';
 const HIDE_MARGIN = 50;
+/** 越界大箭头边长（与 63 号分片的 .bc-sel-arrow 一致） */
+const ARROW_SIZE = 56;
+const ARROW_HALF = ARROW_SIZE / 2;
 
 interface Frame { key: string; x: number; y: number; w: number; h: number }
 interface Clip { left: number; top: number; right: number; bottom: number }
-interface Arrow { key: string; dir: string; label: string; x: number; y: number }
+interface Arrow { key: string; dir: string; x: number; y: number }
 
 export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   selectedIds: string[];
@@ -158,12 +161,12 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   if (clip) {
     for (const f of frames) {
       if (hiddenRef.current.has(f.key)) continue;
-      const cx = Math.max(clip.left + 14, Math.min(clip.right - 14, f.x + f.w / 2));
-      const cy = Math.max(clip.top + 14, Math.min(clip.bottom - 14, f.y + f.h / 2));
-      if (f.y < clip.top) arrows.push({ key: f.key + ':up', dir: 'up', label: '↑', x: cx - 14, y: clip.top });
-      if (f.y + f.h > clip.bottom) arrows.push({ key: f.key + ':down', dir: 'down', label: '↓', x: cx - 14, y: clip.bottom - 28 });
-      if (f.x < clip.left) arrows.push({ key: f.key + ':left', dir: 'left', label: '←', x: clip.left, y: cy - 14 });
-      if (f.x + f.w > clip.right) arrows.push({ key: f.key + ':right', dir: 'right', label: '→', x: clip.right - 28, y: cy - 14 });
+      const cx = Math.max(clip.left + ARROW_HALF, Math.min(clip.right - ARROW_HALF, f.x + f.w / 2));
+      const cy = Math.max(clip.top + ARROW_HALF, Math.min(clip.bottom - ARROW_HALF, f.y + f.h / 2));
+      if (f.y < clip.top) arrows.push({ key: f.key + ':up', dir: 'up', x: cx - ARROW_HALF, y: clip.top });
+      if (f.y + f.h > clip.bottom) arrows.push({ key: f.key + ':down', dir: 'down', x: cx - ARROW_HALF, y: clip.bottom - ARROW_SIZE });
+      if (f.x < clip.left) arrows.push({ key: f.key + ':left', dir: 'left', x: clip.left, y: cy - ARROW_HALF });
+      if (f.x + f.w > clip.right) arrows.push({ key: f.key + ':right', dir: 'right', x: clip.right - ARROW_SIZE, y: cy - ARROW_HALF });
     }
   }
 
@@ -175,22 +178,27 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   const seln = selectedIds.length <= 5 ? '1' : '0';
   return (
     <>
-      {frames.map((r) => (hiddenRef.current.has(r.key) ? null : (
+      {frames.map((r) => {
+        const hiddenNow = hiddenRef.current.has(r.key);
+        return (
         <Fragment key={'bcsel:' + r.key}>
-          {seln === '1' && (
+          <div className={'bc-sel-fade is-fixed' + (hiddenNow ? ' is-hidden' : '')}>
+            {seln === '1' && (
+              <div
+                className={'bc-sel-halo is-fixed' + (hiddenNow ? ' is-hidden' : '')}
+                style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
+              />
+            )}
             <div
-              className="bc-sel-halo is-fixed"
+              className={'bc-sel-overlay is-fixed' + (hiddenNow ? ' is-hidden' : '')}
+              data-bc-normal-sel={r.key}
+              data-bc-seln={seln}
               style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
             />
-          )}
-          <div
-            className="bc-sel-overlay is-fixed"
-            data-bc-normal-sel={r.key}
-            data-bc-seln={seln}
-            style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-          />
+          </div>
         </Fragment>
-      )))}
+        );
+      })}
       {arrows.map((a) => (
         <button
           key={'bcsel-arrow:' + a.key}
@@ -199,8 +207,9 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
           data-bc-sel-arrow={a.dir}
           style={{ left: a.x, top: a.y }}
           title="选中元素在可视区外，点击滚动回它"
+          aria-label="选中元素在可视区外，点击滚动回它"
           onClick={() => scrollToSelected(a.key.slice(0, a.key.lastIndexOf(':')))}
-        >{a.label}</button>
+        />
       ))}
     </>
   );

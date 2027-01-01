@@ -211,11 +211,11 @@ async function main() {
   }, h1Id);
   check('⑦ 选中框只在父层画一层（元素自身 outline 关掉，没有旧光圈层）', selInfo.framed === '1' && selInfo.elOutline === 'none' && selInfo.glowOld === 0, JSON.stringify(selInfo));
   check('⑦ 浮层与元素矩形重合（≤2px 偏差）', selInfo.dx <= 2 && selInfo.dy <= 2 && selInfo.dw <= 2 && selInfo.dh <= 2, JSON.stringify(selInfo));
-  check('⑦ 橙色呼吸动画更快/更明显，并带大光晕层', selInfo.anim === 'bcImportSelPulse' && selInfo.border === 'rgb(249, 115, 22)' && selInfo.dur === '0.82s' && selInfo.halo === 1 && /88px/.test(selInfo.haloShadow), JSON.stringify(selInfo));
+  check('⑦ 橙色呼吸放慢到 2 秒一轮，并带大光晕层', selInfo.anim === 'bcImportSelPulse' && selInfo.border === 'rgb(249, 115, 22)' && selInfo.dur === '2s' && selInfo.halo === 1 && /88px/.test(selInfo.haloShadow), JSON.stringify(selInfo));
   const hideFlow = await win.evaluate(async (id) => {
     const el = document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]');
     const r = el.getBoundingClientRect();
-    const cnt = () => document.querySelectorAll('.bc-sel-overlay.is-fixed').length;
+    const cnt = () => document.querySelectorAll('.bc-sel-overlay.is-fixed:not(.is-hidden)').length;
     const before = cnt();
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
     await new Promise((r2) => setTimeout(r2, 80));
@@ -226,12 +226,17 @@ async function main() {
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
     await new Promise((r2) => setTimeout(r2, 80));
     const secondInside = cnt();
+    const fadeEl = document.querySelector('.bc-sel-fade.is-fixed');
+    const opacityMid = fadeEl ? parseFloat(getComputedStyle(fadeEl).opacity) : 0;
+    await new Promise((r2) => setTimeout(r2, 320));
+    const opacityEnd = fadeEl ? parseFloat(getComputedStyle(fadeEl).opacity) : 0;
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left - 120, clientY: r.top - 80, bubbles: true }));
     await new Promise((r2) => setTimeout(r2, 80));
-    return { before, insideStill, outside, secondInside, after: cnt() };
+    return { before, insideStill, outside, secondInside, opacityMid, opacityEnd, after: cnt() };
   }, h1Id);
-  check('⑦ 刚选中时鼠标在元素上不隐藏；离开一次后再进来才隐藏；离开外扩 50px 才恢复',
-    hideFlow.before === 1 && hideFlow.insideStill === 1 && hideFlow.outside === 1 && hideFlow.secondInside === 0 && hideFlow.after === 1, JSON.stringify(hideFlow));
+  check('⑦ 刚选中时鼠标在元素上不隐藏；离开一次后再进来才隐藏（淡出），离开外扩 50px 才恢复',
+    hideFlow.before === 1 && hideFlow.insideStill === 1 && hideFlow.outside === 1 && hideFlow.secondInside === 0
+      && hideFlow.opacityMid > 0.01 && hideFlow.opacityEnd < 0.05 && hideFlow.after === 1, JSON.stringify(hideFlow));
 
   // ⑦b 新插入元素的入场动画（translate/scale 200ms）期间，浮层必须逐帧跟着元素，不能停在起始位置
   const fresh = await win.evaluate(async () => {
@@ -258,6 +263,18 @@ async function main() {
   });
   check('⑦b 刚插入元素在入场动画期间选中框仍逐帧重合（不再偏移）',
     fresh.sawRunning && fresh.best?.newAttr === '1' && fresh.best?.framed === '1' && fresh.best.diff <= 1, JSON.stringify(fresh));
+
+  // ⑦c 越界箭头：纯橙色大三角（56px），不是圆角方块+白色字符
+  await win.evaluate((id) => { window.__sceneStore.getState().updateStyle(id, { height: '1400px' }); }, fresh.id);
+  await sleep(350);
+  const arrowInfo = await win.evaluate(() => {
+    const b = document.querySelector(".bc-sel-arrow[data-bc-sel-arrow='down']");
+    if (!b) return { has: false };
+    const st = getComputedStyle(b);
+    return { has: true, w: st.width, h: st.height, bg: st.backgroundColor, text: (b.textContent || '').trim(), radius: st.borderRadius, clip: st.clipPath };
+  });
+  check('⑦c 越界箭头是 56px 纯橙色大三角（无白色字符/方块）',
+    arrowInfo.has && arrowInfo.w === '56px' && arrowInfo.h === '56px' && arrowInfo.bg === 'rgb(249, 115, 22)' && arrowInfo.text === '' && arrowInfo.radius === '0px' && /polygon/.test(arrowInfo.clip || ''), JSON.stringify(arrowInfo));
 
   check('无 page 错误', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n===== 第 23 批收尾探针：${pass}/${pass + fail} 通过 =====`);
