@@ -14,6 +14,7 @@ import { useScene, findNode, findParent } from '@store/sceneStore';
 import { exportHTML } from '@lib/exporter';
 import { useRunScripts } from '@lib/runScripts';
 import { applyImportedPatch } from '@lib/importedMorph';
+import { SelArrowIcon } from './SelArrowIcon';
 
 const SANDBOX_RUN = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-presentation';
 const SANDBOX_OFF = 'allow-same-origin allow-forms allow-popups allow-modals';
@@ -218,12 +219,16 @@ export function ImportedRuntime() {
   const ARROW_HALF = ARROW_W / 2;
   const arrows: { key: string; dir: string; style: React.CSSProperties }[] = [];
   if (ov && vw && vh) {
-    const cx = Math.max(8 + ARROW_HALF, Math.min(vw - 8 - ARROW_HALF, ov.left + ov.width / 2));
-    const cy = Math.max(8 + ARROW_HALF, Math.min(vh - 8 - ARROW_HALF, ov.top + ov.height / 2));
-    if (ov.top + ov.height < 0 || ov.top < 0) arrows.push({ key: 'up', dir: 'up', style: { left: cx - ARROW_HALF, top: 8 } });
-    if (ov.top > vh || ov.top + ov.height > vh) arrows.push({ key: 'down', dir: 'down', style: { left: cx - ARROW_HALF, top: vh - 8 - ARROW_W } });
-    if (ov.left + ov.width < 0 || ov.left < 0) arrows.push({ key: 'left', dir: 'left', style: { left: 8, top: cy - ARROW_HALF } });
-    if (ov.left > vw || ov.left + ov.width > vw) arrows.push({ key: 'right', dir: 'right', style: { left: vw - 8 - ARROW_W, top: cy - ARROW_HALF } });
+    // 同普通画布：看元素中心点落在视口的哪一侧，同一轴最多一个箭头；
+    // 比视口还长的元素中心在视口内 → 不画箭头（不再上下各出现一个）。
+    const midX = ov.left + ov.width / 2;
+    const midY = ov.top + ov.height / 2;
+    const cx = Math.max(8 + ARROW_HALF, Math.min(vw - 8 - ARROW_HALF, midX));
+    const cy = Math.max(8 + ARROW_HALF, Math.min(vh - 8 - ARROW_HALF, midY));
+    if (midY < 0) arrows.push({ key: 'up', dir: 'up', style: { left: cx - ARROW_HALF, top: 8 } });
+    else if (midY > vh) arrows.push({ key: 'down', dir: 'down', style: { left: cx - ARROW_HALF, top: vh - 8 - ARROW_W } });
+    if (midX < 0) arrows.push({ key: 'left', dir: 'left', style: { left: 8, top: cy - ARROW_HALF } });
+    else if (midX > vw) arrows.push({ key: 'right', dir: 'right', style: { left: vw - 8 - ARROW_W, top: cy - ARROW_HALF } });
   }
   const edgeDirs = [...new Set(arrows.map((a) => a.dir))];
   const scrollToSelected = () => {
@@ -273,7 +278,7 @@ export function ImportedRuntime() {
         />
       ))}
       {arrows.map((a) => (
-        <button key={a.key} type="button" className="bc-sel-arrow" data-bc-sel-arrow={a.dir} style={a.style} title="选中元素在视口外，点击滚动定位" aria-label="选中元素在视口外，点击滚动定位" onClick={scrollToSelected}>↑</button>
+        <button key={a.key} type="button" className="bc-sel-arrow" data-bc-sel-arrow={a.dir} style={a.style} title="选中元素在视口外，点击滚动定位" aria-label="选中元素在视口外，点击滚动定位" onClick={scrollToSelected}><SelArrowIcon /></button>
       ))}
       <span className="bc-imported-badge" aria-hidden="true">
         HTML 导入 · {runScripts ? '实时渲染' : '脚本已关 · 静态'}

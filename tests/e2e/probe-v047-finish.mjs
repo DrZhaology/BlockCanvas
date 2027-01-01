@@ -266,22 +266,55 @@ async function main() {
   check('⑦b 刚插入元素在入场动画期间选中框仍逐帧重合（不再偏移）',
     fresh.sawRunning && fresh.best?.newAttr === '1' && fresh.best?.framed === '1' && fresh.best.diff <= 1, JSON.stringify(fresh));
 
-  // ⑦c 越界箭头：纯橙色大三角（56px），不是圆角方块+白色字符
-  await win.evaluate((id) => { window.__sceneStore.getState().updateStyle(id, { height: '1400px' }); }, fresh.id);
-  await sleep(350);
+  // ⑦c 越界箭头：纯橙色 SVG「↑」造型（64px），不是字体字符
+  await win.evaluate((id) => {
+    window.__sceneStore.getState().updateStyle(id, { height: '2000px' });
+    document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]')?.scrollIntoView({ block: 'start' });
+  }, fresh.id);
+  await sleep(400);
   const arrowInfo = await win.evaluate(() => {
     const b = document.querySelector(".bc-sel-arrow[data-bc-sel-arrow='down']");
     if (!b) return { has: false };
     const st = getComputedStyle(b);
     const e = document.querySelector(".bc-sel-edge[data-bc-sel-edge='down']");
     const es = e ? getComputedStyle(e) : null;
+    const svg = b.querySelector('svg');
+    const path = b.querySelector('svg path');
     return { has: true, w: st.width, h: st.height, bg: st.backgroundColor, color: st.color, text: (b.textContent || '').trim(), radius: st.borderRadius, clip: st.clipPath,
+      svg: Boolean(svg), svgW: svg ? getComputedStyle(svg).width : '', svgH: svg ? getComputedStyle(svg).height : '',
+      path: path?.getAttribute('d') || '', stroke: path ? getComputedStyle(path).stroke : '', strokeW: path?.getAttribute('stroke-width') || '',
       edge: Boolean(e), edgeH: es?.height || '', edgeShadow: es?.boxShadow || '' };
   });
-  check('⑦c 越界箭头是 64px 纯橙色「↑」字符（无方块/白字），同侧边缘有闪烁橙色光晕',
+  check('⑦c 越界箭头是 64px 纯橙色 SVG「↑」（无字体字符/方块），同侧边缘有闪烁橙色光晕',
     arrowInfo.has && arrowInfo.w === '64px' && arrowInfo.h === '64px' && /rgba\(0, 0, 0, 0\)/.test(arrowInfo.bg) && arrowInfo.color === 'rgb(249, 115, 22)'
-      && arrowInfo.text === '↑' && arrowInfo.radius === '0px' && arrowInfo.clip === 'none'
+      && arrowInfo.text === '' && arrowInfo.radius === '0px' && arrowInfo.clip === 'none'
+      && arrowInfo.svg && arrowInfo.svgW === '64px' && arrowInfo.svgH === '64px'
+      && /M32 54V10/.test(arrowInfo.path) && arrowInfo.stroke === 'rgb(249, 115, 22)' && arrowInfo.strokeW === '8'
       && arrowInfo.edge && arrowInfo.edgeH === '6px' && /42px/.test(arrowInfo.edgeShadow), JSON.stringify(arrowInfo));
+
+  // ⑦d 比视口还长的元素：中心在视口内 → 上下不再各画一个箭头（同一轴最多一个），越界边光晕也不出现
+  await win.evaluate((id) => { window.__sceneStore.getState().updateStyle(id, { height: '4000px' }); }, fresh.id);
+  await sleep(250); // 等新高度渲染完成，再按 4000px 的高度居中滚动
+  await win.evaluate((id) => {
+    document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]')?.scrollIntoView({ block: 'center' });
+  }, fresh.id);
+  await sleep(500);
+  const tallFlow = await win.evaluate((id) => {
+    const el = document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]');
+    if (!el) return { has: false };
+    const er = el.getBoundingClientRect();
+    const wrap = document.querySelector('.canvas-wrap').getBoundingClientRect();
+    const count = (sel) => document.querySelectorAll(sel).length;
+    return {
+      has: true, h: er.height, wrapH: wrap.height, spansTop: er.top < wrap.top, spansBottom: er.bottom > wrap.bottom,
+      midInside: (er.top + er.height / 2) > wrap.top && (er.top + er.height / 2) < wrap.bottom,
+      up: count(".bc-sel-arrow[data-bc-sel-arrow='up']"), down: count(".bc-sel-arrow[data-bc-sel-arrow='down']"),
+      edgeUp: count(".bc-sel-edge[data-bc-sel-edge='up']"), edgeDown: count(".bc-sel-edge[data-bc-sel-edge='down']")
+    };
+  }, fresh.id);
+  check('⑦d 比视口还长的元素中心在视口内时，上下不再同时出现箭头与边光晕',
+    tallFlow.has && tallFlow.spansTop && tallFlow.spansBottom && tallFlow.midInside
+      && tallFlow.up === 0 && tallFlow.down === 0 && tallFlow.edgeUp === 0 && tallFlow.edgeDown === 0, JSON.stringify(tallFlow));
 
   check('无 page 错误', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n===== 第 23 批收尾探针：${pass}/${pass + fail} 通过 =====`);

@@ -13,6 +13,7 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useInlineSel } from './useInlineSel';
 import { useSelGlow } from './useSelGlow';
+import { SelArrowIcon } from './SelArrowIcon';
 
 const AUTO_HIDE_KEY = 'bc-import-sel-autohide';
 const HIDE_MARGIN = 50;
@@ -161,12 +162,17 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   if (clip) {
     for (const f of frames) {
       if (hiddenRef.current.has(f.key)) continue;
-      const cx = Math.max(clip.left + ARROW_HALF, Math.min(clip.right - ARROW_HALF, f.x + f.w / 2));
-      const cy = Math.max(clip.top + ARROW_HALF, Math.min(clip.bottom - ARROW_HALF, f.y + f.h / 2));
-      if (f.y < clip.top) arrows.push({ key: f.key + ':up', dir: 'up', x: cx - ARROW_HALF, y: clip.top });
-      if (f.y + f.h > clip.bottom) arrows.push({ key: f.key + ':down', dir: 'down', x: cx - ARROW_HALF, y: clip.bottom - ARROW_SIZE });
-      if (f.x < clip.left) arrows.push({ key: f.key + ':left', dir: 'left', x: clip.left, y: cy - ARROW_HALF });
-      if (f.x + f.w > clip.right) arrows.push({ key: f.key + ':right', dir: 'right', x: clip.right - ARROW_SIZE, y: cy - ARROW_HALF });
+      // 用户反馈（v0.4.7）：一个比视口还长的元素，上下两边都会越界 → 以前上下各画一个箭头。
+      // 现在改看元素「中心点」落在视口哪一侧：同一轴最多一个箭头；元素中心已在视口内
+      // （长元素横跨整个视口）就不画箭头，避免上下同时出现两个做同一件事的箭头。
+      const midX = f.x + f.w / 2;
+      const midY = f.y + f.h / 2;
+      const cx = Math.max(clip.left + ARROW_HALF, Math.min(clip.right - ARROW_HALF, midX));
+      const cy = Math.max(clip.top + ARROW_HALF, Math.min(clip.bottom - ARROW_HALF, midY));
+      if (midY < clip.top) arrows.push({ key: f.key + ':up', dir: 'up', x: cx - ARROW_HALF, y: clip.top });
+      else if (midY > clip.bottom) arrows.push({ key: f.key + ':down', dir: 'down', x: cx - ARROW_HALF, y: clip.bottom - ARROW_SIZE });
+      if (midX < clip.left) arrows.push({ key: f.key + ':left', dir: 'left', x: clip.left, y: cy - ARROW_HALF });
+      else if (midX > clip.right) arrows.push({ key: f.key + ':right', dir: 'right', x: clip.right - ARROW_SIZE, y: cy - ARROW_HALF });
     }
   }
 
@@ -219,7 +225,7 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
           title="选中元素在可视区外，点击滚动回它"
           aria-label="选中元素在可视区外，点击滚动回它"
           onClick={() => scrollToSelected(a.key.slice(0, a.key.lastIndexOf(':')))}
-        >↑</button>
+        ><SelArrowIcon /></button>
       ))}
     </>
   );

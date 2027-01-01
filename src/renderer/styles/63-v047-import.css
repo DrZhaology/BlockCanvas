@@ -55,16 +55,15 @@ html[data-bc-anim='lite'] .bc-sel-overlay.is-fixed { animation-duration: .01ms; 
 .bc-sel-fade.is-hidden { opacity: 0; }
 /* 淡出只 0.3s，属于功能性反馈：即使动画总督在 lite 档也保留 */
 html[data-bc-anim='lite'] .bc-sel-fade { transition-duration: .3s !important; }
-/* v0.4.7 第 23 批（用户："做成“↑”这个样子的样式"）
-   → 64px 纯橙色「↑」字符箭头（无圆角底、无白底/白字），按方向旋转；带橙色投影。 */
+/* v0.4.7 第 23 批（用户："做成“↑”这个样子的样式；不要用字符，改成 SVG"）
+   → 64px 纯橙色「↑」造型 SVG（竖杆 + 人字形箭头），按方向旋转；带橙色投影。 */
 .bc-sel-arrow {
   position: absolute; z-index: 7; width: 64px; height: 64px; padding: 0; border: 0;
   -webkit-appearance: none; appearance: none; border-radius: 0; background: transparent; color: #f97316;
   display: grid; place-items: center; cursor: pointer; transform-origin: 50% 50%;
-  font-family: "Segoe UI Symbol", "Arial Unicode MS", "Noto Sans Symbols 2", sans-serif;
-  font-size: 56px; line-height: 1; font-weight: 900;
   filter: drop-shadow(0 0 10px rgba(249, 115, 22, .9)) drop-shadow(0 0 22px rgba(249, 115, 22, .55));
 }
+.bc-sel-arrow svg { display: block; width: 64px; height: 64px; }
 .bc-sel-arrow[data-bc-sel-arrow='down'] { transform: rotate(180deg); }
 .bc-sel-arrow[data-bc-sel-arrow='left'] { transform: rotate(-90deg); }
 .bc-sel-arrow[data-bc-sel-arrow='right'] { transform: rotate(90deg); }
