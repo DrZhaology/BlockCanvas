@@ -58,6 +58,8 @@ export function ProjectsCenter(props: {
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   /** v0.4.7 第 23 批收尾：项目卡片封面 = 网页最上部缩略图（按工程路径缓存） */
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  /** 正在生成缩略图的工程（卡片上给一个「生成缩略图…」状态，避免用户以为缩略图功能没生效） */
+  const [thumbPending, setThumbPending] = useState<Record<string, boolean>>({});
 
   // 查看某个项目专属的快照抽屉
   const [selectedProjectForBackups, setSelectedProjectForBackups] = useState<ProjectFileInfo | null>(null);
@@ -234,7 +236,12 @@ export function ProjectsCenter(props: {
   useEffect(() => {
     let cancelled = false;
     const list = projects.filter((p) => !p.missing);
-    if (list.length === 0) { setThumbs({}); return; }
+    if (list.length === 0) { setThumbs({}); setThumbPending({}); return; }
+    setThumbPending((prev) => {
+      const next = { ...prev };
+      for (const p of list) next[p.filePath] = true;
+      return next;
+    });
     const queue = [...list];
     const one = async (p: ProjectFileInfo) => {
       try {
@@ -249,12 +256,16 @@ export function ProjectsCenter(props: {
         const pages = collectPages(src.scene as never);
         const page = pages[0];
         const firstScene = { ...src.scene, root: page?.root ?? src.scene.root };
+        // 空工程没有可渲染的网页内容 → 保持文件图标，不生成一张纯白缩略图（看起来像没出图）
+        if (!Array.isArray((firstScene.root as { children?: unknown[] } | undefined)?.children) || ((firstScene.root as { children?: unknown[] }).children?.length ?? 0) === 0) return;
         const html = exportHTML(firstScene as never, { title: page?.title || p.name || src.name || '' }).html;
         const made = await window.bc.makeProjectThumb?.({ filePath: p.filePath, html });
         if (!cancelled && made?.ok && made.dataUrl) {
           setThumbs((prev) => ({ ...prev, [p.filePath]: made.dataUrl! }));
         }
-      } catch { /* 单个工程失败保留图标 */ }
+      } catch { /* 单个工程失败保留图标 */ } finally {
+        if (!cancelled) setThumbPending((prev) => (prev[p.filePath] ? { ...prev, [p.filePath]: false } : prev));
+      }
     };
     const worker = async () => {
       while (queue.length > 0) {
@@ -263,7 +274,8 @@ export function ProjectsCenter(props: {
         await one(p);
       }
     };
-    void Promise.all([worker(), worker()]);
+    // 3 个并发：5 个工程约 2~3 秒全部出图；离屏窗口串行渲染（主进程队列）不会抢内存
+    void Promise.all([worker(), worker(), worker()]);
     return () => { cancelled = true; };
   }, [projects]);
 
@@ -533,7 +545,9 @@ export function ProjectsCenter(props: {
                 <div className={'pc-card-cover' + (thumbs[p.filePath] ? ' has-thumb' : '')}>
                   {thumbs[p.filePath]
                     ? <img className="pc-cover-thumb" src={thumbs[p.filePath]} alt={`${p.name} 网页顶部缩略图`} draggable={false} />
-                    : <span className="pc-cover-icon"><Icon name="file" size={34} /></span>}
+                    : thumbPending[p.filePath]
+                      ? <span className="pc-cover-pending">生成缩略图…</span>
+                      : <span className="pc-cover-icon"><Icon name="file" size={34} /></span>}
                   <span className="pc-cover-badge">{p.elementCount ?? 1} 元素</span>
                 </div>
 

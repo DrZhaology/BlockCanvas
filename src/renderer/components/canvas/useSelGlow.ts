@@ -25,6 +25,24 @@ export function useSelGlow(
     if (selectedIds.length === 0 || selectedIds.length > 5) { setRects([]); return; }
     let alive = true;
     const pick = (id: string) => document.querySelector<HTMLElement>(`.canvas [data-bc-id="${CSS.escape(id)}"]`);
+    let followRaf = 0;
+    let mo: MutationObserver | null = null;
+    const isAnimating = (): boolean => {
+      for (const id of selectedIds) {
+        const el = pick(id);
+        if (!el) continue;
+        if (el.getAttribute('data-bc-new') === '1') return true;
+        try {
+          const anims = el.getAnimations?.() || [];
+          for (const a of anims) {
+            if (a.playState !== 'running') continue;
+            const end = Number((a.effect as KeyframeEffect | null)?.getComputedTiming?.().endTime);
+            if (Number.isFinite(end) && end < 5000) return true;
+          }
+        } catch { /* ignore */ }
+      }
+      return false;
+    };
     const measure = () => {
       if (!alive) return;
       const out: SelGlowRect[] = [];
@@ -44,6 +62,26 @@ export function useSelGlow(
     measure();
     // 类名样式（尺寸可能来自自动类规则）落地后再量一次
     const raf = requestAnimationFrame(measure);
+    // v0.4.7 第 23 批（用户："刚插入元素橙框偏移"）：
+    // 新元素有 translate/scale 入场动画（200ms，WAAPI），getBoundingClientRect 会随 transform 变化，
+    // 但 ResizeObserver 不会因此触发 → 浮层停在动画起始位置。这里在动画期间逐帧跟量，动画结束立即停。
+    const follow = () => {
+      followRaf = 0;
+      if (!alive) return;
+      measure();
+      if (isAnimating()) followRaf = requestAnimationFrame(follow);
+    };
+    const startFollow = () => { if (!alive || followRaf) return; followRaf = requestAnimationFrame(follow); };
+    followRaf = requestAnimationFrame(follow);
+    // 新元素标记由 useEnterAnim 在下一帧才写上（子组件 effect 先于父组件 effect 执行）→
+    // 用 MutationObserver 等 data-bc-new 出现时再启动逐帧跟随。
+    try {
+      mo = new MutationObserver(startFollow);
+      for (const id of selectedIds) {
+        const el = pick(id);
+        if (el) mo.observe(el, { attributes: true, attributeFilter: ['data-bc-new'] });
+      }
+    } catch { /* ignore */ }
     // 元素尺寸变化（改宽度、换图、字体回流）也要跟 —— 否则发光框会停在旧位置
     let ro: ResizeObserver | null = null;
     try {
@@ -56,6 +94,8 @@ export function useSelGlow(
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(followRaf);
+      mo?.disconnect();
       ro?.disconnect();
       window.removeEventListener('scroll', onMove, true);
       window.removeEventListener('resize', onMove);

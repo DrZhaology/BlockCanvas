@@ -21,16 +21,31 @@
 /* v0.4.7 第 23 批：选中框浮层（不碰元素边框/outline），橙色呼吸只动 opacity。
    收尾：用户反馈「闪烁度不够、不显眼」→ 呼吸幅度加大（1 ↔ .18）、节奏加快（.9s）；
    同时普通画布的选中框也统一用这一层（.is-fixed），元素自身 outline 让位，避免两层橙框错位。 */
-@keyframes bcImportSelPulse { 0%, 100% { opacity: 1; } 50% { opacity: .18; } }
+@keyframes bcImportSelPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* 用户明确要求：大光晕、极致显眼（接受 GPU 成本）。光晕单独一层、只动 opacity（不逐帧重绘阴影），
+   但静态阴影本身就很大 → 亮度脉动时像一圈橙色大光在呼吸。 */
+@keyframes bcSelHaloPulse { 0%, 100% { opacity: 1; } 50% { opacity: .06; } }
 .bc-sel-overlay {
   position: absolute; z-index: 5; box-sizing: border-box; pointer-events: none;
   border: 2px solid #f97316;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .92);
-  animation: bcImportSelPulse .9s ease-in-out infinite;
+  animation: bcImportSelPulse .82s ease-in-out infinite;
   will-change: opacity;
 }
 .bc-sel-overlay.is-fixed { position: fixed; z-index: 88; }
 .bc-sel-overlay[data-bc-seln='0'] { animation: none; }
+.bc-sel-halo {
+  position: absolute; z-index: 4; pointer-events: none; border-radius: 2px;
+  box-shadow:
+    0 0 14px 5px rgba(249, 115, 22, .95),
+    0 0 42px 16px rgba(249, 115, 22, .62),
+    0 0 88px 32px rgba(249, 115, 22, .34);
+  animation: bcSelHaloPulse .82s ease-in-out infinite;
+  will-change: opacity;
+}
+.bc-sel-halo.is-fixed { position: fixed; z-index: 87; }
+html[data-bc-anim='lite'] .bc-sel-halo,
+html[data-bc-anim='lite'] .bc-sel-overlay.is-fixed { animation-duration: .01ms; }
 .bc-sel-arrow {
   position: absolute; z-index: 7; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
   background: #f97316; color: #fff; font-size: 14px; line-height: 1; cursor: pointer;
@@ -39,9 +54,11 @@
 .bc-sel-arrow:hover { background: #ea580c; }
 .bc-sel-arrow.is-fixed { position: fixed; z-index: 89; }
 body.bc-alt-down .bc-sel-overlay.is-fixed,
-body.bc-alt-down .bc-sel-arrow.is-fixed { display: none; }
+body.bc-alt-down .bc-sel-arrow.is-fixed,
+body.bc-alt-down .bc-sel-halo.is-fixed { display: none; }
 body.bc-sel-plain .bc-sel-overlay.is-fixed { border-color: #1e88e5; animation: none; }
-body.bc-sel-plain .bc-sel-arrow.is-fixed { display: none; }
+body.bc-sel-plain .bc-sel-arrow.is-fixed,
+body.bc-sel-plain .bc-sel-halo.is-fixed { display: none; }
 
 /* —— 导入弹窗（复用 .embed-dlg* 外壳，只补内容区） —— */
 .import-dlg { height: fit-content; max-height: min(760px, 90vh); width: min(760px, 94vw); }

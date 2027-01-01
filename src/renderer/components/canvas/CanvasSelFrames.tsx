@@ -10,7 +10,7 @@
 //
 // 注意：这些框是 position:fixed + client 坐标；Canvas.tsx 把它渲染在 .canvas-wrap 下、
 // 不在 transform 过的 .canvas 里面，所以坐标天然正确。
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useInlineSel } from './useInlineSel';
 import { useSelGlow } from './useSelGlow';
 
@@ -37,6 +37,9 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
+  /** 选中后的「待命」状态：必须先离开元素一次（鼠标第二次进来才隐藏）。
+   *  解决「刚选中元素、鼠标还在上面时橙框立刻消失」。 */
+  const armedRef = useRef<Set<string>>(new Set());
   const [clip, setClip] = useState<Clip | null>(null);
   const lastPtr = useRef<{ x: number; y: number } | null>(null);
   const framedEls = useRef<Set<HTMLElement>>(new Set());
@@ -74,7 +77,12 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
       const inside = (pad: number) =>
         x >= f.x - pad && x <= f.x + f.w + pad && y >= f.y - pad && y <= f.y + f.h + pad;
       if (!was) {
-        if (autoHideRef.current && inside(0)) next.add(f.key);
+        if (!armedRef.current.has(f.key)) {
+          // 刚选中 / 第一次靠近：鼠标还在元素上 → 不隐藏；离开元素后才进入待命
+          if (!inside(0)) armedRef.current.add(f.key);
+        } else if (autoHideRef.current && inside(0)) {
+          next.add(f.key);
+        }
       } else if (inside(HIDE_MARGIN)) {
         next.add(f.key);
       }
@@ -82,6 +90,13 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
     const same = next.size === hiddenRef.current.size && [...next].every((k) => hiddenRef.current.has(k));
     if (!same) { hiddenRef.current = next; setHidden(next); }
   };
+
+  useEffect(() => {
+    // 换选中对象：重置隐藏与待命状态，新选中的框一定先显示出来
+    armedRef.current = new Set();
+    if (hiddenRef.current.size > 0) { hiddenRef.current = new Set(); setHidden(new Set()); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds]);
 
   useEffect(() => {
     if (!autoHide) {
@@ -161,13 +176,20 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   return (
     <>
       {frames.map((r) => (hiddenRef.current.has(r.key) ? null : (
-        <div
-          key={'bcsel:' + r.key}
-          className="bc-sel-overlay is-fixed"
-          data-bc-normal-sel={r.key}
-          data-bc-seln={seln}
-          style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-        />
+        <Fragment key={'bcsel:' + r.key}>
+          {seln === '1' && (
+            <div
+              className="bc-sel-halo is-fixed"
+              style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
+            />
+          )}
+          <div
+            className="bc-sel-overlay is-fixed"
+            data-bc-normal-sel={r.key}
+            data-bc-seln={seln}
+            style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
+          />
+        </Fragment>
       )))}
       {arrows.map((a) => (
         <button

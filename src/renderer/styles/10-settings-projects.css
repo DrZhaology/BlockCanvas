@@ -492,6 +492,10 @@ html[data-bc-dark] .fluent-slider { background-color: #475569; }
   object-fit: cover; object-position: top center; display: block;
   pointer-events: none; user-select: none;
 }
+.pc-cover-pending {
+  font-size: 11px; color: var(--text-muted, #6b7280);
+  padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .72);
+}
 .pc-card-cover.has-thumb .pc-cover-badge { z-index: 2; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
 .pc-cover-icon { font-size: 36px; opacity: 0.85; }
 .pc-cover-badge {
@@ -1049,7 +1053,6 @@ html[data-bc-dark] .dd-modal-header {
   user-select: none;
   white-space: nowrap;
 }
-
 
 
 

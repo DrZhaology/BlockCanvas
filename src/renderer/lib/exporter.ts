@@ -217,7 +217,7 @@ export interface ExportHead {
 const IMPORT_BRIDGE_SCRIPT = `
 (function(){
   var post=function(m){ try{ parent.postMessage(m,'*'); }catch(e){} };
-  var selId=null, autoHide=true, hideMargin=50, hidden=false, lastRect=null, roiRaf=0, ro=null;
+  var selId=null, autoHide=true, hideMargin=50, hidden=false, armed=false, lastRect=null, roiRaf=0, ro=null;
   function byId(id){ try{ return document.querySelector('[data-bc-id="'+String(id).replace(/"/g,'\\"')+'"]'); }catch(e){ return null; } }
   function reportRect(){
     if(!selId){ post({source:'bc-import-runtime',type:'rect',id:null}); return; }
@@ -233,6 +233,8 @@ const IMPORT_BRIDGE_SCRIPT = `
   document.addEventListener('mousemove',function(e){
     if(!selId || !lastRect) return;
     var x=e.clientX, y=e.clientY;
+    // 刚选中时鼠标还在元素上：先显示；鼠标离开元素一次后再进来才隐藏
+    if(!armed){ if(!inside(lastRect,x,y,0)) armed=true; return; }
     if(!hidden){ if(autoHide && inside(lastRect,x,y,0)) setHidden(true); }
     else { if(!inside(lastRect,x,y,hideMargin)) setHidden(false); }
   }, true);
@@ -260,7 +262,7 @@ const IMPORT_BRIDGE_SCRIPT = `
     var d=e.data; if(!d || d.source!=='bc-import-host') return;
     if(d.type==='config'){ if(typeof d.autoHide==='boolean') autoHide=d.autoHide; if(typeof d.hideMargin==='number') hideMargin=d.hideMargin; }
     if(d.type==='select'){
-      selId=d.id||null; hidden=false; bindRO(selId?byId(selId):null); reportRect();
+      selId=d.id||null; hidden=false; armed=false; bindRO(selId?byId(selId):null); reportRect();
     }
     if(d.type==='scrollTo'){ var scEl=byId(d.id); if(scEl){ try{ scEl.scrollIntoView({block:'center',inline:'center',behavior:'smooth'}); }catch(err){} } }
     if(d.type==='patch' && typeof d.html==='string'){

@@ -11,7 +11,7 @@
 // 只做内存注册（进程重启后由渲染层在载入工程时重新注册；项目打开 IPC 也会注册一次）。
 // 所有读取失败都返回 null/空，由上层显示缺失，不静默替换同名文件。
 // ============================================================================
-import { existsSync, readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { net } from 'electron';
 import { dirname, isAbsolute, join, relative } from 'node:path';
@@ -52,6 +52,8 @@ const registry = new Map<string, AssetSourceRecord>();
 const inlineCache = new Map<string, { mtimeMs: number; size: number; byHash: Map<string, Buffer> }>();
 const urlCache = new Map<string, { at: number; buf: Buffer; mime: string }>();
 const URL_CACHE_TTL = 60_000;
+/** v0.4.7 第 23 批收尾：源文件所在目录的 fs.watch（同目录重命名/移动时实时触发重连） */
+const dirWatchers = new Map<string, FSWatcher>();
 
 function globalAssetPath(name: string): string {
   return join(dataRoot(), 'cache', 'assets', String(name || '').replace(/^assets\//, ''));
@@ -112,7 +114,35 @@ export function registerAssetSources(list: unknown, ctx?: { projectDir?: string;
     // 全局素材：global cache 里存在同名文件时视为 global（只有手动添加的才会进全局库）
     if (next.sourceKind === 'file' && !next.originalPath) next.sourceKind = 'global';
     registry.set(name, next);
+    // 给源文件所在目录挂一个轻量 watcher（只监听同目录重命名）；真正找回仍走 hash 校验
+    try {
+      if (next.originalPath) armDirWatch(dirname(next.originalPath));
+      if (next.inlineSourcePath) armDirWatch(dirname(next.inlineSourcePath));
+      if (next.resolvedPath) armDirWatch(dirname(next.resolvedPath));
+    } catch { /* ignore */ }
   }
+}
+
+function armDirWatch(dir: string): void {
+  if (!dir || dirWatchers.has(dir)) return;
+  try {
+    const w = watch(dir, { persistent: false }, () => {
+      // rename 事件里文件可能还没完全落位：稍等一拍再对相关素材做 hash 校验
+      setTimeout(() => {
+        for (const [nm, rec] of registry) {
+          const orig = rec.originalPath || rec.inlineSourcePath || '';
+          if (!orig || dirname(orig) !== dir) continue;
+          if (existsSync(orig)) continue;
+          delete rec.resolvedPath;
+          delete rec.recoveredFrom;
+          rec.attemptedHealAt = 0;
+          tryHealSource(nm);
+        }
+      }, 160);
+    });
+    w.on('error', () => { try { w.close(); } catch { /* ignore */ } dirWatchers.delete(dir); });
+    dirWatchers.set(dir, w);
+  } catch { /* ignore */ }
 }
 
 export function getAssetSource(name: string): AssetSourceRecord | undefined {

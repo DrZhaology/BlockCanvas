@@ -203,13 +203,15 @@ async function main() {
     return {
       framed: el.getAttribute('data-bc-framed'), elOutline: getComputedStyle(el).outlineStyle,
       anim: st.animationName, dur: st.animationDuration, border: st.borderTopColor,
+      halo: document.querySelectorAll('.bc-sel-halo.is-fixed').length,
+      haloShadow: (() => { const h = document.querySelector('.bc-sel-halo.is-fixed'); return h ? getComputedStyle(h).boxShadow : ''; })(),
       dx: Math.abs(er.left - or.left), dy: Math.abs(er.top - or.top), dw: Math.abs(er.width - or.width), dh: Math.abs(er.height - or.height),
       glowOld: document.querySelectorAll('.canvas-sel-glow').length
     };
   }, h1Id);
   check('⑦ 选中框只在父层画一层（元素自身 outline 关掉，没有旧光圈层）', selInfo.framed === '1' && selInfo.elOutline === 'none' && selInfo.glowOld === 0, JSON.stringify(selInfo));
   check('⑦ 浮层与元素矩形重合（≤2px 偏差）', selInfo.dx <= 2 && selInfo.dy <= 2 && selInfo.dw <= 2 && selInfo.dh <= 2, JSON.stringify(selInfo));
-  check('⑦ 橙色呼吸动画更快/更明显', selInfo.anim === 'bcImportSelPulse' && selInfo.border === 'rgb(249, 115, 22)' && selInfo.dur === '0.9s', JSON.stringify(selInfo));
+  check('⑦ 橙色呼吸动画更快/更明显，并带大光晕层', selInfo.anim === 'bcImportSelPulse' && selInfo.border === 'rgb(249, 115, 22)' && selInfo.dur === '0.82s' && selInfo.halo === 1 && /88px/.test(selInfo.haloShadow), JSON.stringify(selInfo));
   const hideFlow = await win.evaluate(async (id) => {
     const el = document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]');
     const r = el.getBoundingClientRect();
@@ -217,12 +219,45 @@ async function main() {
     const before = cnt();
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
     await new Promise((r2) => setTimeout(r2, 80));
-    const inside = cnt();
+    const insideStill = cnt();
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left - 120, clientY: r.top - 80, bubbles: true }));
     await new Promise((r2) => setTimeout(r2, 80));
-    return { before, inside, after: cnt() };
+    const outside = cnt();
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
+    await new Promise((r2) => setTimeout(r2, 80));
+    const secondInside = cnt();
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left - 120, clientY: r.top - 80, bubbles: true }));
+    await new Promise((r2) => setTimeout(r2, 80));
+    return { before, insideStill, outside, secondInside, after: cnt() };
   }, h1Id);
-  check('⑦ 鼠标进入选中元素时隐藏选中框，离开外扩 50px 后恢复', hideFlow.before === 1 && hideFlow.inside === 0 && hideFlow.after === 1, JSON.stringify(hideFlow));
+  check('⑦ 刚选中时鼠标在元素上不隐藏；离开一次后再进来才隐藏；离开外扩 50px 才恢复',
+    hideFlow.before === 1 && hideFlow.insideStill === 1 && hideFlow.outside === 1 && hideFlow.secondInside === 0 && hideFlow.after === 1, JSON.stringify(hideFlow));
+
+  // ⑦b 新插入元素的入场动画（translate/scale 200ms）期间，浮层必须逐帧跟着元素，不能停在起始位置
+  const fresh = await win.evaluate(async () => {
+    const st = window.__sceneStore.getState();
+    st.addElement('div');
+    const id = window.__sceneStore.getState().scene.selectedId;
+    let best = null; let sawRunning = false;
+    for (let i = 0; i < 14; i += 1) {
+      await new Promise((r) => setTimeout(r, 20));
+      const el = document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]');
+      const ov = document.querySelector('.bc-sel-overlay.is-fixed');
+      if (!el || !ov) continue;
+      const running = el.getAttribute('data-bc-new') === '1';
+      if (running) sawRunning = true;
+      if (!running) continue;
+      const er = el.getBoundingClientRect(); const or = ov.getBoundingClientRect();
+      const diff = Math.max(Math.abs(er.left - or.left), Math.abs(er.top - or.top), Math.abs(er.width - or.width), Math.abs(er.height - or.height));
+      if (best === null || diff < best.diff) {
+        best = { i, newAttr: el.getAttribute('data-bc-new'), framed: el.getAttribute('data-bc-framed'), diff: +diff.toFixed(2),
+          dx: +Math.abs(er.left - or.left).toFixed(2), dy: +Math.abs(er.top - or.top).toFixed(2), dw: +Math.abs(er.width - or.width).toFixed(2), dh: +Math.abs(er.height - or.height).toFixed(2) };
+      }
+    }
+    return { id, sawRunning, best };
+  });
+  check('⑦b 刚插入元素在入场动画期间选中框仍逐帧重合（不再偏移）',
+    fresh.sawRunning && fresh.best?.newAttr === '1' && fresh.best?.framed === '1' && fresh.best.diff <= 1, JSON.stringify(fresh));
 
   check('无 page 错误', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n===== 第 23 批收尾探针：${pass}/${pass + fail} 通过 =====`);

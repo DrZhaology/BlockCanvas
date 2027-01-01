@@ -45,6 +45,7 @@ export function ImportedRuntime() {
   /** 离线（脚本关闭）模式下，选中元素的当前矩形（用于 mousemove 自动隐藏） */
   const offlineRectRef = useRef<Rect | null>(null);
   const offlineHiddenRef = useRef(false);
+  const offlineArmedRef = useRef(false);
 
   const html = useMemo(
     () => exportHTML({ ...scene, selectedId: null, selectedIds: [] }, { title: scene.importedDoc?.title }, { bridge: true }).html,
@@ -90,6 +91,7 @@ export function ImportedRuntime() {
       const r = offlineRectRef.current;
       if (!r || !selectedIdRef.current) return;
       const inside = (pad: number) => e.clientX >= r.left - pad && e.clientX <= r.left + r.width + pad && e.clientY >= r.top - pad && e.clientY <= r.top + r.height + pad;
+      if (!offlineArmedRef.current) { if (!inside(0)) offlineArmedRef.current = true; return; }
       if (!offlineHiddenRef.current) { if (autoHideRef.current && inside(0)) setHidden(true); }
       else if (!inside(50)) setHidden(false);
     }, true);
@@ -177,6 +179,7 @@ export function ImportedRuntime() {
   // 选中变化 / 自动隐藏设置变化 → 通知 iframe
   useEffect(() => {
     offlineHiddenRef.current = false;
+    offlineArmedRef.current = false;
     if (runRef.current) {
       post({ type: 'config', autoHide, hideMargin: 50 });
       post({ type: 'select', id: selectedId });
@@ -248,7 +251,12 @@ export function ImportedRuntime() {
           }
         }}
       />
-      {ov && <div className="bc-sel-overlay" data-import-sel="1" style={{ left: ov.left, top: ov.top, width: ov.width, height: ov.height }} />}
+      {ov && (
+        <>
+          <div className="bc-sel-halo" style={{ left: ov.left, top: ov.top, width: ov.width, height: ov.height }} />
+          <div className="bc-sel-overlay" data-import-sel="1" style={{ left: ov.left, top: ov.top, width: ov.width, height: ov.height }} />
+        </>
+      )}
       {arrows.map((a) => (
         <button key={a.key} type="button" className="bc-sel-arrow" style={a.style} title="选中元素在视口外，点击滚动定位" onClick={scrollToSelected}>{a.label}</button>
       ))}
