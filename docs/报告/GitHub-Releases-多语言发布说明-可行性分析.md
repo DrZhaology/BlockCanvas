@@ -4,6 +4,8 @@
 > 核验日期：2027-01-01（Asia/Shanghai）  
 > 范围：GitHub Release 正文（release body）的渲染能力与中英双语呈现方式。  
 > 说明：这是一份可行性分析，**不是任何版本的发行说明，也不是正式 Release 正文**；本次没有创建、修改或发布 Release。
+>
+> **已定方案（2027-01-01）**：采用 **中文主体 + 英文摘要**。Release 正文以中文写本版要点、升级注意与下载指引；英文摘要放在正文末尾的 `<details>` 折叠块里，顶部用“中文 / English”徽章链接到 README 或独立说明。不追求在 Release 正文内做真正的按钮/标签切换。v0.4.7 的正式发行说明见 [发行说明/v0.4.7.md](../发行说明/v0.4.7.md)。
 
 ## 一、结论
 
@@ -12,7 +14,7 @@
 3. **可以用原生折叠块减少篇幅，但折叠不是切换。** `<details><summary>` 在 Release 正文中可用；默认收起英文、只显示中文，能避免“两种语言上下堆得很长”。普通的 `details` 各自独立，中文不会因英文展开而收起。
 4. **最接近“切换”的原生做法是互斥手风琴，但仍不是标签页。** 2027-01-01 的 GitHub 公共 Markdown 接口实测显示，`<details name="…">` 的 `name` 会被保留；在支持该 HTML 特性的浏览器里，同名折叠块一次只展开一个。该用法不是 GitHub 对 Release 的官方承诺，需在草稿预览中确认后再考虑作为增强。
 5. **可靠的语言导航是链接。** 在 Release 正文顶部放“中文 / English”徽章，点击跳转到 `README.en.md`、独立的英文版发行说明，或带完整语言切换的 GitHub Pages 页面。徽章看起来像按钮，本质仍是图片链接，不会在当前页切换。
-6. **表格、折叠块、图片链接和徽章都能用。** GFM 表格可放在正文中，也可放在 `details` 内；`[![alt](图片URL)](目标URL)` 就是可点击的图片链接，徽章只是托管在 shields.io 等服务的图片。
+6. **表格、折叠块、图片链接和徽章都能用。** GFM 表格可放在正文中，也可放在 `details` 内；`[![alt](../图片URL)](../目标URL)` 就是可点击的图片链接，徽章只是托管在 shields.io 等服务的图片。
 7. **对 BlockCanvas 的建议：中文为主，英文给摘要与明确出口。** 延续现有 `README.md` 中文、`README.en.md` 英文的做法：Release 正文以中文写本版要点、升级注意与下载指引；英文用默认折叠的短摘要，顶部 English 徽章链接到 `README.en.md` 或独立的英文版说明。不要把两份完整长文都展开，也不必把完整英文正文塞进 Release。
 8. **现阶段不需要 Wiki 或 GitHub Pages 来“解决 Release 切换”。** Wiki 仍是另一处 GitHub Markdown 内容，且与本仓库 `docs/`、应用内帮助中心分离；GitHub Pages 能做真正的 JS 标签切换，但只能作为独立页面链接过去，不能在 Release 内嵌。等英文文档站成为长期需求再投入。
 
@@ -94,7 +96,7 @@ GitHub 官方文档明确支持两种锚点：
 [![中文（当前语言）](https://img.shields.io/badge/图像参数)](https://example.com/target)
 ```
 
-也可写成 `<a href="…"><img src="…" alt="…"></a>`。实测输出保留为“链接包图片”，所以：
+也可写成 `<a href="../…"><img src="../…" alt="…"></a>`。实测输出保留为“链接包图片”，所以：
 
 - 徽章可做语言入口、文档入口、版本状态展示；
 - 图片的 `alt` 文本要写清楚语言/用途，方便读屏和图片加载失败时阅读；
@@ -202,7 +204,7 @@ Release 正文：中文摘要（本版要点 / 升级注意 / 已知问题 / 下
 <p>
   <a href="#release-zh"><img alt="中文（当前语言）" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%BD%93%E5%89%8D%E8%AF%AD%E8%A8%80-2ea44f?style=for-the-badge" /></a>
   &nbsp;|&nbsp;
-  <a href="{{English说明URL}}"><img alt="English" src="https://img.shields.io/badge/English-switch%20language-6e7781?style=for-the-badge" /></a>
+  <a href="../{{English说明URL}}"><img alt="English" src="https://img.shields.io/badge/English-switch%20language-6e7781?style=for-the-badge" /></a>
 </p>
 
 <a name="release-zh"></a>
@@ -210,7 +212,7 @@ Release 正文：中文摘要（本版要点 / 升级注意 / 已知问题 / 下
 ## 中文说明 · {{版本号}}
 
 > {{一句话概括本版主题}}  
-> 完整说明：[{{中文说明标题}}]({{中文完整说明URL}}) · English：[{{英文说明标题}}]({{English说明URL}})
+> 完整说明：[{{中文说明标题}}](../{{中文完整说明URL}}) · English：[{{英文说明标题}}](../{{English说明URL}})
 
 ### 本版要点
 
@@ -237,13 +239,13 @@ Release 正文：中文摘要（本版要点 / 升级注意 / 已知问题 / 下
 - {{English bullet 2}}
 - {{English bullet 3}}
 
-Full English notes: [{{英文说明标题}}]({{English说明URL}})
+Full English notes: [{{英文说明标题}}](../{{English说明URL}})
 
 </details>
 
 ---
 
-中文完整说明：[{{中文说明标题}}]({{中文完整说明URL}}) · English README：[README.en.md](https://github.com/DrZhaology/BlockCanvas/blob/main/README.en.md)
+中文完整说明：[{{中文说明标题}}](../{{中文完整说明URL}}) · English README：[README.en.md](https://github.com/DrZhaology/BlockCanvas/blob/main/README.en.md)
 ```
 
 模板的设计取舍：

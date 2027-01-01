@@ -32,39 +32,25 @@
 
 ## 📚 Documentation · Start Here
 
-> The detailed documentation is currently written in **Chinese**. The links below point to the Chinese docs; an English documentation summary may be added separately. The in-app Help Center (`F1`) opens the Chinese manual and can switch between the project introduction, the user manual, and the development history.
+The detailed documentation is currently written in **Chinese**, organized into **long-term rules / engineering reference / reports / archive**. The full index is **[docs/README.md](docs/README.md)**. The in-app Help Center (`F1`) opens the Chinese manual and can switch between the project introduction, the user manual, and the development history.
 
 | Document | What it covers | When to read |
 |---|---|---|
 | **Project introduction** (this file) | What it is, current features, how to install, build and modify the code | First contact / project overview |
 | [**User Manual**](docs/使用手册.md) | Every panel, button, interaction and shortcut | When you are unsure how to use a feature |
-| [**Development History**](docs/开发历程.md) | Reverse-chronological iteration log (problem → root cause → solution), latest entry: v0.4.7 batch 23 | Why things are the way they are / what recently landed |
-| [**v0.4.5 Release Notes**](docs/v0.4.5-发行说明.md) | Changes, known issues and upgrade advice for the previous version | What changed in v0.4.5 |
-| [**v0.4.6 Release Notes**](docs/v0.4.6-发行说明.md) | Architecture refactor, single-file web version and three legacy fixes | What changed in v0.4.6 / how to use the web version |
-| [**v0.4.7 Release Notes**](docs/v0.4.7-发行说明.md) | Updater root cause (missing BOM), three historical red probes, packaging mirror (early batches; later batches are in the Development History) | What changed in the early v0.4.7 batches / updater troubleshooting |
-| [**Multi-page Projects**](docs/多页工程.md) | Data model, why single-page projects do not write `pages`, page bar, per-page export, site structure, verification | Before touching pages / export / project format |
-| [**UI Consistency Spec**](docs/UI-统一规范.md) | Click-target and font-size minimums, button tiers, multi-select, help bubbles, context menus, overlay layers, bottom panel layout, mobile conventions | Before adding any button, menu or hint |
-| [**Web Version Guide**](docs/网页版说明.md) | Tech stack, where data lives in the browser, when it can be lost, web-only data management panel | Using the web version / "where did my project go?" |
-| [**Embedding Third-party Apps**](docs/嵌入第三方应用.md) | Embedding GeoGebra / video / maps / CodePen with iframes: category → platform presets, canvas/preview/export behavior, licensing and FAQ | Before embedding another site's app |
-| [**HTML Import · Compatibility & Design**](docs/HTML逆向导入-兼容性与方案.md) | How much of an existing page can be restored: C mode (keep CSS), HTML/CSS compatibility table, scripts run by default with a toolbar toggle, phased roadmap; section 11 = implemented pipeline and boundaries; section 12 = root-relative path fix and editable original styles | Before working on "web page → editable project" |
-| [**Plugin Ecosystem · Controlled Capabilities**](docs/插件生态-高度可控方案.md) | How plugins could safely gain layered capabilities (read/modify scene, add panels, listen to events, controlled network/disk access) | Before trying to give plugins deeper control |
-| [**.bcbak Site Backup Format**](docs/整站备份格式-BCBACK.md) | Shared backup container for the web and desktop versions: structure, shared logic, conflict policy, limitations | Before touching backup or import/export |
-| [**Stage 4 Wrap-up · Polish Checklist**](docs/阶段4收尾-体验打磨清单.md) | Experience polish worth doing before stage 5 (prioritized) | Choosing what to polish next |
-| [**Cache & Temporary File Governance**](docs/缓存与临时文件治理方案.md) | Measured Temp leftovers + a four-layer plan (centralization / lifecycle / startup self-healing / budgets) | Before changing temp or cache behavior |
-| [**Tech Choice · Project File Format**](docs/技术选型-工程文件格式.md) | Trade-offs of JSON `.bcproj`, measured size model, candidate format comparison and evolution (compaction → ZIP container → SQLite) | Before changing the project format |
-| [**Design Language**](docs/设计语言.md) | UI specification for color / buttons / controls / motion / layout | Before adding new UI |
-| [**v0.4.6 Portrait Redesign · Checklist**](docs/v0.4.6-竖屏重做-体验清单.md) | The 13 feedback items for the portrait shell: what changed, how to verify, what is still open | When verifying portrait changes |
-| [**Architecture Review & Next Steps**](docs/v0.4.5-架构评估与下一步规划.md) | Code-size review, splitting plan, Android/web roadmap, plugin trade-offs, next-round backlog | Read this first when taking over |
-| [**Layout & Input Modes (Architecture Review)**](docs/架构-横竖屏与输入模式.md) | Whether one codebase can support both orientations, why the layout axis (width) and input axis (device capability) are split, progress and six measured widths | Before touching responsive / portrait / touch code |
-| [**v0.4.4 Open Items**](docs/v0.4.4-未完成与下一步.md) | Remaining v0.4.4 requests and design trade-offs (historical archive) | Tracing earlier design decisions |
-| [**Batch 23 Requirements: Multi-page Preview & Asset Slimming**](docs/需求清单-第23批-多页预览与素材精简.md) | Design and implementation records for Scheme R (zero-copy references + self-healing + freeze), the local multi-page preview server and the import runtime (including remaining boundaries) | Why multi-page preview and zero-copy assets work this way / what is still open |
-| [**HTML Import & Plugin Entry Points: Status and Priorities**](docs/HTML逆向与插件入口-现状与优先级.md) | Honest capability matrix for the import pipeline / canvas runtime / assets / test coverage; plugin T0 capabilities, lifecycle bugs, docs drift and P0/P1/P2 recommendations | Before prioritising the next HTML-import or plugin work |
-| [**GitHub Releases Multilingual Notes · Feasibility**](docs/GitHub-Releases-多语言发布说明-可行性分析.md) | What Markdown / restricted HTML a Release body supports, why true button switching is impossible, and collapsing/language-badge alternatives | Before writing v0.4.7 or later release notes |
-| [**Backlog & Known Issues**](docs/待办与已知问题.md) | Fixed-issue records, performance rules, genuinely open items and known limitations | What is still unfinished |
-| [**License Assessment · AGPL**](docs/许可证评估-AGPL.md) | Full assessment of moving from MIT to AGPL-3.0: effects on forks / closed-source / SaaS, files to change, alternatives | Before discussing or changing the license |
-| [**Contributor Licensing · CLA / DCO**](docs/贡献者许可-CLA与DCO.md) | Rules needed before accepting external PRs: DCO vs CLA, what to sign, copyable templates, OPC contest checklist | Before accepting code contributions |
-
----
+| [**Development History**](docs/开发历程.md) | Reverse-chronological changelog (problem → cause → solution), newest first | Why things are the way they are / what recently landed |
+| [**v0.4.7 Release Notes**](docs/发行说明/v0.4.7.md) | What changed, what is not done yet, upgrade notes (Chinese main text + English summary) | Before upgrading / what this release changes |
+| [**Documentation Index**](docs/README.md) | Category index and maintenance conventions | Finding or adding a document |
+| [**Long-term Rules Overview**](docs/长期规范/README.md) | One-page checklist: docs, branches, assets, multi-page preview, dialogs, performance, tests and releases | **Scan before changing code / adding features / releasing** |
+| [**Multi-page Projects**](docs/参考/多页工程.md) | Data model, page bar, site structure, per-page export | Before touching pages / export / project format |
+| [**UI Consistency Spec**](docs/长期规范/UI-统一规范.md) | Click-target and font-size minimums, button tiers, multi-select, bubbles, context menus, overlay layers, mobile conventions | Before adding any button, menu or hint |
+| [**HTML Import · Compatibility & Design**](docs/参考/HTML逆向导入-兼容性与方案.md) | C mode (keep CSS), compatibility table, import pipeline and real boundaries | Before working on "web page → editable project" |
+| [**Plugin Ecosystem · Controlled Capabilities**](docs/参考/插件生态-高度可控方案.md) | Long-term layered plugin capability plan (T0–T6) | Before giving plugins deeper control |
+| [**Embedding Third-party Apps**](docs/参考/嵌入第三方应用.md) | Category → platform picker, friendly fields per platform, licensing and FAQ | Before embedding another site's app |
+| [**HTML Import & Plugin Entry Points: Status and Next Steps**](docs/报告/HTML逆向与插件入口-现状与下一步.md) | Little code: what works, what is missing, what to do next | **Before planning the next stage** |
+| [**GitHub Releases Multilingual Notes · Feasibility**](docs/报告/GitHub-Releases-多语言发布说明-可行性分析.md) | What a Release body supports, why true button switching is impossible, Chinese-main + English-summary plan | Before writing release notes |
+| [**Backlog & Known Issues**](docs/参考/待办与已知问题.md) | Fixed records, performance rules, genuinely open items and known limitations | What is still unfinished |
+| [**Archive**](docs/归档/README.md) | Early release notes, old batch requirement lists, old handoffs / plans / research for v0.4.0–v0.4.7 (read-only history) | When looking up history |
 
 ## 📖 About
 
@@ -81,11 +67,11 @@ BlockCanvas (积木画布) is a **visual static website builder (WYSIWYG)**. Its
 - 🔄 **Auto-update**: silently checks GitHub Releases at startup, prompts when an update exists, and can be checked manually in Settings; updates replace only the application files and always keep `data/`
 - 🏠 **Home page = browser-style new tab**: with no open tab, startup lands on a home page whose search covers local projects and the three built-in documents (jumping straight to the matching section); recent projects are listed, and the background can be a preset / gradient / image / video, saved as "My backgrounds"
 - 🎨 **Unified design language**: emoji in the UI were replaced by 100+ hand-drawn linear SVG icons; copy is concise and icons align to the text baseline
-- 🧱 **Single-page / multi-page projects (v0.4.7 development line)**: one project can hold multiple pages (a small website) with a page card bar, a full-screen Site Structure view, per-page export and local multi-page preview; single-page project files and the old preview behavior stay unchanged
-- 🌐 **Import & embed (v0.4.7 development line)**: "Functions → Import HTML" turns an existing web page into an editable session; "Functions → Embed third-party app" embeds GeoGebra / video / maps / CodePen via iframes
-- ♻️ **Zero-copy assets & self-healing (v0.4.7 development line)**: the global asset library and project assets store only source references and content fingerprints, not image bytes; missing sources are found automatically, can be recovered from the last export folder, or explicitly "frozen into the project"
+- 🧱 **Single-page / multi-page projects (v0.4.7)**: one project can hold multiple pages (a small website) with a page card bar, a full-screen Site Structure view, per-page export and local multi-page preview; single-page project files and the old preview behavior stay unchanged
+- 🌐 **Import & embed (v0.4.7)**: "Functions → Import HTML" turns an existing web page into an editable session; "Functions → Embed third-party app" embeds GeoGebra / video / maps / CodePen via iframes
+- ♻️ **Zero-copy assets & self-healing (v0.4.7)**: the global asset library and project assets store only source references and content fingerprints, not image bytes; missing sources are found automatically, can be recovered from the last export folder, or explicitly "frozen into the project"
 
-**Current version**: `0.4.7` (development build, stage 6 · defect closure and polish; the single source of truth is [`version.json`](version.json), and `package.json` is synced from it).
+**Current version**: `0.4.7`. See the [v0.4.7 release notes](docs/发行说明/v0.4.7.md) for what changed; the single source of truth is [`version.json`](version.json), and `package.json` is synced from it.
 
 ## ✨ Features
 
@@ -132,8 +118,8 @@ BlockCanvas (积木画布) is a **visual static website builder (WYSIWYG)**. Its
 - **Zero-copy global asset library**: global assets record only source paths and fingerprints (`data/global-assets.json`), not `data/cache/assets`; removing an entry never deletes the user's source file. Inserting a global asset into a project writes a reference; the only direction is "global → project". "Import into current project" never writes to the global library, which only grows when the user adds assets manually. Old cached assets become legacy records and are upgraded to source references when the same content is added again from its source
 - **Project library**: cards show a rendered thumbnail of the **top of the page** (offscreen render in the main process, cached by project modification time; empty projects or failures fall back to a file icon), labeled "single-page project / multi-page project"
 - **Delete project · three-step protection**: 🗑️ on a project card goes through (1) manually typing the full project name (autofill is not supported) → (2) three sliders with random directions/positions dragged in order 1→2→3 → (3) a final text confirmation. Clicking the backdrop does not close it (use the enlarged "Cancel" button); deleting also removes all snapshots and backups of that project
-- **Site backup `.bcbak`**: a backup container shared by the web and desktop versions (see [.bcbak Site Backup Format](docs/整站备份格式-BCBACK.md))
-- **Web version**: `pnpm build:web` produces a single-file `dist-web/index.html`; data lives in the browser (see [Web Version Guide](docs/网页版说明.md))
+- **Site backup `.bcbak`**: a backup container shared by the web and desktop versions (see [.bcbak Site Backup Format](./docs/参考/整站备份格式-BCBACK.md))
+- **Web version**: `pnpm build:web` produces a single-file `dist-web/index.html`; data lives in the browser (see [Web Version Guide](./docs/参考/网页版说明.md))
 - **Settings center**: personalization / appearance / storage & cache / toolbar / extensions / about, including right-panel customization and selection-frame auto-hide
 - **Startup cleanup**: optionally clears temporary caches and orphaned snapshots at startup
 - **State memory**: switches, collapsed sections and panel widths are remembered
@@ -228,7 +214,7 @@ node tests/e2e/probe-projectfile.mjs        # .bcproj container: round-trip / re
 node tests/e2e/probe-v047-multi-preview.mjs # multi-page local preview: export first, port auto-increment, reads the export folder only
 node tests/e2e/probe-v047-finish.mjs        # zero-copy assets / self-healing / freeze / thumbnails / panel order / selection frame
 
-# Git ignore-rule check: switching branches never surfaces generated files (see docs/Git分支使用说明.md, section 9)
+# Git ignore-rule check: switching branches never surfaces generated files (see docs/长期规范/Git分支使用说明.md, section 9)
 pnpm git:doctor
 ```
 
@@ -272,7 +258,7 @@ BlockCanvas/
 │  ├─ e2e/             # Playwright probes and screenshot scripts (probe-*.mjs)
 │  └─ unit/            # Node unit tests (tables / scene / pages / site map / import / backup / updater …)
 ├─ tools/              # helper scripts (version sync, icon generation, git ignore doctor …)
-├─ docs/               # documentation and screenshots
+├─ docs/               # documentation (README index; manual / history / release notes / rules / reference / reports / archive / screenshots)
 ├─ data/               # all runtime data (portable; nothing in system directories)
 │  ├─ projects/        # project files (.bcproj = ZIP container)
 │  ├─ backups/         # automatic backup snapshots
@@ -300,12 +286,13 @@ BlockCanvas/
 |---|---|
 | First contact | This README's About / Tech Stack / Project Structure |
 | How to use a feature | [User Manual](docs/使用手册.md) |
-| Why a feature works this way | [Functional Plan](docs/功能规划.md) |
+| Why a feature works this way | [Functional Plan](./docs/参考/功能规划.md) |
 | Recent iterations and decisions | [Development History](docs/开发历程.md) (reverse chronological; problem → root cause → solution) |
-| Stage acceptance checklist and next steps | [v0.4.0 Wrap-up & Next Stage Plan](docs/v0.4.0-收尾与下一阶段规划.md) (note superseded items) |
-| Writing plugins / resource packs | [Extension Spec](docs/扩展规范.md) |
-| Git branches / afraid of switching wrongly | [Git Branch Guide](docs/Git分支使用说明.md) |
-| Logo / promotional art | [Icon Design](docs/图标设计.md) |
+| Long-term rules cheat sheet | [Long-term Rules Overview](docs/长期规范/README.md) (docs / branches / assets / multi-page preview / dialogs / performance / tests) |
+| What changed in this release / what is next | [v0.4.7 Release Notes](docs/发行说明/v0.4.7.md) · [HTML Import & Plugins: Status and Next Steps](docs/报告/HTML逆向与插件入口-现状与下一步.md) |
+| Writing plugins / resource packs | [Extension Spec](./docs/长期规范/扩展规范.md) |
+| Git branches / afraid of switching wrongly | [Git Branch Guide](./docs/长期规范/Git分支使用说明.md) |
+| Logo / promotional art | [Icon Design](./docs/长期规范/图标设计.md) |
 
 ### ② Hard rules (violating them means rework)
 
@@ -360,7 +347,7 @@ BlockCanvas/
   ```
 
 - Version rule unchanged: `0.X.X` = stage test build, `X.X` = stable release; edit only [`version.json`](version.json).
-- Branch mechanics and safe operations (including "how to get back after switching wrongly") are in the [Git Branch Guide](docs/Git分支使用说明.md); the repository also keeps historical snapshot branches such as `backup-main-*`, `backup-v042` and `rescue-wip` read-only.
+- Branch mechanics and safe operations (including "how to get back after switching wrongly") are in the [Git Branch Guide](./docs/长期规范/Git分支使用说明.md); the repository also keeps historical snapshot branches such as `backup-main-*`, `backup-v042` and `rescue-wip` read-only.
 
 ### ⑤ Backup rules (since v0.4.1)
 
@@ -379,19 +366,19 @@ BlockCanvas/
 
 ## 🧩 Extension System
 
-Extensions live under the app's `extensions/` directory:
+At runtime, extensions live under `data/extensions/` (built-in seeds are in `builtin-extensions/` and synced at startup; you can also import them in Settings):
 
 ```
-extensions/
+data/extensions/
 ├─ plugins/<id>/        # plugins (manifest.json + executable code)
 └─ resources/<id>/      # resource packs (manifest.json + templates/*.json)
 ```
 
-See the [Extension Spec](docs/扩展规范.md) for details. Import / export / enable / disable extensions in "Settings → Plugins & Resource Packs".
+See the [Extension Spec](./docs/长期规范/扩展规范.md) for details (current real capabilities and known limits are summarised in [HTML Import & Plugin Entry Points](./docs/报告/HTML逆向与插件入口-现状与下一步.md)). Import / enable / disable / delete extensions in "Settings → Extensions & Plugins".
 
 ## 🗺️ Roadmap
 
-Current version **0.4.7 (development build, stage 6 · defect closure and polish)**; the version is defined by [`version.json`](version.json). Stages 0–4 and v0.4.5 / v0.4.6 are complete, and the v0.4.7 development line is being wrapped up. See the [Functional Plan](docs/功能规划.md) and [Backlog & Known Issues](docs/待办与已知问题.md) for the full plan.
+Current version **0.4.7**; see the [v0.4.7 release notes](docs/发行说明/v0.4.7.md). The version is defined by [`version.json`](version.json). Stages 0–4 and v0.4.5 / v0.4.6 are complete. See the [Functional Plan](./docs/参考/功能规划.md) and [Backlog & Known Issues](./docs/参考/待办与已知问题.md) for the full plan.
 
 - [x] Stage 0: minimal pipeline (drag element → style it → export)
 - [x] Stage 1: HTML structure system
@@ -403,7 +390,7 @@ Current version **0.4.7 (development build, stage 6 · defect closure and polish
 - [x] Pre-export check + design token system
 - [x] v0.4.5: broad UI and interaction polish (UI consistency spec, touch and portrait shell redesign…)
 - [x] v0.4.6: architecture refactor (Canvas / Inspector / main split) + single-file web version
-- [x] v0.4.7 development line: single-page / multi-page projects, Site Structure and local multi-page preview, HTML reverse import, third-party embeds, zero-copy assets with self-healing / freeze, project-library page-top thumbnails, right-panel section order, unified selection-frame overlay
+- [x] v0.4.7: single-page / multi-page projects, Site Structure and local multi-page preview, HTML reverse import, third-party embeds, zero-copy assets with self-healing / freeze, project-library page-top thumbnails, right-panel section order, unified selection-frame overlay
 - [ ] Shared blocks (edit a header/footer once and update the whole site)
 - [ ] Rulers
 - [ ] Drag-and-drop layout (drag from the element panel / layer tree straight into the canvas)
@@ -416,9 +403,9 @@ Current version **0.4.7 (development build, stage 6 · defect closure and polish
 
 [GNU AGPL-3.0](LICENSE) (**changed from MIT starting with v0.4.7**).
 
-In one sentence: **using it yourself, modifying it for yourself, and websites you build with it are unrestricted**; if you distribute a modified version or host a modified version for others to use online, you must release the corresponding source code. Previously released MIT versions are not retroactive (old copies remain usable under MIT). See the [License Assessment](docs/许可证评估-AGPL.md) for details.
+In one sentence: **using it yourself, modifying it for yourself, and websites you build with it are unrestricted**; if you distribute a modified version or host a modified version for others to use online, you must release the corresponding source code. Previously released MIT versions are not retroactive (old copies remain usable under MIT). See the [License Assessment](./docs/长期规范/许可证评估-AGPL.md) for details.
 
-To contribute code or documentation: read [Contributing](CONTRIBUTING.md) first — every commit must carry a **DCO sign-off** (`git commit -s`), which is a precondition for accepting external contributions (see [Contributor Licensing · CLA / DCO](docs/贡献者许可-CLA与DCO.md)).
+To contribute code or documentation: read [Contributing](CONTRIBUTING.md) first — every commit must carry a **DCO sign-off** (`git commit -s`), which is a precondition for accepting external contributions (see [Contributor Licensing · CLA / DCO](./docs/长期规范/贡献者许可-CLA与DCO.md)).
 
 ---
  **This project is participating in the [Jiangsu OPC Innovation and Entrepreneurship Competition](https://www.opcjs.com/) Youth AI Hackathon special event.**

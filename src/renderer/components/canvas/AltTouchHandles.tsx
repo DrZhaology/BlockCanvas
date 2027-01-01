@@ -199,7 +199,7 @@ export function AltTouchHandles(props: {
  *
  * 以前只看 `data-shell='stack'`，于是"横屏 + 触摸屏"永远出不来手柄 ——
  * 触摸屏没有 Alt 键、也没有 hover，等于元素在横屏下既挪不动也改不了尺寸
- * （docs/架构-横竖屏与输入模式.md 里记的"平板下一个硬缺口"就是这条）。
+ * （docs/参考/架构-横竖屏与输入模式.md 里记的"平板下一个硬缺口"就是这条）。
  * 现在手势能力跟着**设备有没有手指**走，跟布局宽度无关。
  */
 export function useAltTouchOn() {

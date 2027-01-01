@@ -1,9 +1,9 @@
 # 贡献者许可：CLA 与 DCO 该怎么定（收第一个外部 PR 之前必读）
 
 > 写于 2026-12-18。这是**决策与操作参考**，不是法律意见；真要对外签约、维权或涉及金额，请让执业律师过一遍。
-> 关联文档：[许可证评估 · AGPL](许可证评估-AGPL.md)（换证的背景与边界）。
+> 关联文档：[许可证评估 · AGPL](./许可证评估-AGPL.md)（换证的背景与边界）。
 > **结论已落地（2026-12-18）**：本项目采用 **方案 ② DCO**。仓库根新增
-> [`DCO`](../DCO)（DCO 1.1 全文）与 [`CONTRIBUTING.md`](../CONTRIBUTING.md)（提 issue/PR 规矩 + 四道检查项 + 签名怎么签），
+> [`DCO`](../../DCO)（DCO 1.1 全文）与 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)（提 issue/PR 规矩 + 四道检查项 + 签名怎么签），
 > `README.md` 的「文档」与「许可证」两处已指路。**从下一个外部 PR 起，每条提交都必须 `git commit -s`。**
 > 本文保留另外三种做法与 CLA 范本，供将来真要商业化双授权时切换（切换代价见 §4.3）。
 >
@@ -275,11 +275,11 @@ without regard to its conflict-of-law rules.
 ## 提之前
 
 - **Bug**：请说明版本号（设置 → 关于）、系统、复现步骤、期望结果与实际结果；
-  有截图/录屏最好。已知问题先看 `docs/待办与已知问题.md`。
+  有截图/录屏最好。已知问题先看 `docs/参考/待办与已知问题.md`。
 - **功能建议**：先说清"你要解决的场景"，再说"你希望它长什么样"。项目有明确的
-  设计口径（见 `docs/设计语言.md`、`docs/UI-统一规范.md`），不合口径的建议可能被否。
+  设计口径（见 `docs/长期规范/设计语言.md`、`docs/长期规范/UI-统一规范.md`），不合口径的建议可能被否。
 - **代码**：动手前请先开 issue 说一声，避免你写完发现方向不对。
-  改代码前必读 `README.md` 的「AI 协作导航」与 `docs/架构-横竖屏与输入模式.md`。
+  改代码前必读 `README.md` 的「AI 协作导航」与 `docs/参考/架构-横竖屏与输入模式.md`。
 
 ## 代码约定（摘要，全文见 README「代码规范」）
 
@@ -293,7 +293,7 @@ without regard to its conflict-of-law rules.
 本项目自 v0.4.7 起以 **GNU AGPL-3.0-only** 发布（详见 `LICENSE`）。
 
 <!-- ↓↓↓ DCO 版：保留这一段，删掉 CLA 段 ↓↓↓ -->
-提交贡献即表示你同意 [Developer Certificate of Origin 1.1](DCO)，
+提交贡献即表示你同意 [Developer Certificate of Origin 1.1](../../DCO)，
 并且同意你的贡献可以按 **AGPL-3.0-only** 及其后续版本、或任何 OSI 认可的开源许可证分发。
 **每一条提交都必须带签名**：
 
@@ -310,7 +310,7 @@ without regard to its conflict-of-law rules.
 
     I have read the CLA Document and I hereby sign the CLA
 
-即视为你已签署 [CLA](CLA.md)。已签署名单见 [CLA-SIGNATORIES.md](CLA-SIGNATORIES.md)。
+即视为你已签署 [CLA](../CLA.md)。已签署名单见 [CLA-SIGNATORIES.md](../CLA-SIGNATORIES.md)。
 ↑↑↑ CLA 版结束 ↑↑↑ -->
 
 ## 我不会接受的东西
@@ -349,8 +349,8 @@ without regard to its conflict-of-law rules.
 
 | 文件 | 现状 | 作用 | 属于哪个方案 |
 |---|---|---|---|
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | ✅ **已加** | 提 issue/PR 规矩、四道检查项、DCO 签名怎么签、不受理哪些改动 | 都要有 |
-| [`DCO`](../DCO) | ✅ **已加** | DCO 1.1 全文（一字未改） | ② |
+| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | ✅ **已加** | 提 issue/PR 规矩、四道检查项、DCO 签名怎么签、不受理哪些改动 | 都要有 |
+| [`DCO`](../../DCO) | ✅ **已加** | DCO 1.1 全文（一字未改） | ② |
 | `CLA.md` | ❌ 没做（**只在真要商业化双授权时才需要**，范本见 §4.2） | 授权型 CLA 正文 | ③ |
 | `CLA-SIGNATORIES.md` | ❌ 没做（同上） | 签署台账 | ③ |
 | `.github/pull_request_template.md` | ❌ 没有（可选，很轻；等 PR 真的多起来再补） | PR 检查清单 | 锦上添花 |

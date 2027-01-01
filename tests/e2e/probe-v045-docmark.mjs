@@ -67,18 +67,32 @@ async function main() {
    *   于是 inView=false，看起来像"落点没滚到可视区"。
    *   这里改成轮询到位置稳定（连续两帧不动）再量，最多等 3 秒。
    */
+  // 2027-01-01：滚动目标是 8 万 px 以下的长文档，原生平滑滚动起步要 1 秒多、全程 >2.5s；
+  // 只等“连续两帧不动”会在还没起步时误判已结束。改成等「落点真的进入可视区 + 滚动位置稳定」。
   const waitDocSettled = async () => {
-    for (let i = 0; i < 60; i += 1) {
-      const moving = await win.evaluate(async () => {
+    let stable = 0;
+    for (let i = 0; i < 160; i += 1) {
+      const s = await win.evaluate(async () => {
         const scroller = document.querySelector('.help-doc-scroll, .help-content, .help-scroll');
         const flash = document.querySelector('.help-doc .bc-doc-hit');
-        if (!scroller || !flash) return true;
+        if (!scroller || !flash) return null;
+        const fr = flash.getBoundingClientRect();
+        const sr = scroller.getBoundingClientRect();
         const before = scroller.scrollTop;
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        return Math.abs(scroller.scrollTop - before) > 0.5;
+        return {
+          inView: fr.top >= sr.top - 2 && fr.bottom <= sr.bottom + 2,
+          moved: Math.abs(scroller.scrollTop - before) > 0.5
+        };
       });
-      if (!moving) return;
-      await sleep(50);
+      if (!s) return;
+      if (s.inView && !s.moved) {
+        stable += 1;
+        if (stable >= 3) return;
+      } else {
+        stable = 0;
+      }
+      await sleep(80);
     }
   };
   await waitDocSettled();

@@ -1,10 +1,12 @@
-# BlockCanvas · HTML 逆向与插件入口：现状与优先级
+# HTML 逆向与插件入口 · 技术分析（附录）
 
-> 分析日期：2027-01-01。只读分析对象为仓库 `E:\Develop\BlockCanvas` 的源码、文档与测试；本文件是唯一写入产物，没有改动任何源码。
+> 这是《[HTML逆向与插件入口-现状与下一步](HTML逆向与插件入口-现状与下一步.md)》的技术附录：面向需要核对能力矩阵、缺口编号、涉及文件与验收点的开发/排期场景。只谈进度的版本看同目录的汇报即可。
 >
-> **代码基线**：HEAD `fe18e38`（「选中框呼吸放慢到 2s / 纯橙色大三角箭头 / 隐藏淡出 / 入场动画改只淡入」）+ **分析进行时工作区里尚未提交的改动**：`src/renderer/components/canvas/ImportedRuntime.tsx`、`src/renderer/components/canvas/CanvasSelFrames.tsx`、`src/renderer/styles/63-v047-import.css`、`tests/e2e/probe-v047-finish.mjs`、`docs/需求清单-第23批-多页预览与素材精简.md`（该文档 §14 记录「第四轮反馈」：4px 边框、`bcSelEnter` 淡入、64px「↑」字符箭头、6px 边缘光晕）。同期 `README.md` / `README.en.md` 也在被并行修改，与本报告无关。工作区仍在被并行编辑，本报告读的是 2027-01-01 15:00 左右的状态；行号会随提交漂移，**函数名/常量名是更稳的锚点**。
+> 分析日期：2027-01-01。只读分析对象为仓库 `E:\Develop\BlockCanvas` 的源码、文档与测试；写作当时没有改动源码。
 >
-> **验证口径**：现场复跑 `node tests/unit/html-import-url.test.mjs`（30/30）、`node tests/unit/inline-style.test.mjs`（27/27）；未重跑 electron 探针（全量一轮很长且有并发改动）。文中 e2e 通过数来自 `docs/需求清单-第23批-多页预览与素材精简.md` 的实施记录与探针源码断言，不等同于本次现场结果。
+> **时效说明**：本文是 2027-01-01 15:00 左右的技术快照，代码基线为 `fe18e38` + 当时工作区里未提交的选中框改动。之后已经提交 `2c18476`（先淡入再闪 / 4px 边框 /「↑」字符箭头与边缘光晕 / 中英 README）与 `437fe2f`（越界箭头改为 SVG、按元素中心判断、长元素不再上下双箭头）。因此文中“未提交（第四轮，工作区）”“64px「↑」字符箭头”等描述已被取代；**功能缺口与优先级的判断仍然适用**，具体行号/函数名以最新代码为准。
+>
+> **验证口径**：写作时现场复跑 `node tests/unit/html-import-url.test.mjs`（30/30）、`node tests/unit/inline-style.test.mjs`（27/27）；未重跑 electron 探针。文中 e2e 通过数来自 `docs/参考/需求清单-第23批-多页预览与素材精简.md` 的实施记录与探针源码断言，不等同于本次结果。
 
 ---
 
@@ -13,13 +15,13 @@
 1. **HTML 导入已过了「能不能导入」阶段**：C 模式（保留原样式表）+ `iframe srcdoc` 页面级运行时 + 方案 R 零复制素材。Vite 风格静态产物（根相对 `assets`、`<base href="/">`、module import、`new URL(..., import.meta.url)`、`fetch` JSON 里的图片路径）有专门探针覆盖（`probe-v047-import-url`，文档记录 24/24）。
 2. **HTML 导入的最大缺口是「可编辑范围」，不是读取**：只有映射进 `SceneElement` 的常见标签能选中/编辑；SVG / Canvas / WebGL / 自定义元素、带未知属性（`data-*`、`aria-*`、`target`、`loading`…）的元素、混合内容整块成为 `type:'html'` 原始块；而原始块**没有 `data-bc-id`**（`exporter.ts` 的 `buildAttrsString` 只在 `node.type !== 'html'` 时输出；`ImportedRuntime.tsx` 与 `IMPORT_BRIDGE_SCRIPT` 只识别 `[data-bc-id]`）。结果是这些内容在编辑器里既不能点选也不能改，只能原样导出。文档写的「整块保留」没错，但很容易被读成「可编辑」。
 3. **第二个缺口是性能模型**：每次编辑都整页重算 `exportHTML`（`ImportedRuntime` 的 `useMemo(exportHTML(...))` 依赖 `root / importedDoc / globalCss / quickCss / tokens / bodyExtra / viewportHeight`）再 morph 进 iframe。已经「不重载、不重跑脚本」，但序列化+解析是 O(整页)；且补丁只同步 `<head>` 里的 `<style>`，head 的其它节点（`<base>`/`<meta>` 等）不在同步范围（`importedMorph.ts` 的 `applyImportedPatch` 与桥接的 `morphDoc` 均如此）。
-4. **第三个缺口是站点根假设**：本地导入的站点根固定为「所选 HTML 所在目录」。选 `pages/about.html` 时根相对 `/assets/...` 会去找 `pages/assets/...`（`docs/HTML逆向导入-兼容性与方案.md` §12.4 已承认）；运行时 `fetch('/api/...')` 在 srcdoc / `file://` 下也不可靠。这类页面必须导出后由本地服务器托管。
+4. **第三个缺口是站点根假设**：本地导入的站点根固定为「所选 HTML 所在目录」。选 `pages/about.html` 时根相对 `/assets/...` 会去找 `pages/assets/...`（`docs/参考/HTML逆向导入-兼容性与方案.md` §12.4 已承认）；运行时 `fetch('/api/...')` 在 srcdoc / `file://` 下也不可靠。这类页面必须导出后由本地服务器托管。
 5. **素材侧三条承诺（零复制、源缺失自愈、冻结到项目）代码都已在**：`main/assetRegistry.ts`、`main/projectPack.ts`，`probe-v047-finish` 的 ③/④ 有覆盖。代价是新的依赖：`url` 源每次按需联网（60s 内存缓存；`assetSourceStatus` 对 `url` 恒返回 `ok:true`，不检测在线）、`html-inline` 源依赖原 HTML/CSS 文件仍在原地、`file` 源依赖原路径或按 hash 找回；**不冻结就换机/删源即丢**；旧 `.bcproj` 仍按内嵌模式读、不自动迁移。零复制是「省空间 + 可自愈」，不是「自包含」。
 6. **一个需优先实机确认的疑点（P0 确认项）**：`siteExport` → `siteWriter` 这条路会去掉导入时补的 `<base href="file:///…">` 并把 `bc-img://` 重写成相对路径（`siteWriter.ts` 有明确逻辑）；而单页预览（`Toolbar.tsx` 的 `previewNow` → `exportHTML` → `preview:open`）是把 HTML 原样写进 `data/tmp/preview` 交给系统浏览器，桌面端 `preview:open`（`src/main/ipc/system.ts`）**没有**素材重写（只有网页版 adapter 的 `previewOpen` 会 `inlineAssetRefs`）。因此含 `bc-img://asset` 的导入项目走单页预览很可能断图。按代码判断成立，本次未实测。
-7. **插件侧只有 T0 内容贡献点**：`element / property / export / command / css / hostApi` 六项（`PLUGIN_PERMISSIONS`，`PLUGIN_API_VERSION='1'`）。`docs/插件生态-高度可控方案.md` 里的 T1 场景读写、T2 UI slots、T3 事件、T4 存储、T5 宿主服务、T6 管线**全部未实现**；没有隔离（`new Function('Bc', source)` 同上下文），门禁只是「少给参数」，只防误用，不是安全边界。
+7. **插件侧只有 T0 内容贡献点**：`element / property / export / command / css / hostApi` 六项（`PLUGIN_PERMISSIONS`，`PLUGIN_API_VERSION='1'`）。`docs/参考/插件生态-高度可控方案.md` 里的 T1 场景读写、T2 UI slots、T3 事件、T4 存储、T5 宿主服务、T6 管线**全部未实现**；没有隔离（`new Function('Bc', source)` 同上下文），门禁只是「少给参数」，只防误用，不是安全边界。
 8. **现有 T0 里还有未接线/半成品**：`registerExportHook` 的 `pre` 从未被调用（`exportHTML` 只调 `applyExportPostHooks`，`applyExportPreHooks` 在 `src` 里没有调用点）；`registerElement` 注册的只是一颗「插 `<type>` 标签的按钮」（`ElementPanel` 直接 `insertElement(it.type as ElementType)`，走 `createElement` 默认样式，没有插件自定义渲染/默认属性/行为）；`hostApi` 的注释写「只读子集」，实际 `api: window.bc` 是**完整预加载桥**，而插件的 `new Function` 本就可以摸 `window`（内置 dark-mode 插件就直接用了 `window.bc.setNativeTheme`）。
 9. **插件生命周期有真 bug**：`refreshPlugins()` 只 `stop` 旧插件并清 `plg.*` 工具栏项，**不清** `pluginElements / pluginProperties / exportHooks` → 禁用插件后其元素按钮、属性、导出钩子仍留在宿主里，重新启用会再 push 一份（重复）。另外设置里实际使用的扩展中心（`Settings.tsx` 的 `EmbeddedExtensionsSection`）4 个导入按钮导入成功后**没有**派发 `bc:plugins-changed`（只有启停/删除派发），所以「导入后立即生效」在当前 UI 下不成立，需重启或拨一次开关。`ExtensionManager.tsx`（整页版）是**未挂载的死代码**（仓库里除自身外无引用）。
-10. **文档漂移明显**：`docs/扩展规范.md`、`docs/使用手册.md` §12、`docs/功能规划.md`（「渲染进程沙箱 / 不做主进程 IO/网络」）与代码不符；`docs/需求清单-第23批-多页预览与素材精简.md` §3.2 的 HTML 矩阵是第 7 轮时点写的，§10–14 才是当前状态。建议先做「事实对齐」（P0），再谈开放 API（P1）。
+10. **文档漂移明显**：`docs/长期规范/扩展规范.md`、`docs/使用手册.md` §12、`docs/参考/功能规划.md`（「渲染进程沙箱 / 不做主进程 IO/网络」）与代码不符；`docs/参考/需求清单-第23批-多页预览与素材精简.md` §3.2 的 HTML 矩阵是第 7 轮时点写的，§10–14 才是当前状态。建议先做「事实对齐」（P0），再谈开放 API（P1）。
 
 ---
 
@@ -172,25 +174,25 @@
   - `registerExportHook` 的 `pre`：注册后不产生任何效果。
   - `PERMISSION_LABELS`：只给探针/自查，不进 UI。
   - `webBuiltinData` / `browser.ts` 扩展写接口：网页版有意只读内置（空实现），不是 bug，但使用手册未区分。
-  - `docs/插件生态-高度可控方案.md` 的 T1–T6 / P0–P7：全部是方案，未落地。
-  - `docs/扩展规范.md` 的「`id` 与目录名一致才通过」「导入同名自动改名」：代码里都不存在（见 §3.5）。
+  - `docs/参考/插件生态-高度可控方案.md` 的 T1–T6 / P0–P7：全部是方案，未落地。
+  - `docs/长期规范/扩展规范.md` 的「`id` 与目录名一致才通过」「导入同名自动改名」：代码里都不存在（见 §3.5）。
 
 ### 3.5 现有文档与代码的真实差距
 
 | 文档 / 位置 | 文档说法 | 代码事实 | 处理建议 |
 | --- | --- | --- | --- |
-| `docs/扩展规范.md` §总纲、§目录结构、§使用入口；`docs/使用手册.md` §12、§目录说明 | 扩展一律放**程序目录** `extensions/`（`app.getAppPath()\extensions`） | `extRoot() = join(dataRoot(), 'extensions')`（默认 `<便携目录>/data/extensions`，不可写时回退用户目录；`BC_DATA_DIR` 可覆盖） | 更新文档为 `data/extensions/{plugins,resources}/` 与种子机制 |
-| `docs/扩展规范.md` §宿主对象 Bc | 表里只有 `onStart / onStop / registerCss / registerCommand / api / log` | 还有 `registerElement / registerProperty / registerExportHook`（`pluginHost.makeBc`） | 补表；注明 `pre` 未接线、`api` 为完整 `window.bc` |
-| `docs/扩展规范.md` §资源包规范、`src/main/ipc/extensions.ts` 文件头 | `id` 必须与目录名一致、不一致会被扫描器标记错误；导入同名自动改名（`name-2`） | `scanExtensions()` 用 `mf.id ?? entry.name`，不校验目录名；`ext:import-folder` / `ext:import-zip` 遇同名直接返回「已存在同名扩展/已存在」错误 | 二选一：写代码实现，或把文档改为「不一致不阻止、以 manifest.id 为准」「同名导入拒绝」 |
-| `docs/扩展规范.md` §生命周期与刷新；`docs/使用手册.md` §12 | 启用/禁用/导入/删除后派发 `bc:plugins-changed` → 重新执行已启用插件，导入后立即生效 | `Settings.tsx` 的 `EmbeddedExtensionsSection` 只在启停/删除后 `pluginsChanged()`；4 个导入按钮只 `run(...)`，不派发 → 导入插件后不生效（除非重启/拨开关）。`ExtensionManager.tsx`（死代码）才有在导入后派发 | 修 UI 或改文档（P0） |
+| `docs/长期规范/扩展规范.md` §总纲、§目录结构、§使用入口；`docs/使用手册.md` §12、§目录说明 | 扩展一律放**程序目录** `extensions/`（`app.getAppPath()\extensions`） | `extRoot() = join(dataRoot(), 'extensions')`（默认 `<便携目录>/data/extensions`，不可写时回退用户目录；`BC_DATA_DIR` 可覆盖） | 更新文档为 `data/extensions/{plugins,resources}/` 与种子机制 |
+| `docs/长期规范/扩展规范.md` §宿主对象 Bc | 表里只有 `onStart / onStop / registerCss / registerCommand / api / log` | 还有 `registerElement / registerProperty / registerExportHook`（`pluginHost.makeBc`） | 补表；注明 `pre` 未接线、`api` 为完整 `window.bc` |
+| `docs/长期规范/扩展规范.md` §资源包规范、`src/main/ipc/extensions.ts` 文件头 | `id` 必须与目录名一致、不一致会被扫描器标记错误；导入同名自动改名（`name-2`） | `scanExtensions()` 用 `mf.id ?? entry.name`，不校验目录名；`ext:import-folder` / `ext:import-zip` 遇同名直接返回「已存在同名扩展/已存在」错误 | 二选一：写代码实现，或把文档改为「不一致不阻止、以 manifest.id 为准」「同名导入拒绝」 |
+| `docs/长期规范/扩展规范.md` §生命周期与刷新；`docs/使用手册.md` §12 | 启用/禁用/导入/删除后派发 `bc:plugins-changed` → 重新执行已启用插件，导入后立即生效 | `Settings.tsx` 的 `EmbeddedExtensionsSection` 只在启停/删除后 `pluginsChanged()`；4 个导入按钮只 `run(...)`，不派发 → 导入插件后不生效（除非重启/拨开关）。`ExtensionManager.tsx`（死代码）才有在导入后派发 | 修 UI 或改文档（P0） |
 | `docs/使用手册.md` §12「设置 → 扩展与插件中心可导入 / 导出 / 启停扩展」 | 可导出扩展 | 设置页没有导出按钮（`exportResource` IPC 只服务资源包，且 UI 未接）；插件没有导出 IPC；只有 `ExtensionManager.tsx`（未挂载）有导出 | 补 UI 或改文档；并清理死代码 |
-| `docs/功能规划.md` 阶段 3-3 | 「渲染进程沙箱，安全红线：不做主进程 IO/网络/任意文件读写」 | `new Function('Bc', source)` 同上下文，不是沙箱；声明 `hostApi` 即拿完整 `window.bc`（含文件/网络/对话框 IPC）；即使不声明，同上下文也能访问 `window`（内置 dark-mode 直接调 `window.bc.setNativeTheme`） | 必须更正（P0）；真正的沙箱见方案路线 B |
-| `docs/插件生态-高度可控方案.md` §1 现状 | 插件只能加按钮/属性/改导出字符串/注 CSS，碰不到场景数据；没有隔离 | 大体正确；需补：`pre` 钩子未接线、`hostApi=完整 window.bc`（不是只读子集）、没有权限同意 UI；其 T0–T6/P0–P7 均未落地 | 标为「方案，非现状」；§1 加三点修正后再引用 |
-| `docs/需求清单-第23批-多页预览与素材精简.md` §3.2 | HTML 矩阵写着「导入成新项目并自动保存」「JS 引用资源 #5 待做」「Alt/Esc 不穿透」「悬停/滚动跟随浮层未做」「多页无本地服务器预览」等（第 7 轮时点） | 均已被同文档 §10–11 改写：不自动保存；#5 已做（字符串字面量+JSON+运行时桥）；键盘已桥接；选中浮层/自动隐藏/越界箭头已做；多页预览服务器已做（`probe-v047-multi-preview` 10/10） | 在 §3.2 顶部加「历史快照，现状见 §10–14」或在文首说明，避免误读 |
-| `docs/待办与已知问题.md` §3 深色模式 | 「计划改成插件化（`extensions/theme-dark/`）… 属于架构调整」 | 已经是内置插件 `builtin-extensions/plugins/dark-mode`（manifest: css+command；通过 CSS 变量+`Bc.registerCss` 实现），不是待办；设置里另有内建深色偏好复用同一 local storage/事件 | 标为已完成/删除该待办 |
-| `docs/HTML逆向导入-兼容性与方案.md` §11–12 | 记录到第 7 轮（`31df5e1`）的落地与边界 | 第 23 批的零复制素材、原地 patch、选中浮层、JS 资源追踪、多页预览未回写此文档（只在需求清单 §10–14） | 补一节「第 23 批变更」或从需求清单链接（P2 文档） |
+| `docs/参考/功能规划.md` 阶段 3-3 | 「渲染进程沙箱，安全红线：不做主进程 IO/网络/任意文件读写」 | `new Function('Bc', source)` 同上下文，不是沙箱；声明 `hostApi` 即拿完整 `window.bc`（含文件/网络/对话框 IPC）；即使不声明，同上下文也能访问 `window`（内置 dark-mode 直接调 `window.bc.setNativeTheme`） | 必须更正（P0）；真正的沙箱见方案路线 B |
+| `docs/参考/插件生态-高度可控方案.md` §1 现状 | 插件只能加按钮/属性/改导出字符串/注 CSS，碰不到场景数据；没有隔离 | 大体正确；需补：`pre` 钩子未接线、`hostApi=完整 window.bc`（不是只读子集）、没有权限同意 UI；其 T0–T6/P0–P7 均未落地 | 标为「方案，非现状」；§1 加三点修正后再引用 |
+| `docs/参考/需求清单-第23批-多页预览与素材精简.md` §3.2 | HTML 矩阵写着「导入成新项目并自动保存」「JS 引用资源 #5 待做」「Alt/Esc 不穿透」「悬停/滚动跟随浮层未做」「多页无本地服务器预览」等（第 7 轮时点） | 均已被同文档 §10–11 改写：不自动保存；#5 已做（字符串字面量+JSON+运行时桥）；键盘已桥接；选中浮层/自动隐藏/越界箭头已做；多页预览服务器已做（`probe-v047-multi-preview` 10/10） | 在 §3.2 顶部加「历史快照，现状见 §10–14」或在文首说明，避免误读 |
+| `docs/参考/待办与已知问题.md` §3 深色模式 | 「计划改成插件化（`extensions/theme-dark/`）… 属于架构调整」 | 已经是内置插件 `builtin-extensions/plugins/dark-mode`（manifest: css+command；通过 CSS 变量+`Bc.registerCss` 实现），不是待办；设置里另有内建深色偏好复用同一 local storage/事件 | 标为已完成/删除该待办 |
+| `docs/参考/HTML逆向导入-兼容性与方案.md` §11–12 | 记录到第 7 轮（`31df5e1`）的落地与边界 | 第 23 批的零复制素材、原地 patch、选中浮层、JS 资源追踪、多页预览未回写此文档（只在需求清单 §10–14） | 补一节「第 23 批变更」或从需求清单链接（P2 文档） |
 | `docs/使用手册.md` §7.3 | 不自动保存、零复制、自动找回/冻结、脚本默认运行 | 与当前代码一致（第 23 批收尾已同步） | 保持；可补「脚本关后 patch 行为」「原始块不可编辑」说明 |
-| `docs/嵌入第三方应用.md` / `docs/多页工程.md` 等 | — | 本次未逐段核对；嵌入实现与 `iframe` 元素类型一致 | 需确认（不在本报告范围） |
+| `docs/参考/嵌入第三方应用.md` / `docs/参考/多页工程.md` 等 | — | 本次未逐段核对；嵌入实现与 `iframe` 元素类型一致 | 需确认（不在本报告范围） |
 
 ---
 
@@ -205,7 +207,7 @@
 | P0-1 | **先实机确认，再修「单页预览 / 非 siteWriter 导出路径」的素材与基址**：抽出统一 `finalizeStandaloneHtml(html)`（去掉 `file://` 的 `<base>`、把 `bc-img://(asset|file)/…` 转成 data: 或临时目录可读的路径），让 `preview:open` 与任何「导出单个 HTML」都走它；`siteExport` 继续走 `siteWriter` | 0-6、I3：`Toolbar.previewNow` → `preview:open` 原样写 `data/tmp/preview`；`siteWriter.ts` 才去 base/改 ref；网页版 adapter 才 `inlineAssetRefs` | 单测 `finalizeStandaloneHtml`：输入含 `bc-img://asset/x.png`、`<base href="file:///C:/a/">` 的 HTML，输出不含两者；新增 `probe-v047-import-preview`（或并入 import-export 探针）：导入夹具 → 触发单页预览 → 读取 `data/tmp/preview` 最新文件，断言无 `bc-img://`、无 `file:` 基址；回归 `probe-v047-import-url` 24/24、`probe-v047-export` 17/17 |
 | P0-2 | **插件贡献生命周期修复**：`refreshPlugins` 开始时清空 `pluginElements`/`pluginProperties`/`exportHooks`（或按插件 id 登记后只清该插件）；`stop` 后确保该插件的 CSS/命令/元素/属性/钩子都卸载；导入插件后派发 `bc:plugins-changed`（修 `EmbeddedExtensionsSection`）；注册中途抛错要回滚 | 0-9、§3.3：`pluginHost.refreshPlugins` 只清 toolbar；`Settings.tsx` 导入按钮未派发；`ExtensionManager.tsx` 死代码反而有派发 | 新 `probe-plugin-lifecycle`（注册进 `run-probes.mjs`）：种一个声明全部能力的 fixture → 启动后元素按钮/属性/导出 post/CSS/命令都在；在设置页把插件开关关掉 → 元素按钮、属性项、`<style id="bc-plugin-css-…">`、`plg.*` 命令全部消失，`exportHTML` 不再含其 post 修改；再开 → 各只 1 份（无重复）。若给 `ext:import-folder/zip` 加可选路径参数（参考 `html:pick` 的 filePath 用法），探针可直接走导入按钮断言「导入即生效」 |
 | P0-3 | **权限真相**：要么收窄 `Bc.api` 为文档化的只读白名单（如仅 `scanExtensions/getPluginSource/…`），要么把注释、`PERMISSION_LABELS`、文档、方案统一改为「完整 `window.bc`，高危」；并把 `PERMISSION_LABELS` 接进设置页插件卡片（先展示，不强制授权也行） | 0-8、§3.3 `hostApi`：`pluginHost.makeBc` 返回 `api: window.bc`；`pluginPermissions.ts` 注释「只读子集」；`PERMISSION_LABELS` 无 UI 引用 | 扩 `probe-plugin-perms`：加一个声明 `hostApi` 的 fixture，断言 `Bc.api` 对象上的键 == 文档列出的白名单（若收窄，断言 `saveProject`/`fetchHtmlResource` 等写方法不存在；若保留全量，断言与 `__bcPermissionMeta`/README 清单一致）；再断言设置页插件卡片渲染了权限文案（查 DOM 文本含 `PERMISSION_LABELS` 的 label） |
-| P0-4 | **文档事实修正**：`扩展规范.md`（目录、Bc 表、id/目录名校验、同名导入、导入后刷新）、`使用手册.md` §12（目录/导出按钮）、`功能规划.md` 3-3（去掉「沙箱/不做 IO」）、`待办与已知问题.md` 深色模式、`需求清单-第23批` §3.2 顶部加「历史快照，现状见 §10–14」、`HTML逆向导入-兼容性与方案.md` 加第 23 批回写 | §3.5 全表 | 新增 `tests/unit/docs-consistency.test.mjs`（并入 `pnpm test:unit`）或扩 `probe-v045-docmark`：断言 `docs/扩展规范.md`、`使用手册.md`、`功能规划.md` 不含「程序目录 `extensions/`」「自动改名（name-2）」「渲染进程沙箱」「不做主进程 IO」等到期语句；必须含 `data/extensions`、`registerElement`、`registerProperty`、`registerExportHook`、「pre 未接线」/已接线、hostApi 真实语义；`需求清单-第23批` 含「历史快照」提示。纯字符串检查，保证不会再漂 |
+| P0-4 | **文档事实修正**：`扩展规范.md`（目录、Bc 表、id/目录名校验、同名导入、导入后刷新）、`使用手册.md` §12（目录/导出按钮）、`功能规划.md` 3-3（去掉「沙箱/不做 IO」）、`待办与已知问题.md` 深色模式、`需求清单-第23批` §3.2 顶部加「历史快照，现状见 §10–14」、`HTML逆向导入-兼容性与方案.md` 加第 23 批回写 | §3.5 全表 | 新增 `tests/unit/docs-consistency.test.mjs`（并入 `pnpm test:unit`）或扩 `probe-v045-docmark`：断言 `docs/长期规范/扩展规范.md`、`使用手册.md`、`功能规划.md` 不含「程序目录 `extensions/`」「自动改名（name-2）」「渲染进程沙箱」「不做主进程 IO」等到期语句；必须含 `data/extensions`、`registerElement`、`registerProperty`、`registerExportHook`、「pre 未接线」/已接线、hostApi 真实语义；`需求清单-第23批` 含「历史快照」提示。纯字符串检查，保证不会再漂 |
 | P0-5 | **补 3 个关键盲区探针（先写测试不改产品也能做）**：①`probe-v047-import-offline`：导入夹具 → 工具栏关脚本 → 改一个样式（如 `letterSpacing`）→ 断言 contentDocument 计算值变了、iframe 未二次加载、选中浮层仍在、滚动位置保留；再断言点击 SVG/Canvas 的当前命中（记录 I1 行为）。②`probe-v047-import-export`：导入夹具（含 file 源、data: 源、根相对、`<base href="/">`）→ `exportSiteFolder()` 到临时目录 → 断言 HTML 无 `bc-img://`、无 `file:` base、素材文件存在且 MIME 正确、`.bc-site.json` 含清单；本地起 4173 或读文件校验图片可访问。③`probe-plugin-contrib`：插件注册 element+property+export post+css+command → 断言元素面板按钮、属性可选、`exportHTML` 含 post 修改、命令在「⋯更多」 | 2.5 盲区 1–4、7；I2/I9 | 三个脚本各自输出 `X/X 通过` 并接入 `tests/e2e/run-probes.mjs`；与现有 `probe-v047-import`/`import-url` 一起跑全绿；`probe-v047-import-export` 需在临时 `BC_DATA_DIR`/临时导出目录运行，不碰用户数据 |
 
 ### P1（能力扩展主线，按价值排序）
@@ -259,4 +261,4 @@
 - 插件/扩展：`src/renderer/lib/pluginHost.ts`、`src/renderer/lib/pluginPermissions.ts`、`src/main/ipc/extensions.ts`、`src/main/userData.ts`（`seedExtensionsFromZip`）、`src/renderer/components/Settings.tsx`（`EmbeddedExtensionsSection`）、`src/renderer/components/ExtensionManager.tsx`（未挂载）、`src/renderer/lib/webBuiltins.ts`、`src/renderer/lib/webBuiltinData.ts`、`src/adapter/browser.ts`、`builtin-extensions/plugins/dark-mode/*`
 - 菜单/入口：`src/renderer/components/TitleBar.tsx`、`src/renderer/App.tsx`、`src/renderer/components/EmbedDialog.tsx`
 - 测试：`tests/e2e/probe-v047-import.mjs`、`probe-v047-import-url.mjs`、`probe-v047-finish.mjs`、`probe-v047-multi-preview.mjs`、`probe-plugin-perms.mjs`、`probe-v045-extdir.mjs`、`tests/unit/html-import-url.test.mjs`、`tests/unit/inline-style.test.mjs`、`tests/e2e/run-probes.mjs`
-- 文档：`docs/HTML逆向导入-兼容性与方案.md`、`docs/需求清单-第23批-多页预览与素材精简.md`、`docs/使用手册.md`、`docs/扩展规范.md`、`docs/插件生态-高度可控方案.md`、`docs/功能规划.md`、`docs/待办与已知问题.md`、`docs/开发历程.md`、`docs/嵌入第三方应用.md`
+- 文档：`docs/参考/HTML逆向导入-兼容性与方案.md`、`docs/参考/需求清单-第23批-多页预览与素材精简.md`、`docs/使用手册.md`、`docs/长期规范/扩展规范.md`、`docs/参考/插件生态-高度可控方案.md`、`docs/参考/功能规划.md`、`docs/参考/待办与已知问题.md`、`docs/开发历程.md`、`docs/参考/嵌入第三方应用.md`
