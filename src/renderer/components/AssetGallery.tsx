@@ -147,26 +147,42 @@ export function AssetGallery() {
     if (busy) return;
     setBusy(true);
     try {
+      if (mode === 'project') {
+        // v0.4.7 第 23 批收尾（用户硬规矩）：导入项目素材只进项目素材，绝不写进全局素材库。
+        const r = await window.bc.pickProjectFiles?.();
+        if (!r || r.canceled) return;
+        if (!r.ok) { showToast('导入失败', 'err'); return; }
+        const added = r.items ?? [];
+        if (added.length > 0) {
+          const st = useScene.getState();
+          const cur = st.scene.projectAssets ?? [];
+          const names = new Set(cur.map((x) => x.name));
+          const next = [...cur];
+          for (const it of added) {
+            if (!it?.name || names.has(it.name)) continue;
+            next.push({
+              name: it.name, src: `assets/${it.name}`, bytes: Number(it.bytes) || 0, compressed: false,
+              originalPath: it.originalPath, originalName: it.originalName, label: it.originalName,
+              sourceKind: 'file', hash: it.hash, fromHtml: false, mime: it.mime
+            });
+            names.add(it.name);
+          }
+          st.updateProjectAssets(next);
+          await window.bc.registerAssetSources?.(added.map((it) => ({
+            name: it.name, sourceKind: 'file', originalPath: it.originalPath, hash: it.hash,
+            bytes: it.bytes, label: it.originalName, mime: it.mime
+          })));
+        }
+        await reload();
+        showToast(`已导入 ${added.length} 个素材到当前项目`);
+        return;
+      }
       const r = await window.bc.importAssets();
       if (r?.canceled) return;
       if (!r?.ok) { showToast('导入失败', 'err'); return; }
       const added = (r.items ?? []) as { name?: string; bytes?: number }[];
       await reload();
-      if (mode === 'project' && added.length > 0) {
-        const now = useScene.getState().scene.embeddedAssets ?? [];
-        const names = new Set(now.map((x) => x.name));
-        const next = [...now];
-        for (const it of added) {
-          const nm = String(it?.name ?? '');
-          if (!nm || names.has(nm)) continue;
-          next.push({ name: nm, src: `assets/${nm}`, bytes: Number(it.bytes) || 0, compressed: false, originalPath: '' });
-          names.add(nm);
-        }
-        useScene.getState().setEmbeddedAssets(next);
-      }
-      showToast(mode === 'project'
-        ? `已导入 ${added.length} 个素材并嵌入当前工程`
-        : `已导入 ${added.length} 个素材到素材库`);
+      showToast(`已导入 ${added.length} 个素材到全局素材库`);
     } finally {
       setBusy(false);
     }
@@ -236,6 +252,35 @@ export function AssetGallery() {
     setSelected((prev) => prev.filter((n) => n !== a.name));
     await reload();
     showToast(cleared > 0 ? `已删除，并清空了 ${cleared} 处引用` : '已删除');
+  };
+
+  /** 缺失源重新定位（只有内容 hash 一致才接受） */
+  const relocateAsset = async (a: GridAsset) => {
+    const picked = await window.bc.pickAssetSource?.({ title: `重新定位「${labelOf(a)}」的源文件` });
+    if (!picked?.ok || !picked.path) return;
+    const r = await window.bc.relocateAssetSource?.({ name: a.name, path: picked.path });
+    if (!r?.ok) { showToast(r?.error || '重新定位失败', 'err'); return; }
+    useScene.getState().updateAssetSource(a.name, { originalPath: picked.path, sourceKind: 'file' });
+    await reload();
+    showToast('已重新连接源文件');
+  };
+
+  /** 显式冻结到项目（写进 .bcproj，之后不再依赖源文件）；取消冻结恢复引用 */
+  const setFrozen = async (a: GridAsset, frozen: boolean) => {
+    const st = useScene.getState();
+    const cur = st.scene.projectAssets ?? [];
+    if (frozen && !cur.some((x) => x.name === a.name)) {
+      st.updateProjectAssets([...cur, {
+        name: a.name, src: `assets/${a.name}`, bytes: a.bytes,
+        originalPath: a.originalPath || a.sourcePath, label: a.displayName || a.originalName,
+        originalName: a.originalName, sourceKind: (a.sourceKind === 'html-inline' || a.sourceKind === 'url' || a.sourceKind === 'global' || a.sourceKind === 'file') ? a.sourceKind : 'file',
+        fromHtml: a.fromHtml, fromDataUri: a.fromDataUri, frozen: true
+      }]);
+    } else {
+      st.updateAssetSource(a.name, { frozen });
+    }
+    showToast(frozen ? '已标记冻结：保存工程后写入 .bcproj' : '已取消冻结：恢复直接引用源文件');
+    await reload();
   };
 
   /** 选中的卡来自哪一段（没记录时按"在全局库里就算全局"兜底） */
@@ -509,6 +554,9 @@ export function AssetGallery() {
               onUnembed={refMode ? undefined : unembedOne}
               onEmbedSelected={refMode ? undefined : (list) => void embedSelected(list)}
               onUnembedSelected={refMode ? undefined : (list) => void unembedSelected(list)}
+              onRelocate={(a) => void relocateAsset(a)}
+              onFreeze={refMode ? (a) => void setFrozen(a, true) : undefined}
+              onUnfreeze={refMode ? (a) => void setFrozen(a, false) : undefined}
               onInsertSelected={(list) => insertSelected(list)}
               onDeleteSelected={(list) => void removeSelected(list)}
               selected={selectMode ? selected : undefined}
@@ -546,6 +594,7 @@ export function AssetGallery() {
               onUnembed={refMode ? undefined : unembedOne}
               onEmbedSelected={refMode ? undefined : (list) => void embedSelected(list)}
               onUnembedSelected={refMode ? undefined : (list) => void unembedSelected(list)}
+              onRelocate={(a) => void relocateAsset(a)}
               onInsertSelected={(list) => insertSelected(list)}
               onDeleteSelected={(list) => void removeSelected(list)}
               selected={selectMode ? selected : undefined}

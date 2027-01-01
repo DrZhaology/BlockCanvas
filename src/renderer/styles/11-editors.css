@@ -699,3 +699,18 @@ html[data-bc-dark] .canvas-tips {
   font-variant-numeric: tabular-nums;
 }
 
+/* v0.4.7 第 23 批收尾：多背景层编辑（只改选中层，其它层原样保留） */
+.grad-layers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.grad-layers-label { font-size: 12px; color: var(--text-muted); margin-right: 2px; }
+.grad-layer-chip {
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--bg-panel); color: var(--text); font-size: 12px; cursor: pointer;
+  max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.grad-layer-chip.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.grad-raw-only {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px;
+  background: var(--bg-panel); color: var(--text-muted); font-size: 12.5px; line-height: 1.6;
+}
+.grad-raw-replace { flex: none; }

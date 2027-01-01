@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SceneElement, SceneGraph, ElementType, ElementStyle, Breakpoint } from '@lib/types';
+import type { SceneElement, SceneGraph, ElementType, ElementStyle, Breakpoint, ProjectAssetRef } from '@lib/types';
 import { SELF_CLOSING_TAGS, TEXT_ONLY_TAGS, CONTAINER_TAGS } from '@lib/types';
 import { SCHEMA } from '@lib/propertySchema';
 import { flyOutElement } from '@lib/elLeave';
@@ -24,6 +24,31 @@ import {
 } from '@shared/scenePages';
 // v0.4.7 第 18 批：网站结构（素材目录 / 绑定导出文件夹）—— 与导出器、主进程共用一份纯逻辑
 import { siteOf as siteOfPure } from '@shared/siteMap';
+
+// v0.4.7 第 23 批收尾（性能）：updateStyle 以前每次 structuredClone 整棵场景（含 importedStyle 基线、
+// 未激活页、素材名单），大页面改一个字都全量深拷贝。这里改成路径无关的「浅层结构复制」：
+// 只复制可能被本次样式编辑改到的字段（attrs/style/responsive/childStyles…），importedStyle 等只读大对象共享。
+function cloneNodeForStyleEdit(n: SceneElement): SceneElement {
+  const nx: SceneElement = { ...n, children: n.children.map(cloneNodeForStyleEdit) };
+  if (n.attrs) nx.attrs = { ...n.attrs };
+  if (n.style) nx.style = { ...n.style };
+  if (n.responsive) {
+    const r: NonNullable<SceneElement['responsive']> = {};
+    for (const k of Object.keys(n.responsive)) {
+      const v = (n.responsive as Record<string, unknown>)[k];
+      if (v && typeof v === 'object') (r as Record<string, unknown>)[k] = { ...(v as Record<string, unknown>) };
+    }
+    nx.responsive = r;
+  }
+  if (n.pseudoStyles) nx.pseudoStyles = { ...n.pseudoStyles };
+  if (n.visibleProps) nx.visibleProps = [...n.visibleProps];
+  if (n.childStyles) nx.childStyles = n.childStyles.map((cs) => ({ ...cs }));
+  return nx;
+}
+function cloneSceneForStyleEdit(scene: SceneGraph): SceneGraph {
+  // pages / importedDoc / assets 名单本次不会被样式编辑修改 → 共享引用（切页/保存时由现有逻辑同步）
+  return { ...scene, root: cloneNodeForStyleEdit(scene.root) };
+}
 
 /**
  * v0.4.6：**保持对外导出不变**。
@@ -209,6 +234,9 @@ export interface SceneStore {
   setEmbeddedAssets: (list: NonNullable<SceneGraph['embeddedAssets']>) => void;
   /** v0.4.7 第 6 轮：把已进入项目素材栏的素材记进粘性名单（不新增撤销步，只做去重追加） */
   retainProjectAssets: (list: NonNullable<SceneGraph['projectAssets']>) => void;
+  /** v0.4.7 第 23 批收尾：冻结 / 重定位等会写进工程素材名单的操作（可撤销，并标脏） */
+  updateProjectAssets: (list: NonNullable<SceneGraph['projectAssets']>) => void;
+  updateAssetSource: (name: string, patch: Partial<ProjectAssetRef>) => void;
   /** 页面「全局样式」：任意 CSS 属性（key=属性名），undefined/空串 = 删除该属性；走撤销栈 */
   setBodyExtra: (patch: Record<string, string | undefined>) => void;
   /** 基准视口高度（v0.4.6 / R6-16）：fixed 的空气墙 + 画布最小高度；走撤销栈 */
@@ -607,7 +635,7 @@ export const useScene = create<SceneStore>((set, get) => ({
   // 同 classString 的元素自动同步（编辑即统一：类 = 一种样子，改一个全改）
   updateStyle: (id, partial, breakpointOverride) => {
     set((st) => {
-      const scene = deepClone(st.scene);
+      const scene = cloneSceneForStyleEdit(st.scene);
       const node = findNode(scene.root, id);
       if (!node) return st;
       /**
@@ -679,7 +707,7 @@ export const useScene = create<SceneStore>((set, get) => ({
   // 调用方在交互开始前调 beginStyleEdit() 标记起点、交互结束调 commit() 入栈一次
   updateStyleTransient: (id, partial, breakpointOverride) => {
     set((st) => {
-      const scene = deepClone(st.scene);
+      const scene = cloneSceneForStyleEdit(st.scene);
       const node = findNode(scene.root, id);
       if (!node) return st;
       stripAncestorChildStyles(scene.root, node, Object.keys(partial).filter((k) => k !== 'src' && k !== 'alt'));
@@ -1543,7 +1571,18 @@ export const useScene = create<SceneStore>((set, get) => ({
   /** 只更新粘性名单：不 push 撤销栈（否则每次插图都会多一步"无感"撤销记录） */
   retainProjectAssets: (list) => set((st) => ({
     scene: { ...st.scene, projectAssets: list }
-  }))
+  })),
+  updateProjectAssets: (list) => set((st) => ({
+    scene: { ...st.scene, projectAssets: list },
+    history: pushPast(st.history, st.scene)
+  })),
+  updateAssetSource: (name, patch) => set((st) => {
+    const patchList = (list?: ProjectAssetRef[]) => list?.map((x) => (x.name === name ? { ...x, ...patch } : x));
+    return {
+      scene: { ...st.scene, projectAssets: patchList(st.scene.projectAssets), embeddedAssets: patchList(st.scene.embeddedAssets) },
+      history: pushPast(st.history, st.scene)
+    };
+  })
 }));
 
 // re-export for components

@@ -20,6 +20,10 @@ import { nativeImage } from 'electron';
 import { dataRoot } from './userData';
 import { readAsset, type ProjectManifest } from './projectFile';
 import { lookupRegisteredAssetPath } from './assetRegistry';
+import {
+  listGlobalAssetRecords, resolveGlobalAssetPath, registerGlobalAssetFile, removeGlobalAsset,
+  getGlobalAssetRecord, type GlobalAssetRecord
+} from './globalAssets';
 
 /** 解出来的素材缓存目录 */
 export function assetCacheDir(): string {
@@ -447,6 +451,9 @@ export function resolveCachedAsset(name: string): string | null {
   // v0.4.7 第 23 批（方案 R）：注册的项目素材（file / global 源）直接返回源文件路径，不复制进缓存
   const registered = lookupRegisteredAssetPath(clean);
   if (registered) return registered;
+  // 全局素材零复制：全局注册表里的源文件优先于旧缓存副本
+  const globalSrc = resolveGlobalAssetPath(clean);
+  if (globalSrc) return globalSrc;
   const p = join(assetCacheDir(), clean);
   return existsSync(p) ? p : null;
 }
@@ -468,6 +475,10 @@ export interface CachedAsset {
   bytes: number;
   mtime: string;
   kind: 'image' | 'video' | 'audio' | 'other';
+  /** v0.4.7 第 23 批（收尾）：全局素材也是源引用 —— file=用户源文件，legacy=旧版缓存副本 */
+  sourceKind?: 'file' | 'legacy';
+  sourcePath?: string;
+  missing?: boolean;
 }
 
 function kindOfName(name: string): CachedAsset['kind'] {
@@ -481,21 +492,23 @@ function kindOfName(name: string): CachedAsset['kind'] {
 /** 列出素材缓存里的文件（新的在前）。图片会附带缩略图地址（v0.4.5，避免首屏解码全尺寸原图） */
 export function listAssetCache(): CachedAsset[] {
   try {
-    const dir = assetCacheDir();
-    const rows: { name: string; bytes: number; mtime: string; kind: CachedAsset['kind']; ms: number }[] = [];
-    for (const f of readdirSync(dir, { withFileTypes: true })) {
-      if (!f.isFile()) continue;
-      try {
-        const st = statSync(join(dir, f.name));
-        rows.push({
-          name: f.name,
-          bytes: st.size,
-          mtime: st.mtime.toISOString(),
-          kind: kindOfName(f.name),
-          ms: st.mtimeMs
-        });
-      } catch { /* 单个文件读不到就跳过 */ }
-    }
+    // v0.4.7 第 23 批（收尾）：全局素材库不再等于 data/cache/assets 目录，而是 global-assets.json 注册表。
+    const records: GlobalAssetRecord[] = listGlobalAssetRecords();
+    const rows = records.map((r) => {
+      const src = resolveGlobalAssetPath(r.name);
+      let bytes = r.bytes;
+      let mtime = r.mtime;
+      try { if (src) { const st = statSync(src); bytes = st.size; mtime = st.mtime.toISOString(); } } catch { /* 用记录值 */ }
+      return {
+        name: r.name,
+        bytes,
+        mtime,
+        kind: kindOfName(r.name),
+        sourceKind: r.sourceKind,
+        sourcePath: r.sourcePath,
+        missing: !src
+      };
+    });
     const meta = readAssetMeta();
     // 旧素材没有元数据时用文件 mtime 当"导入时间"，同名序号的先后才稳定
     const keys = rows.map((r) => r.name);
@@ -507,10 +520,13 @@ export function listAssetCache(): CachedAsset[] {
       originalName: String(meta[r.name]?.originalName || '').trim() || (looksHashed(r.name) ? '' : r.name),
       displayName: display.get(r.name) || r.name,
       url: `${ASSET_PREFIX}${r.name}`,
-      thumbUrl: r.kind === 'image' ? assetThumbUrl(r.name) : null,
+      thumbUrl: r.kind === 'image' && !r.missing ? assetThumbUrl(r.name) : null,
       bytes: r.bytes,
       mtime: r.mtime,
-      kind: r.kind
+      kind: r.kind,
+      sourceKind: r.sourceKind,
+      sourcePath: r.sourcePath,
+      missing: r.missing
     }));
     return out.sort((a, b) => b.mtime.localeCompare(a.mtime));
   } catch {
@@ -628,24 +644,22 @@ export function clearThumbCache(): number {
 export function importAssetToCache(srcPath: string): CachedAsset | null {
   try {
     if (!srcPath || !existsSync(srcPath)) return null;
-    const data = readFileSync(srcPath);
-    const hash = createHash('sha1').update(data).digest('hex').slice(0, 16);
-    const ext = (extname(srcPath).replace('.', '') || 'bin').toLowerCase();
-    const name = `${hash}.${ext}`;
-    const existed = existsSync(join(assetCacheDir(), name));
-    writeCache(name, data);
-    // v0.4.7 第 15 批：把原始文件名记进 sidecar（磁盘名仍是 hash → 引用稳定、去重不受影响）
-    if (!existed) rememberOriginalName(name, basename(srcPath));
-    const st = statSync(join(assetCacheDir(), name));
+    // v0.4.7 第 23 批（收尾）：全局素材也零复制 —— 只读一遍算哈希，登记源文件路径，不写 cache/assets。
+    const rec = registerGlobalAssetFile(srcPath);
+    if (!rec) return null;
+    rememberOriginalName(rec.name, rec.originalName || basename(srcPath));
+    const st = statSync(srcPath);
     const meta = readAssetMeta();
     return {
-      name,
-      originalName: String(meta[name]?.originalName || '').trim() || basename(srcPath),
-      displayName: String(meta[name]?.originalName || '').trim() || basename(srcPath),
-      url: `${ASSET_PREFIX}${name}`,
+      name: rec.name,
+      originalName: String(meta[rec.name]?.originalName || '').trim() || basename(srcPath),
+      displayName: String(meta[rec.name]?.originalName || '').trim() || basename(srcPath),
+      url: `${ASSET_PREFIX}${rec.name}`,
       bytes: st.size,
       mtime: st.mtime.toISOString(),
-      kind: kindOfName(name)
+      kind: kindOfName(rec.name),
+      sourceKind: 'file',
+      sourcePath: rec.sourcePath
     };
   } catch {
     return null;
@@ -695,10 +709,16 @@ export function deleteCachedAsset(name: string): { ok: boolean; error?: string }
     if (clean.includes('..') || clean.includes('/') || clean.includes('\\')) {
       return { ok: false, error: '素材名不合法' };
     }
-    const dir = assetCacheDir();
-    const file = join(dir, clean);
-    if (!existsSync(file)) return { ok: false, error: '这个素材已经不在库里了' };
-    unlinkSync(file);
+    // v0.4.7 第 23 批（收尾）：全局素材也是源引用 —— 从库里删除只删注册记录，
+    // **绝不删用户的源文件**；只有旧版留下的应用缓存副本（legacy）才删那份缓存。
+    if (getGlobalAssetRecord(clean)) {
+      const r = removeGlobalAsset(clean);
+      if (!r.ok) return r;
+    } else {
+      const dir = assetCacheDir();
+      const file = join(dir, clean);
+      if (existsSync(file)) unlinkSync(file);
+    }
     // v0.4.7 第 15 批：元数据跟着删，否则下次导入同名文件会继承一条过期别名
     forgetOriginalName(clean);
     // 缩略图是可再生的附属文件：跟着一起删，免得留下孤儿
@@ -710,4 +730,28 @@ export function deleteCachedAsset(name: string): { ok: boolean; error?: string }
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };
   }
+}
+
+/**
+ * v0.4.7 第 23 批收尾：把一个本地文件「描述成项目素材」（只算指纹，不写任何缓存、不进全局库）。
+ * 用于「导入到当前项目」—— 素材只在项目里登记源引用，全局库完全不受影响。
+ */
+export function describeLocalAsset(srcPath: string): {
+  name: string; originalName: string; originalPath: string; hash: string;
+  bytes: number; mtime: string; kind: CachedAsset['kind']; url: string; mime: string;
+} | null {
+  try {
+    const p = String(srcPath || '');
+    if (!p || !existsSync(p)) return null;
+    const st = statSync(p);
+    if (!st.isFile()) return null;
+    const data = readFileSync(p);
+    const hash = createHash('sha1').update(data).digest('hex').slice(0, 16);
+    const ext = (extname(p).replace('.', '') || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const name = `${hash}.${ext}`;
+    return {
+      name, originalName: basename(p), originalPath: p, hash, bytes: st.size,
+      mtime: st.mtime.toISOString(), kind: kindOfName(name), url: `${ASSET_PREFIX}${name}`, mime: mimeOfName(name)
+    };
+  } catch { return null; }
 }

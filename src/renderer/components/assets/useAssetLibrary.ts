@@ -69,6 +69,8 @@ export function useAssetLibrary(): AssetLibraryState {
   const scene = useScene((s) => s.scene);
   const [items, setItems] = useState<GridAsset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusSeq, setStatusSeq] = useState(0);
+  const [sourceStatus, setSourceStatus] = useState<Record<string, { ok: boolean; sourceKind?: string; recoveredFrom?: 'search' | 'export'; frozen?: boolean; missing?: boolean }>>({});
   /** 磁盘名 → 显示名（素材文件丢失后，缺失卡片还能显示当初的文件名） */
   const nameMemo = useRef<Map<string, string>>(new Map());
 
@@ -85,7 +87,10 @@ export function useAssetLibrary(): AssetLibraryState {
         thumbUrl: a.thumbUrl ?? null,
         bytes: a.bytes,
         mtime: a.mtime,
-        kind: a.kind
+        kind: a.kind,
+        sourceKind: a.sourceKind,
+        sourcePath: a.sourcePath,
+        missing: a.missing
       })));
       // 记一份「磁盘名 → 显示名」：素材文件被人从磁盘删掉后，缺失卡片仍能显示当初的文件名
       // （否则用户看到的就是一串哈希，根本认不出丢的是哪张图）。
@@ -97,10 +102,36 @@ export function useAssetLibrary(): AssetLibraryState {
       setItems([]);
     } finally {
       setLoading(false);
+      setStatusSeq((n) => n + 1);
     }
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // v0.4.7 第 23 批收尾：项目素材是零复制引用 —— 向主进程问每个源是否还在
+  // （缺源时会顺手自动搜索重连；从上次导出找回的标 recoveredFrom='export'）。
+  const statusNames = useMemo(() => {
+    const s = scene as { embeddedAssets?: { name: string }[]; projectAssets?: { name: string }[] };
+    const set = new Set<string>();
+    for (const n of scanAssetRefs(scene).keys()) set.add(n);
+    for (const e of s.projectAssets ?? []) if (e?.name) set.add(e.name);
+    for (const e of s.embeddedAssets ?? []) if (e?.name) set.add(e.name);
+    return [...set];
+  }, [scene]);
+  useEffect(() => {
+    let alive = true;
+    const names = statusNames;
+    if (names.length === 0) { setSourceStatus({}); return; }
+    const timer = window.setTimeout(() => {
+      void window.bc.assetSourceStatus?.(names).then((r) => {
+        if (!alive || !r?.ok) return;
+        const next: Record<string, { ok: boolean; sourceKind?: string; recoveredFrom?: 'search' | 'export'; frozen?: boolean; missing?: boolean }> = {};
+        for (const it of r.items || []) next[it.name] = { ok: it.ok, sourceKind: it.sourceKind, recoveredFrom: it.recoveredFrom, frozen: it.frozen, missing: it.missing };
+        setSourceStatus(next);
+      }).catch(() => { /* 忽略状态查询失败，卡片仍可显示 */ });
+    }, 80);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [statusNames, statusSeq]);
 
   /**
    * 顺序定格（用户要求）：「项目素材会把插入数量最多的放在前面，但在这个页面插入的时候，
@@ -123,7 +154,7 @@ export function useAssetLibrary(): AssetLibraryState {
   const metaByName = useMemo(() => {
     type Meta = {
       fromHtml?: boolean; fromDataUri?: boolean; label?: string; originalName?: string; bytes?: number;
-      sourceKind?: string; originalPath?: string; inlineSourcePath?: string; sourceUrl?: string; mime?: string;
+      sourceKind?: string; originalPath?: string; inlineSourcePath?: string; sourceUrl?: string; mime?: string; frozen?: boolean;
     };
     const m = new Map<string, Meta>();
     const s = scene as { embeddedAssets?: ({ name: string } & Meta)[]; projectAssets?: ({ name: string } & Meta)[] };
@@ -139,7 +170,8 @@ export function useAssetLibrary(): AssetLibraryState {
         originalPath: prev.originalPath || e.originalPath,
         inlineSourcePath: prev.inlineSourcePath || e.inlineSourcePath,
         sourceUrl: prev.sourceUrl || e.sourceUrl,
-        mime: prev.mime || e.mime
+        mime: prev.mime || e.mime,
+        frozen: Boolean(prev.frozen || e.frozen)
       });
     }
     return m;
@@ -189,12 +221,16 @@ export function useAssetLibrary(): AssetLibraryState {
     orderRef.current = all.map((x) => x[0]);
 
     const projectItems: GridAsset[] = all.map(([name, count]) => {
+      const st = sourceStatus[name];
       const hit = byName.get(name);
       if (hit) {
         const meta = metaByName.get(name);
         return {
           ...hit, refs: count, embedded: embeddedNames.has(name), retained: retainedNames.has(name),
           fromHtml: Boolean(meta?.fromHtml), fromDataUri: Boolean(meta?.fromDataUri),
+          frozen: Boolean(meta?.frozen || st?.frozen),
+          recoveredFrom: st?.recoveredFrom,
+          ...(st && !st.ok ? { missing: true, url: '' } : {}),
           ...(meta?.label ? { displayName: meta.label, originalName: meta.label } : {})
         };
       }
@@ -223,6 +259,10 @@ export function useAssetLibrary(): AssetLibraryState {
           originalPath: meta.originalPath,
           inlineSourcePath: meta.inlineSourcePath,
           sourceUrl: meta.sourceUrl,
+          sourcePath: meta.originalPath,
+          frozen: Boolean(meta.frozen || st?.frozen),
+          recoveredFrom: st?.recoveredFrom,
+          ...(st && !st.ok ? { missing: true, url: '' } : {}),
           originalName: display,
           displayName: display
         };
@@ -240,6 +280,8 @@ export function useAssetLibrary(): AssetLibraryState {
         retained: retainedNames.has(name),
         fromHtml: Boolean(metaByName.get(name)?.fromHtml),
         fromDataUri: Boolean(metaByName.get(name)?.fromDataUri),
+        frozen: Boolean(metaByName.get(name)?.frozen || st?.frozen),
+        recoveredFrom: st?.recoveredFrom,
         ...(remembered ? { originalName: remembered, displayName: remembered } : {})
       };
     });

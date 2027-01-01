@@ -12,7 +12,7 @@
 //   4. **会话写入要轻**：它每几秒就可能写一次，不能走工程那套重流程。
 import { ipcMain, nativeImage } from 'electron';
 import { join, dirname } from 'node:path';
-import { existsSync, unlinkSync, statSync, renameSync, readdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, unlinkSync, statSync, renameSync, readdirSync, writeFileSync } from 'node:fs';
 import {
   dataRoot, listProjects, listProjectBackups, saveProjectSnapshotFile, deleteProjectBackupFolder,
   forgetExternalProject, readAppConfig, registerExternalProject
@@ -20,7 +20,9 @@ import {
 import { readSession, writeSession } from '../session';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
-import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir, inheritOriginalName } from '../assets';
+import { extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir, inheritOriginalName, resolveCachedAsset } from '../assets';
+import { packProjectAssets } from '../projectPack';
+import { registerGlobalGeneratedFile, getGlobalAssetRecord } from '../globalAssets';
 import { registerAssetSources } from '../assetRegistry';
 import { showOpenDialog, showSaveDialog } from './context';
 import { emitLoad } from '../main';
@@ -82,8 +84,8 @@ export function registerProjectIpc(): void {
   ipcMain.handle('assets:compress', (_evt, name: string, opts?: { quality?: number; maxSide?: number }) => {
     const clean = String(name ?? '').replace(/^\/+/, '').trim();
     if (!clean || clean.includes('..') || /[\\/]/.test(clean)) return { ok: false, error: '素材名不合法' };
-    const src = join(assetCacheDir(), clean);
-    if (!existsSync(src)) return { ok: false, error: '这个素材不在库里了' };
+    const src = resolveCachedAsset(clean);
+    if (!src || !existsSync(src)) return { ok: false, error: '这个素材不在库里了' };
     try {
       const before = statSync(src).size;
       const img = nativeImage.createFromPath(src);
@@ -103,6 +105,7 @@ export function registerProjectIpc(): void {
       if (!buf || buf.length === 0) return { ok: false, error: '压缩失败（编码器没给出结果）' };
       const outName = `${clean.replace(/\.[^.]+$/, '')}-c${q}.jpg`;
       writeFileSync(join(assetCacheDir(), outName), buf);
+      registerGlobalGeneratedFile(join(assetCacheDir(), outName), getGlobalAssetRecord(clean)?.originalName || clean);
       // v0.4.7 第 15 批：压缩副本继承原始文件名，卡片上不该突然变成哈希名
       inheritOriginalName(clean, outName);
       const s1 = out.getSize();
@@ -221,37 +224,17 @@ export function registerProjectIpc(): void {
           };
         }
       } catch { /* 历史保存失败不影响工程保存 */ }
-      // v0.4.5：素材打包 —— 把场景里 bc-img://file/<本地路径> 引用的文件读进容器
-      // （assets/<sha1>.<ext>），并把引用改写成 bc-img://asset/<hash>.<ext>。
-      // 这样工程换机器/换目录打开也不会丢图。
       let sceneToSave = projectData.scene;
       let collectedAssets: { name: string; data: Buffer; mime?: string }[] = [];
       let missingAssets: string[] = [];
-      // 方案 R：ref 模式不再把素材字节复制进 .bcproj（旧工程仍内嵌）
-      if (projectData.scene?.assetMode !== 'ref') {
+      // v0.4.7 第 23 批收尾：素材打包拆到 projectPack.ts —— ref 模式只打包用户显式冻结的素材，
+      // 旧 / 普通工程仍走 collectSceneAssets 内嵌（行为不变）。
       try {
-        // projectDir 让"相对路径写法"能解析成本机绝对路径（权威路径 srcAbs 缺失时的兜底）
-        const collected = collectSceneAssets(projectData.scene, { projectDir: dirname(targetPath) });
-        sceneToSave = collected.scene;
-        collectedAssets = collected.assets;
-        missingAssets = collected.missing;
+        const packed = await packProjectAssets(projectData.scene, dirname(targetPath));
+        sceneToSave = packed.scene;
+        collectedAssets = packed.assets;
+        missingAssets = packed.missing;
       } catch { /* 收集失败就按原样保存，至少不丢工程 */ }
-      /**
-       * v0.4.7 第 9 批：用户主动「嵌入项目文件」的素材也要进容器。
-       * collectSceneAssets() 只收被引用的；嵌入 / 项目素材粘性名单（projectAssets）也按此补齐。
-       */
-      try {
-        const sc = projectData.scene as { embeddedAssets?: { name?: string }[]; projectAssets?: { name?: string }[] };
-        const embedded = [...(sc?.embeddedAssets ?? []), ...(sc?.projectAssets ?? [])];
-        for (const e of embedded) {
-          const nm = String(e?.name ?? '').trim();
-          if (!nm || collectedAssets.some((a) => a.name === nm)) continue;
-          const full = join(assetCacheDir(), nm);
-          if (!existsSync(full)) { missingAssets.push(nm); continue; }
-          collectedAssets.push({ name: nm, data: readFileSync(full) });
-        }
-      } catch { /* 补嵌失败不影响主存盘 */ }
-      }
       // v2：写 ZIP 容器（manifest.json + scene.json + assets/），原子替换、自动继承 createdAt
       const w = writeProject(targetPath, {
         name: pName,
@@ -264,6 +247,13 @@ export function registerProjectIpc(): void {
         sections
       });
       if (!w.ok) return { ok: false, error: w.error || '写入工程文件失败' };
+      try {
+        const sc = projectData.scene as any;
+        if (sc?.assetMode === 'ref') {
+          const frozen = [...(sc.projectAssets ?? []), ...(sc.embeddedAssets ?? [])].filter((e: any) => e?.frozen);
+          if (frozen.length) registerAssetSources(frozen, { projectDir: dirname(targetPath), exportDir: String(sc.site?.lastExportDir || ''), projectPath: targetPath });
+        }
+      } catch { /* ignore */ }
       return {
         ok: true,
         path: targetPath,
@@ -299,14 +289,24 @@ export function registerProjectIpc(): void {
       // v0.4.5：把容器里的 assets/ 解到缓存目录，`bc-img://asset/...` 才有东西可服务
       let extracted = 0;
       try {
-        const assetCount = (r.payload as unknown as { assets?: unknown[] }).assets?.length ?? 0;
-        extracted = extractProjectAssets(targetPath, r.payload, (done, total) => {
-          // 素材解包占 34% → 92% 这一段
-          const span = total > 0 ? done / total : 1;
-          emitLoad(loadId, `正在准备素材 ${done}/${total || assetCount}…`, 34 + span * 58);
-        });
+        const scOpen = (r.payload as { scene?: { assetMode?: string } }).scene;
+        if (scOpen?.assetMode !== 'ref') {
+          const assetCount = (r.payload as unknown as { assets?: unknown[] }).assets?.length ?? 0;
+          extracted = extractProjectAssets(targetPath, r.payload, (done, total) => {
+            // 素材解包占 34% → 92% 这一段
+            const span = total > 0 ? done / total : 1;
+            emitLoad(loadId, `正在准备素材 ${done}/${total || assetCount}…`, 34 + span * 58);
+          });
+        }
       } catch { /* 解包失败不阻断打开 */ }
-      try { const scRef = (r.payload as any)?.scene; registerAssetSources(scRef?.projectAssets); registerAssetSources(scRef?.embeddedAssets); } catch { /* ignore */ }
+      try {
+        const scRef = (r.payload as any)?.scene;
+        // v0.4.7 第 23 批收尾：把工程目录 / 上次导出目录作为上下文交给自愈搜索；
+        // ref 模式的冻结素材直接读容器（不解包到缓存），旧工程仍按内嵌模式解包。
+        const ctx = { projectDir: dirname(targetPath), exportDir: String(scRef?.site?.lastExportDir || ''), projectPath: targetPath };
+        registerAssetSources(scRef?.projectAssets, ctx);
+        registerAssetSources(scRef?.embeddedAssets, ctx);
+      } catch { /* ignore */ }
       emitLoad(loadId, '正在登记到项目列表…', 95);
       // v0.4.5：从 data/projects 以外打开的工程登记进项目列表（否则用户在列表里找不到它）
       try { registerExternalProject(targetPath, r.payload.name); } catch { /* 登记失败不影响打开 */ }

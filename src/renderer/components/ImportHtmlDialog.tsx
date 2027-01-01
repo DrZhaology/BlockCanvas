@@ -1,7 +1,8 @@
 // ============================================================================
 // BlockCanvas · 「导入 HTML」弹窗（v0.4.7 第 6 轮）
 // ----------------------------------------------------------------------------
-// 入口：标题栏 → 功能 → 导入 HTML。只选单个 .html 文件；导入成一个新的项目（新标签页并保存）。
+// 入口：标题栏 → 功能 → 导入 HTML。只选单个 .html 文件；导入成一个新的会话标签页。
+// v0.4.7 第 23 批收尾（用户要求）：**不自动生成项目、不落盘**；用户按 Ctrl+S 手动保存后才进项目库。
 // 外部 CSS/JS/图片/字体由 htmlImport 管线读取并内联/收进素材；base64 图片在素材栏有专门样式。
 // 视觉复用「嵌入第三方应用」的弹窗外壳（.embed-dlg*），这里只补进度/报告区（样式在 63 号分片）。
 // ============================================================================
@@ -28,11 +29,10 @@ export function ImportHtmlDialog({ open, onClose, onOpened }: {
   const [progress, setProgress] = useState<{ phase: string; percent?: number }>({ phase: '' });
   const [report, setReport] = useState<HtmlImportReport | null>(null);
   const [error, setError] = useState('');
-  const [savedPath, setSavedPath] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setPhase('idle'); setProgress({ phase: '' }); setReport(null); setError(''); setSavedPath('');
+    setPhase('idle'); setProgress({ phase: '' }); setReport(null); setError('');
   }, [open]);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function ImportHtmlDialog({ open, onClose, onOpened }: {
         return;
       }
       setPhase('running');
-      setError(''); setReport(null); setSavedPath('');
+      setError(''); setReport(null);
       setProgress({ phase: '开始导入…', percent: 1 });
       const result = await importHtmlToScene(
         { html: picked.html, path: picked.path, name: picked.name, baseUrl: picked.baseUrl },
@@ -64,20 +64,12 @@ export function ImportHtmlDialog({ open, onClose, onOpened }: {
       );
       const name = (result.report.title || picked.name || '导入的 HTML').replace(/\.html?$/i, '').trim() || '导入的 HTML';
       const st = useTabStore.getState();
-      const tabId = st.newTab(name, result.scene);
+      st.newTab(name, result.scene);
       st.markActiveTabDirty(true);
       onOpened?.();
-      // 导入成新项目后立刻存进默认工程目录（失败也不影响已打开的新项目；用户可再 Ctrl+S）
-      try {
-        const saved = await window.bc.saveProject({ name, scene: result.scene }, false);
-        if (saved.ok && saved.path) {
-          setSavedPath(saved.path);
-          useTabStore.getState().setTabSaved(tabId, saved.path, saved.name || name);
-        }
-      } catch { /* 保存失败不阻塞导入结果 */ }
       setReport(result.report);
       setPhase('done');
-      showToast(`已导入「${name}」为新项目`);
+      showToast(`已导入「${name}」为新标签页，按 Ctrl+S 保存为项目`);
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
       setPhase('error');
@@ -106,7 +98,7 @@ export function ImportHtmlDialog({ open, onClose, onOpened }: {
                 <span className="import-hero-ico"><Icon name="code" size={26} /></span>
                 <div>
                   <div className="import-hero-title">选择一个单页 HTML 文件</div>
-                  <div className="import-hero-desc">导入会新建一个项目，不会改动你当前打开的工程。</div>
+                    <div className="import-hero-desc">导入会新建一个会话标签页，不会改动你当前打开的工程；确认没问题后按 Ctrl+S 保存成项目。</div>
                 </div>
               </div>
               <ul className="import-points">
@@ -135,8 +127,8 @@ export function ImportHtmlDialog({ open, onClose, onOpened }: {
               <div className="import-done-head">
                 <span className="import-done-ico"><Icon name="check" size={18} /></span>
                 <div>
-                  <div className="import-hero-title">已导入为新项目：{report.title || report.sourceName}</div>
-                  <div className="import-hero-desc">{savedPath ? '已保存到工程目录，可在「全部项目」里找到。' : '工程已在新标签页打开；按 Ctrl+S 可保存到工程目录。'}</div>
+                  <div className="import-hero-title">已导入到新标签页：{report.title || report.sourceName}</div>
+                  <div className="import-hero-desc">还没有保存成项目（不会自动出现在「全部项目」里）；确认后按 Ctrl+S 保存到工程目录。</div>
                 </div>
               </div>
               <div className="import-stats">

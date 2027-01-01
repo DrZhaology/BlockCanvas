@@ -16,6 +16,7 @@ import { join, basename, dirname, isAbsolute as isAbsolutePath } from 'node:path
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dataRoot } from '../userData';
 import { collectSceneAssets } from '../assets';
+import { assetsOnlyKeptInDir } from '../assetRegistry';
 import { writeProject } from '../projectFile';
 import { startManualTask, updateManualTask, finishManualTask } from '../tasks';
 import { showSaveDialog, showOpenDialog } from './context';
@@ -318,6 +319,12 @@ export function registerExportIpc(): void {
       const dir = String(payload?.dir ?? '').trim();
       const files = Array.isArray(payload?.files) ? payload.files.map(String) : [];
       if (!dir || files.length === 0) return { ok: true, cleaned: 0 };
+      // v0.4.7 第 23 批收尾：若某些素材的源文件已丢失、唯一找到的位置就在这个旧导出目录里，
+      // 先把它们找出来 → 拒绝清理（不能把最后一份删掉）。用户应先冻结到项目或重新定位。
+      const depend = assetsOnlyKeptInDir(dir);
+      if (depend.length > 0) {
+        return { ok: false, cleaned: 0, blocked: true, assets: depend, error: `有 ${depend.length} 个素材的源文件已丢失，只存在于旧导出目录里。请先到素材栏「冻结到项目」或「重新定位源文件」，再清理。` };
+      }
       return { ok: true, cleaned: cleanExportedFiles(dir, files) };
     } catch (e) {
       return { ok: false, cleaned: 0, error: (e as Error).message };

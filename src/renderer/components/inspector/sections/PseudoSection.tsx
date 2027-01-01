@@ -75,7 +75,7 @@ export function PseudoSection(props: PseudoSectionProps) {
   };
 
   return (
-    <div className="inspector-sec">
+    <div className="inspector-sec" data-sec="pseudo">
       <div
         className="inspector-sec-head"
         onClick={onToggle}

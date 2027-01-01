@@ -541,7 +541,7 @@ export function ElementPropsBody(props: { selected: SceneElement; justAddedKey: 
       )}
 
       {/* 2. 快捷助手折叠区（Flex & Grid + 文字渐变 + 未来更多） */}
-      <div className="inspector-sec">
+      <div className="inspector-sec" data-sec="layout">
         <div
           className="inspector-sec-head"
           onClick={() => setSecOpen((p) => ({ ...p, layout: !p.layout }))}

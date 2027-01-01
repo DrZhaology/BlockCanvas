@@ -601,12 +601,12 @@ export function Settings(props: Props) {
 
               {/* v0.4.7 第 17 批：用户「多页工程的切换全部放到会话，保持画布整洁统一」
                   → 顶部横条改成开关且默认关；关掉之后页面的看/切/增删都在「会话」页里做。 */}
-              <div className="fluent-group-title">多页工程</div>
+              <div className="fluent-group-title">多页项目</div>
               <div className="fluent-card">
                 <div className="fluent-card-icon"><Icon name="layers" /></div>
                 <div className="fluent-card-info">
                   <div className="fluent-card-title">在画布上方显示多页横条</div>
-                  <div className="fluent-card-desc">打开后，多页工程在画布上方有一条能切页、双击改名、增删页面的横条。关掉（默认）则画布上只留内容，页面的切换与增删都进「会话」页——一个多页项目在那里是一张大卡片，里面每页一张小卡。</div>
+                  <div className="fluent-card-desc">打开后，多页项目在画布上方有一条能切页、双击改名、增删页面的横条。关掉（默认）则画布上只留内容，页面的切换与增删都进「会话」页——一个多页项目在那里是一张大卡片，里面每页一张小卡。</div>
                 </div>
                 <div className="fluent-card-ctrl">
                   <label className="fluent-switch">

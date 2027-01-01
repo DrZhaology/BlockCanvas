@@ -5,6 +5,8 @@ import { claimPopover, releasePopover } from '@lib/popSingleton';
 import { appConfirm } from '@lib/appConfirm';
 import { Icon } from './Icon';
 import type { ProjectFileInfo } from '../global';
+import { exportHTML } from '@lib/exporter';
+import { collectPages } from '@shared/scenePages';
 
 // BlockCanvas · 本地全部项目库中心 (ProjectsCenter)
 // 遵循《设计语言规范》：
@@ -54,6 +56,8 @@ export function ProjectsCenter(props: {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  /** v0.4.7 第 23 批收尾：项目卡片封面 = 网页最上部缩略图（按工程路径缓存） */
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
   // 查看某个项目专属的快照抽屉
   const [selectedProjectForBackups, setSelectedProjectForBackups] = useState<ProjectFileInfo | null>(null);
@@ -224,6 +228,44 @@ export function ProjectsCenter(props: {
   useEffect(() => {
     refreshProjects();
   }, []);
+
+  // 卡片缩略图：优先用主进程缓存；没有就让主进程读出场景 → 导出器生成 HTML → 隐藏窗口渲染并缓存。
+  // 顺序按列表走、两个并发，避免一次开很多离屏窗口；失败的卡片仍回退为文件图标。
+  useEffect(() => {
+    let cancelled = false;
+    const list = projects.filter((p) => !p.missing);
+    if (list.length === 0) { setThumbs({}); return; }
+    const queue = [...list];
+    const one = async (p: ProjectFileInfo) => {
+      try {
+        const cached = await window.bc.getProjectThumb?.(p.filePath);
+        if (cancelled) return;
+        if (cached?.ok && cached.dataUrl) {
+          setThumbs((prev) => (prev[p.filePath] === cached.dataUrl ? prev : { ...prev, [p.filePath]: cached.dataUrl! }));
+          return;
+        }
+        const src = await window.bc.projectThumbSource?.(p.filePath);
+        if (cancelled || !src?.ok || !src.scene) return;
+        const pages = collectPages(src.scene as never);
+        const page = pages[0];
+        const firstScene = { ...src.scene, root: page?.root ?? src.scene.root };
+        const html = exportHTML(firstScene as never, { title: page?.title || p.name || src.name || '' }).html;
+        const made = await window.bc.makeProjectThumb?.({ filePath: p.filePath, html });
+        if (!cancelled && made?.ok && made.dataUrl) {
+          setThumbs((prev) => ({ ...prev, [p.filePath]: made.dataUrl! }));
+        }
+      } catch { /* 单个工程失败保留图标 */ }
+    };
+    const worker = async () => {
+      while (queue.length > 0) {
+        if (cancelled) return;
+        const p = queue.shift()!;
+        await one(p);
+      }
+    };
+    void Promise.all([worker(), worker()]);
+    return () => { cancelled = true; };
+  }, [projects]);
 
   const showToast = (text: string, type: 'ok' | 'err' = 'ok') => {
     setMsg({ type, text });
@@ -488,8 +530,10 @@ export function ProjectsCenter(props: {
                   ? `文件已不在原位置：${p.filePath}`
                   : `点击在新标签页打开项目「${p.name}」`}
               >
-                <div className="pc-card-cover">
-                  <span className="pc-cover-icon"><Icon name="file" size={34} /></span>
+                <div className={'pc-card-cover' + (thumbs[p.filePath] ? ' has-thumb' : '')}>
+                  {thumbs[p.filePath]
+                    ? <img className="pc-cover-thumb" src={thumbs[p.filePath]} alt={`${p.name} 网页顶部缩略图`} draggable={false} />
+                    : <span className="pc-cover-icon"><Icon name="file" size={34} /></span>}
                   <span className="pc-cover-badge">{p.elementCount ?? 1} 元素</span>
                 </div>
 
@@ -830,15 +874,15 @@ const KIND_META: Array<{
 }> = [
   {
     id: 'page',
-    label: '网页项目',
+    label: '单页项目',
     cls: 'is-page',
-    desc: '最常见的一种：一个工程 = 一个网页。文件存在本软件的 data/projects/ 里，点开就能编辑。'
+    desc: '一个工程只有一页。文件存在本软件的 data/projects/ 里，点开就能编辑；以后也可以转成多页项目。'
   },
   {
     id: 'site',
-    label: '网站项目',
+    label: '多页项目',
     cls: 'is-site',
-    desc: '一个工程里包含多个网页（多页管理）。这个能力还在做，等做好后这里会自动出现这种标注。'
+    desc: '一个工程里包含多个页面（多页管理），每页导出成一个 HTML，适合整站/多页站点。'
   },
   {
     id: 'external',
@@ -901,7 +945,7 @@ function ProjectKindHelp({ kinds }: { kinds: Record<string, number> }) {
       <button
         className={'pc-kindhelp-btn' + (open ? ' is-open' : '')}
         onClick={() => setOpen((v) => !v)}
-        title="项目类型说明：网页项目 / 网站项目 / 外部项目 / 文件已丢失"
+        title="项目类型说明：单页项目 / 多页项目 / 外部项目 / 文件已丢失"
         aria-expanded={open}
       >
         <Icon name="info" size={13} />

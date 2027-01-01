@@ -146,16 +146,20 @@ async function main() {
   await sleep(500);
 
   // ②b 新项目 + 新标签
-  const sceneInfo = await win.evaluate(() => {
+  const sceneInfo = await win.evaluate(async () => {
     const st = window.__sceneStore.getState();
     const sc = st.scene;
     const walk = (n, out = []) => { out.push(n); for (const c of n.children || []) walk(c, out); return out; };
     const all = walk(sc.root);
     const head = sc.importedDoc?.headHtml || '';
     const json = JSON.stringify(sc);
+    const active = window.__tabStore.getState().tabs.find((t) => t.id === window.__tabStore.getState().activeTabId);
     return {
       hasDoc: Boolean(sc.importedDoc),
       tabs: window.__tabStore.getState().tabs.length,
+      filePath: active?.filePath || null,
+      isDirty: Boolean(active?.isDirty),
+      projectCount: (await window.bc.listProjects()).length,
       activeName: window.__tabStore.getState().tabs.find((t) => t.id === window.__tabStore.getState().activeTabId)?.name || '',
       elements: all.length,
       raw: all.filter((n) => n.type === 'html').length,
@@ -171,6 +175,8 @@ async function main() {
     };
   });
   check('③ 导入成新项目（新标签页）', sceneInfo.hasDoc && sceneInfo.tabs === 1 && sceneInfo.activeName.includes('导入测试页'), JSON.stringify({ tabs: sceneInfo.tabs, name: sceneInfo.activeName }));
+  check('③b 导入不自动生成项目：标签无文件路径、未保存、项目库仍为空', sceneInfo.filePath === null && sceneInfo.isDirty && sceneInfo.projectCount === 0,
+    JSON.stringify({ filePath: sceneInfo.filePath, isDirty: sceneInfo.isDirty, projectCount: sceneInfo.projectCount }));
   check('③ 外部 CSS 已读取内联（含 @import 展开）', sceneInfo.headHasCss && sceneInfo.headHasImport, JSON.stringify(sceneInfo.headHtml).slice(0, 260));
   check('③ 外部 JS 已读取内联（不再引用原 src）', sceneInfo.headHasJsInline, 'json contains data-js-ran / no js src');
   check('④ base64 图片和普通图片都进素材名单并带来源标记', sceneInfo.hasBase64Flag && sceneInfo.hasHtmlFlag, JSON.stringify({ b64: sceneInfo.hasBase64Flag, html: sceneInfo.hasHtmlFlag, entries: sceneInfo.assetEntries }));

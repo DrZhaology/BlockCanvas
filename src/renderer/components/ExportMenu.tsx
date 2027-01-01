@@ -120,6 +120,10 @@ export function SwitchFolderModal({ open, onClose }: { open: boolean; onClose: (
     try {
       if (clearOld && hasCleanable && typeof window.bc.cleanExportFiles === 'function') {
         const r = await window.bc.cleanExportFiles({ dir: site.lastExportDir, files: site.lastExportFiles });
+        if (r && (r as { blocked?: boolean }).blocked) {
+          showToast(String((r as { error?: string }).error || '旧导出目录里有素材的最后一份副本，不能清理'), 'err');
+          return;
+        }
         cleaned = r?.cleaned ?? 0;
       }
       useScene.getState().setSite({

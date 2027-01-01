@@ -8,6 +8,7 @@ import { motionAllowed } from '@lib/motion';
 import { PageCssBody } from './inspector/PageCssBody';
 import { ElementPropsBody } from './inspector/ElementPropsBody';
 import { MultiClassNameRow, MultiRelSelectorRow } from './inspector/rows/MultiSelectRows';
+import { useInspectorPrefs } from '@lib/inspectorPrefs';
 
 // BlockCanvas · 属性面板外壳（四个页签）
 //
@@ -125,6 +126,14 @@ export function Inspector() {
 
   // 多选 / 未选中 / 根节点 / 正常属性 四种内容，统一放进"元素"页签
   let elementBody: React.ReactNode;
+  // v0.4.7 第 23 批收尾：全局板块顺序接入真实渲染（用 CSS order 重排，不改各板块内部）
+  const inspectorPrefs = useInspectorPrefs();
+  const secOrderStyle = {
+    '--sec-order-identity': inspectorPrefs.order.indexOf('identity') + 1,
+    '--sec-order-layout': inspectorPrefs.order.indexOf('layout') + 1,
+    '--sec-order-css': inspectorPrefs.order.indexOf('css') + 1,
+    '--sec-order-pseudo': inspectorPrefs.order.indexOf('pseudo') + 1
+  } as React.CSSProperties;
   if (scene.selectedIds.length > 1) {
     const ids = scene.selectedIds;
     elementBody = (
@@ -215,7 +224,11 @@ export function Inspector() {
         >变量</button>
       </div>
       <div className="insp-tab-body" ref={bodyRef} data-dir={tabDir > 0 ? 'right' : 'left'}>
-        <div className="insp-tab-anim" key={inspectorTab}>
+        <div
+          className={'insp-tab-anim' + (inspectorTab === 'element' ? ' is-element' : '')}
+          key={inspectorTab}
+          style={inspectorTab === 'element' ? secOrderStyle : undefined}
+        >
           {inspectorTab === 'class'
             ? <ClassManager />
             : inspectorTab === 'token'

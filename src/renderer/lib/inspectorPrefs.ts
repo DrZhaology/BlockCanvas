@@ -5,6 +5,7 @@
 //   bc-inspector-sec-open       JSON：全局默认各板块开合
 //   bc-inspector-sec-order      JSON：全局板块顺序（设置面板拖动）
 import type { SceneElement } from '@lib/types';
+import { useEffect, useState } from 'react';
 
 export type InspectorSecKey = 'identity' | 'layout' | 'css' | 'pseudo';
 export const INSPECTOR_SEC_LIST: { key: InspectorSecKey; label: string; desc: string }[] = [
@@ -42,4 +43,19 @@ export function emitInspectorPrefsChanged(): void {
 }
 export function elementHasSelector(el: SceneElement): boolean {
   return Boolean((el.attrs?.className || '').trim() || (el.attrs?.id || '').trim() || (el.attrs?.relSelector || '').trim());
+}
+
+/** 订阅全局偏好变化（设置页改动后，右侧面板立即按新顺序 / 新默认开合渲染） */
+export function useInspectorPrefs() {
+  const [prefs, setPrefs] = useState(readInspectorPrefs);
+  useEffect(() => {
+    const sync = () => setPrefs(readInspectorPrefs());
+    window.addEventListener('bc:inspector-prefs-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('bc:inspector-prefs-changed', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  return prefs;
 }

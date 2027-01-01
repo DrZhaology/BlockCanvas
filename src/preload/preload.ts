@@ -82,9 +82,18 @@ contextBridge.exposeInMainWorld('bc', {
   saveAssetBase64: (payload: { base64: string; mime?: string; ext?: string; name?: string }) =>
     ipcRenderer.invoke('assets:save-b64', payload),
   /** v0.4.7 第 23 批（方案 R）：注册项目素材来源（file / html-inline / url / global），不复制字节 */
-  registerAssetSources: (list: unknown) => ipcRenderer.invoke('assets:register-sources', list),
+  registerAssetSources: (list: unknown, ctx?: { projectDir?: string; exportDir?: string; projectPath?: string }) =>
+    ipcRenderer.invoke('assets:register-sources', list, ctx),
   hashAssetBase64: (base64: string) => ipcRenderer.invoke('assets:hash-b64', base64),
   revealAssetSource: (name: string) => ipcRenderer.invoke('assets:reveal-source', name),
+  assetSourceStatus: (names: string[]) => ipcRenderer.invoke('assets:source-status', names),
+  pickAssetSource: (opts?: { title?: string }) => ipcRenderer.invoke('assets:pick-source', opts),
+  relocateAssetSource: (payload: { name: string; path: string }) => ipcRenderer.invoke('assets:relocate-source', payload),
+  pickProjectFiles: () => ipcRenderer.invoke('assets:pick-project-files'),
+  // v0.4.7 第 23 批收尾：项目库卡片缩略图（隐藏窗口渲染网页顶部）
+  getProjectThumb: (filePath: string) => ipcRenderer.invoke('project:thumb-get', filePath),
+  projectThumbSource: (filePath: string) => ipcRenderer.invoke('project:thumb-source', filePath),
+  makeProjectThumb: (payload: { filePath: string; html: string }) => ipcRenderer.invoke('project:thumb-render', payload),
   saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: unknown }, saveAs = false, customPath?: string) =>
     ipcRenderer.invoke('project:save', projectData, saveAs, customPath),
   openProjectFile: (customPath?: string) =>

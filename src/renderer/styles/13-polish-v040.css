@@ -45,6 +45,14 @@
      这里只留滚动条槽位，避免切页签时宽度抖一下。 */
   scrollbar-gutter: stable;
 }
+/* v0.4.7 第 23 批收尾：设置里拖出的全局板块顺序 → 真正作用到右侧面板渲染顺序。
+   只重排四个带 data-sec 的板块；媒体属性卡等其它内容保持在前面。 */
+.insp-tab-anim.is-element { display: flex; flex-direction: column; }
+.insp-tab-anim.is-element > * { min-width: 0; }
+.insp-tab-anim.is-element > [data-sec='identity'] { order: var(--sec-order-identity, 1); }
+.insp-tab-anim.is-element > [data-sec='layout'] { order: var(--sec-order-layout, 2); }
+.insp-tab-anim.is-element > [data-sec='css'] { order: var(--sec-order-css, 3); }
+.insp-tab-anim.is-element > [data-sec='pseudo'] { order: var(--sec-order-pseudo, 4); }
 
 /* ---------- ③ 自绘调色盘 ---------- */
 .cp-backdrop {
@@ -1143,4 +1151,3 @@ html[data-bc-dark] .cls-warn-ico { color: #fbbf24; background: rgba(245, 158, 11
   white-space: nowrap;
   font-family: ui-monospace, Consolas, monospace;
 }
-

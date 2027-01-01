@@ -17,7 +17,7 @@ export interface GradientStop {
 export type RadialExtent = 'farthest-corner' | 'closest-side' | 'farthest-side' | 'closest-corner';
 
 export interface GradientSpec {
-  type: 'linear' | 'radial';
+  type: 'linear' | 'radial' | 'conic';
   /** 线性渐变角度（deg）。CSS 语义：0deg = 向上，90deg = 向右，180deg = 向下 */
   angle: number;
   /** 径向渐变的形状（原生 CSS 只有 circle / ellipse 两种形状） */
@@ -101,18 +101,32 @@ function splitTopLevel(s: string): string[] {
   return out;
 }
 
+/** v0.4.7 第 23 批收尾：把多背景（逗号分隔的层）按顶层逗号拆开；单层返回 [原值] */
+export function splitBackgroundLayers(value: string | undefined | null): string[] {
+  const s = String(value ?? '').trim();
+  if (!s) return [];
+  const parts = splitTopLevel(s.replace(/!\s*important\s*$/i, '').trim());
+  return parts.length > 0 ? parts : [s];
+}
+
 const COLOR_LIKE = /^(#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|var)\(|transparent$|currentcolor$|[a-z]+$)/i;
 
 /** 解析单个色标 "rgba(0,0,0,.5) 30%" / "#fff" / "red 0%" */
-function parseStop(raw: string): GradientStop | null {
+function parseStop(raw: string, angleUnits = false): GradientStop | null {
   const t = raw.trim();
   if (!t) return null;
   // 末尾百分比（允许 0、0.5、30.5%）
-  const m = t.match(/\s+(-?[\d.]+)%?\s*$/);
+  const m = t.match(/\s+(-?[\d.]+)(%|deg|rad|grad|turn)?\s*$/i);
   if (m) {
     const before = t.slice(0, m.index).trim();
     if (before && COLOR_LIKE.test(before)) {
-      return { color: before, pos: clampNum(parseFloat(m[1]), 0, 100) };
+      let pos = parseFloat(m[1]);
+      const unit = (m[2] || '').toLowerCase();
+      if (angleUnits && unit && unit !== '%') {
+        const deg = angleToDeg(m[1], unit);
+        if (deg != null) pos = (deg / 360) * 100;
+      }
+      return { color: before, pos: clampNum(pos, 0, 100) };
     }
   }
   if (COLOR_LIKE.test(t)) return { color: t, pos: NaN };
@@ -149,12 +163,12 @@ export function parseGradient(input: string | undefined | null): GradientSpec | 
   if (!m) return null;
   const fnName = m[1].toLowerCase();
   const kind = fnName.includes('linear') ? 'linear' : fnName.includes('radial') ? 'radial' : 'conic';
-  if (kind === 'conic') return null; // conic 暂不做可视化编辑；调用方应保留原文
   const body = m[2];
   const parts = splitTopLevel(body);
   if (parts.length < 2) return null;
 
   const spec: GradientSpec = { type: kind, angle: 180, shape: 'circle', stops: [] };
+  if (kind === 'conic') spec.angle = 0;
   let rest = parts;
 
   if (kind === 'linear') {
@@ -179,6 +193,24 @@ export function parseGradient(input: string | undefined | null): GradientSpec | 
       rest = parts.slice(1);
     } else {
       spec.angle = 180;
+    }
+  } else if (kind === 'conic') {
+    spec.type = 'conic';
+    const head = parts[0].trim();
+    const looksHead = /^(?:from\b|at\b|in\b|[-+]?[\d.]+(?:deg|rad|grad|turn)\b)/i.test(head) || /\b(?:from|at)\b/i.test(head);
+    if (looksHead) {
+      let restHead = head;
+      const im = /\s+in\s+([\w-]+)\s*$/i.exec(restHead);
+      if (im) { spec.interpolation = `in ${im[1]}`; restHead = restHead.slice(0, im.index).trim(); }
+      const atIdx = restHead.search(/\bat\s+/i);
+      if (atIdx >= 0) { spec.radialPos = restHead.slice(atIdx + 3).trim(); restHead = restHead.slice(0, atIdx).trim(); }
+      const fromM = /^from\s+(-?[\d.]+)\s*(deg|rad|grad|turn)?/i.exec(restHead);
+      if (fromM) {
+        const deg = angleToDeg(fromM[1], fromM[2]);
+        if (deg != null) spec.angle = ((deg % 360) + 360) % 360;
+        restHead = restHead.slice(fromM[0].length).trim();
+      }
+      rest = parts.slice(1);
     }
   } else {
     spec.type = 'radial';
@@ -215,7 +247,7 @@ export function parseGradient(input: string | undefined | null): GradientSpec | 
   for (const p of rest) {
     // 颜色提示（color hint，如 `#fff, 30%, #000` 中的 30%）跳过，不硬塞成色标
     if (/^-?[\d.]+%$/.test(p.trim())) continue;
-    const st = parseStop(p);
+    const st = parseStop(p, kind === 'conic');
     if (st) stops.push(st);
   }
   if (stops.length < 2) return null;
@@ -249,6 +281,10 @@ export function serializeGradient(spec: GradientSpec): string {
     if (spec.radialExtent && spec.radialExtent !== 'farthest-corner') head.push(spec.radialExtent);
     head.push('at', spec.radialPos && spec.radialPos.trim() ? spec.radialPos.trim() : 'center');
     return `radial-gradient(${head.join(' ')}${spec.interpolation ? ` ${spec.interpolation}` : ''}, ${body})`;
+  }
+  if (spec.type === 'conic') {
+    const pos = spec.radialPos && spec.radialPos.trim() ? spec.radialPos.trim() : 'center';
+    return `conic-gradient(from ${round2(spec.angle)}deg at ${pos}${spec.interpolation ? ` ${spec.interpolation}` : ''}, ${body})`;
   }
   return `linear-gradient(${round2(spec.angle)}deg${spec.interpolation ? ` ${spec.interpolation}` : ''}, ${body})`;
 }

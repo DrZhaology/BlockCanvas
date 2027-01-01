@@ -187,7 +187,7 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
         const pagePath = pageExportPath(page as never);
         const tabState = useTabStore.getState();
         const tab = tabState.tabs.find((t) => t.id === tabState.activeTabId);
-        const dirtyWarn = Boolean(tab && (tab as unknown as { dirty?: boolean }).dirty);
+        const dirtyWarn = Boolean(tab && tab.isDirty);
         let dont = false;
         try { dont = localStorage.getItem('bc-multi-preview-notice-off') === '1'; } catch { /* ignore */ }
         if (dont) { await runMultiPreview(dir, pagePath, dirtyWarn); return; }

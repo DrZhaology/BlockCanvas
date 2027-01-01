@@ -14,6 +14,7 @@ import { registerExportIpc } from './ipc/export';
 import { registerExtensionIpc, extRoot } from './ipc/extensions';
 import { registerProjectIpc } from './ipc/project';
 import { registerAssetSourceIpc } from './ipc/assetSources';
+import { registerProjectThumbsIpc } from './ipc/projectThumbs';
 import { registerHtmlImportIpc } from './ipc/htmlImport';
 import { registerUpdateIpc } from './ipc/update';
 import { registerDataIpc } from './ipc/data';
@@ -380,6 +381,7 @@ ipcMain.handle('data:open-path', async (_evt, target: string) => {
 registerUpdateIpc();
   registerProjectIpc();
   registerAssetSourceIpc();
+  registerProjectThumbsIpc();
   registerHtmlImportIpc();
 registerExportIpc();
 registerExtensionIpc();

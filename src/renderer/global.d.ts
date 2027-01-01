@@ -184,6 +184,10 @@ declare global {
         bytes: number;
         mtime: string;
         kind: 'image' | 'video' | 'audio' | 'other';
+        /** v0.4.7 第 23 批收尾：全局素材零复制 —— file=用户源文件，legacy=旧版缓存副本 */
+        sourceKind?: 'file' | 'legacy';
+        sourcePath?: string;
+        missing?: boolean;
       }>>;
       /** v0.4.5：导入素材到库（弹文件选择框） */
       importAssets: () => Promise<{
@@ -213,9 +217,16 @@ declare global {
         item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
       }>;
       /** v0.4.7 第 23 批（方案 R）：注册项目素材来源（file / html-inline / url / global） */
-      registerAssetSources?: (list: unknown) => Promise<{ ok: boolean; count?: number }>;
+      registerAssetSources?: (list: unknown, ctx?: { projectDir?: string; exportDir?: string; projectPath?: string }) => Promise<{ ok: boolean; count?: number }>;
       hashAssetBase64?: (base64: string) => Promise<{ ok: boolean; hash?: string; error?: string }>;
       revealAssetSource?: (name: string) => Promise<{ ok: boolean; path?: string; kind?: string; error?: string }>;
+      assetSourceStatus?: (names: string[]) => Promise<{ ok: boolean; items: Array<{ name: string; ok: boolean; sourceKind?: string; resolvedPath?: string; recoveredFrom?: 'search' | 'export'; missing?: boolean; frozen?: boolean }> }>;
+      pickAssetSource?: (opts?: { title?: string }) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
+      relocateAssetSource?: (payload: { name: string; path: string }) => Promise<{ ok: boolean; path?: string; kind?: string; error?: string }>;
+      pickProjectFiles?: () => Promise<{ ok: boolean; canceled?: boolean; items?: Array<{ name: string; originalName: string; originalPath: string; hash: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other'; url: string; mime: string }> }>;
+      getProjectThumb?: (filePath: string) => Promise<{ ok: boolean; dataUrl?: string }>;
+      projectThumbSource?: (filePath: string) => Promise<{ ok: boolean; scene?: any; name?: string; error?: string }>;
+      makeProjectThumb?: (payload: { filePath: string; html: string }) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
       saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: { past?: unknown[]; future?: unknown[] } }, saveAs?: boolean, customPath?: string) => Promise<{ ok: boolean; path?: string; name?: string; error?: string; canceled?: boolean }>;
       openProjectFile: (customPath?: string) => Promise<{ ok: boolean; project?: any; path?: string; error?: string; canceled?: boolean; container?: string; history?: { past?: any[]; future?: any[] } }>;
       deleteProject: (fileName: string, projectName?: string) => Promise<{ ok: boolean; error?: string }>;

@@ -232,9 +232,11 @@ function main() {
   //   · 第 4 轮（v0.4.7）：47 追加「嵌入第三方应用」大弹窗（4 页签 + 实时预览 + 预设画廊，
   //     约 +5KB）→ 实测 844KB；上限调到 856KB（余量 12KB）。下一轮做 HTML 导入前先想能否
   //     复用 `.embed-*` / `.bc-mx-*`，别为第三个弹窗再复制一遍遮罩/头部/底部。
+  //   · 第 23 批收尾：选中框统一浮层（.bc-sel-overlay.is-fixed / 箭头）、面板顺序、缩略图封面、
+  //     多背景层编辑等 → 实测约 858KB；上限调到 864KB（只给 6KB，后续新样式先复用既有骨架）。
   const total = files.reduce((n, f) => n + readFileSync(join(CSS_DIR, f)).length, 0);
-  check('样式总量在合理范围（< 856KB，防重复堆叠）',
-    total < 856 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
+  check('样式总量在合理范围（< 864KB，防重复堆叠）',
+    total < 864 * 1024, `${(total / 1024).toFixed(0)} KB / ${files.length} 片`);
 
   console.log(`\n===== ${pass}/${pass + fail} 通过 =====`);
   if (fail) process.exitCode = 1;

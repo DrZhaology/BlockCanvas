@@ -318,6 +318,10 @@ export interface ProjectAssetRef {
   fromDataUri?: boolean;
   /** 导入时的友好显示名（如「内嵌图片 1.png」） */
   label?: string;
+  /** v0.4.7 第 23 批收尾：原始文件名（冻结/重定位后仍显示人话名字） */
+  originalName?: string;
+  /** 用户显式冻结到项目：保存时字节写进 .bcproj（只有这一项才在 ref 模式打包） */
+  frozen?: boolean;
 }
 
 /**

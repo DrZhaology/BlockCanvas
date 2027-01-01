@@ -51,6 +51,12 @@ export interface GridAsset extends PreviewAsset {
   inlineSourcePath?: string;
   sourceUrl?: string;
   mime?: string;
+  /** v0.4.7 第 23 批收尾：显式冻结到工程（保存后字节写进 .bcproj） */
+  frozen?: boolean;
+  /** 全局素材的源路径 / 原文件类型 */
+  sourcePath?: string;
+  /** 源缺失后由自动搜索 / 上次导出副本找回 */
+  recoveredFrom?: 'search' | 'export';
 }
 
 /** 卡片上给人看的名字（磁盘哈希名只用于内部 key） */
@@ -93,6 +99,10 @@ export function AssetGrid(props: {
   /** 嵌入/取消嵌入 */
   onEmbed?: (a: GridAsset) => void;
   onUnembed?: (a: GridAsset) => void;
+  /** v0.4.7 第 23 批收尾：缺失源重新定位 / 显式冻结到工程 */
+  onRelocate?: (a: GridAsset) => void;
+  onFreeze?: (a: GridAsset) => void;
+  onUnfreeze?: (a: GridAsset) => void;
   /**
    * v0.4.7 第 14 批：每行显示多少个素材（设置里可填，底部/左侧分开）。
    * 不传 = 保持原来的 auto-fill。
@@ -108,7 +118,8 @@ export function AssetGrid(props: {
 }) {
   const {
     items, onInsert, onPreview, onDelete, loading, emptyText, emptyHint,
-    selected, onToggleSelect, leaving, onEmbed, onUnembed, cols, onAdd, addLabel, deleteLabel
+    selected, onToggleSelect, leaving, onEmbed, onUnembed, cols, onAdd, addLabel, deleteLabel,
+    onRelocate, onFreeze, onUnfreeze
   } = props;
   const [shown, setShown] = useState(PAGE);
   const [menu, setMenu] = useState<{ x: number; y: number; asset: GridAsset } | null>(null);
@@ -409,6 +420,12 @@ export function AssetGrid(props: {
                 <AssetThumb item={a} />
                 {a.refs ? <span className="asset-refs" title="当前工程引用次数">{a.refs}</span> : null}
                 {a.missing ? <span className="asset-missing">缺失</span> : null}
+                {!a.missing && a.recoveredFrom ? (
+                  <span className="asset-missing asset-recovered" title={a.recoveredFrom === 'export' ? '源文件不在了，已从上次导出的副本找回' : '源文件移动了，已按内容指纹自动找回'}>
+                    {a.recoveredFrom === 'export' ? '已从导出找回' : '已自动找回'}
+                  </span>
+                ) : null}
+                {a.frozen ? <span className="asset-frozen" title="已冻结到项目：保存工程后字节写进 .bcproj，不再依赖源文件">已冻结</span> : null}
                 {isSel ? <span className="asset-sel-tick" title="第几个被选中">{selIndex + 1}</span> : null}
               </span>
               <span className="asset-meta">
@@ -463,10 +480,14 @@ export function AssetGrid(props: {
                 : hoverView.a.fromHtml
                   ? '来自 HTML 导入（普通外链 / 内嵌提取的图片或字体；卡片上的 H 就是「HTML 导入」标记）'
                   : hoverView.a.sourceKind === 'global' ? '来自全局素材库（项目里只是引用，没有复制一份）'
-                    : hoverView.a.embedded ? '已嵌入工程文件' : hoverView.a.retained ? '已进入项目素材（手动移除前保留）' : '仅在素材库里')}
+                    : hoverView.a.frozen ? '已冻结到项目（保存后写入工程文件，不再依赖源文件）'
+                      : hoverView.a.recoveredFrom === 'export' ? '源文件已丢失：已从上次导出的副本找回引用'
+                        : hoverView.a.recoveredFrom === 'search' ? '源文件移动了：已按内容指纹自动找回'
+                          : hoverView.a.sourceKind === 'file' && hoverView.a.sourcePath ? '直接引用源文件（没有复制一份）'
+                            : hoverView.a.embedded ? '已嵌入工程文件' : hoverView.a.retained ? '已进入项目素材（手动移除前保留）' : '仅在素材库里')}
           </div>
-          {hoverView.a.sourceKind === 'file' && hoverView.a.originalPath && (
-            <div className="bc-info-card-row"><b>源文件</b><span style={{ wordBreak: 'break-all' }}>{hoverView.a.originalPath}</span></div>
+          {(hoverView.a.originalPath || hoverView.a.sourcePath) && (
+            <div className="bc-info-card-row"><b>源文件</b><span style={{ wordBreak: 'break-all' }}>{hoverView.a.originalPath || hoverView.a.sourcePath}</span></div>
           )}
           {hoverView.a.sourceKind === 'html-inline' && hoverView.a.inlineSourcePath && (
             <div className="bc-info-card-row"><b>源文件</b><span style={{ wordBreak: 'break-all' }}>{hoverView.a.inlineSourcePath}（data URI 内嵌，不复制图片字节）</span></div>
@@ -553,6 +574,21 @@ export function AssetGrid(props: {
               });
             }}>
               <Icon name="folderOpen" size={13} /> 打开所在文件夹（追踪源地址）
+            </button>
+          )}
+          {onRelocate && (
+            <button className="asset-menu-item" onClick={() => { const a = menuView.asset; setMenu(null); onRelocate(a); }}>
+              <Icon name="target" size={13} /> 重新定位源文件…
+            </button>
+          )}
+          {onFreeze && !menuView.asset.frozen && (
+            <button className="asset-menu-item" onClick={() => { const a = menuView.asset; setMenu(null); onFreeze(a); }}>
+              <Icon name="download" size={13} /> 冻结到项目（保存后生效）
+            </button>
+          )}
+          {onUnfreeze && menuView.asset.frozen && (
+            <button className="asset-menu-item" onClick={() => { const a = menuView.asset; setMenu(null); onUnfreeze(a); }}>
+              <Icon name="lockOpen" size={13} /> 取消冻结（恢复直接引用源文件）
             </button>
           )}
           {onDelete && (

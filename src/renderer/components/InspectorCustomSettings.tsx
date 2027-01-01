@@ -115,7 +115,7 @@ export function InspectorCustomSettings() {
       <div className="fluent-card">
         <div className="fluent-card-icon"><Icon name="zoomIn" /></div>
         <div className="fluent-card-info">
-          <div className="fluent-card-title">导入页面：鼠标靠近选中元素时自动隐藏选中框</div>
+          <div className="fluent-card-title">鼠标靠近选中元素时自动隐藏橙色选中框</div>
           <div className="fluent-card-desc">默认开启。鼠标先进入元素才隐藏；之后停在元素外扩约 50px 内保持隐藏，离开范围才重新显示；隐藏时按下鼠标也不会让框出现（方便测试 hover / active）。</div>
         </div>
         <div className="fluent-card-ctrl">

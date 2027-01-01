@@ -27,7 +27,7 @@ export function IdentitySection(props: IdentitySectionProps) {
   const { open, onToggle, elementId, element, elementType, applicableAttrs } = props;
 
   return (
-    <div className="inspector-sec">
+    <div className="inspector-sec" data-sec="identity">
       <div
         className="inspector-sec-head"
         onClick={onToggle}

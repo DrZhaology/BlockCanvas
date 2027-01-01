@@ -41,6 +41,12 @@
   animation: none;
   filter: none;
 }
+/* v0.4.7 第 23 批收尾：父层已经量到精确矩形并画了 .bc-sel-overlay 时，元素自身不再画第二层橙框。
+   这样「首次插入元素看到两个没重合的橙框」从根上消失；未量到（行内/零尺寸）时仍保留静态框兜底。 */
+.canvas [data-bc-sel='1'][data-bc-framed='1'] {
+  outline: none;
+  box-shadow: none;
+}
 
 /* ── 用户手动选了「蓝色细线」档（设置里可切）：仍然尊重它，不闪 ──────────────── */
 body.bc-sel-plain .canvas [data-bc-sel='1'] {
