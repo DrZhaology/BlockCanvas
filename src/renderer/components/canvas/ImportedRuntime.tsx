@@ -214,7 +214,7 @@ export function ImportedRuntime() {
   const ov = ovBox && !overlay.hidden ? ovBox : null;
   const vw = overlay.vw || 0;
   const vh = overlay.vh || 0;
-  const ARROW_W = 56;
+  const ARROW_W = 64;
   const ARROW_HALF = ARROW_W / 2;
   const arrows: { key: string; dir: string; style: React.CSSProperties }[] = [];
   if (ov && vw && vh) {
@@ -225,6 +225,7 @@ export function ImportedRuntime() {
     if (ov.left + ov.width < 0 || ov.left < 0) arrows.push({ key: 'left', dir: 'left', style: { left: 8, top: cy - ARROW_HALF } });
     if (ov.left > vw || ov.left + ov.width > vw) arrows.push({ key: 'right', dir: 'right', style: { left: vw - 8 - ARROW_W, top: cy - ARROW_HALF } });
   }
+  const edgeDirs = [...new Set(arrows.map((a) => a.dir))];
   const scrollToSelected = () => {
     if (runRef.current) { post({ type: 'scrollTo', id: selectedIdRef.current }); return; }
     try {
@@ -260,8 +261,19 @@ export function ImportedRuntime() {
           <div className={'bc-sel-overlay' + (overlay.hidden ? ' is-hidden' : '')} data-import-sel="1" style={{ left: ovBox.left, top: ovBox.top, width: ovBox.width, height: ovBox.height }} />
         </div>
       )}
+      {edgeDirs.map((dir) => (
+        <div
+          key={'bcsel-edge:' + dir}
+          className="bc-sel-edge"
+          data-bc-sel-edge={dir}
+          style={dir === 'up' ? { left: 0, top: 0, right: 0, height: 6 }
+            : dir === 'down' ? { left: 0, bottom: 0, right: 0, height: 6 }
+              : dir === 'left' ? { left: 0, top: 0, bottom: 0, width: 6 }
+                : { right: 0, top: 0, bottom: 0, width: 6 }}
+        />
+      ))}
       {arrows.map((a) => (
-        <button key={a.key} type="button" className="bc-sel-arrow" data-bc-sel-arrow={a.dir} style={a.style} title="选中元素在视口外，点击滚动定位" aria-label="选中元素在视口外，点击滚动定位" onClick={scrollToSelected} />
+        <button key={a.key} type="button" className="bc-sel-arrow" data-bc-sel-arrow={a.dir} style={a.style} title="选中元素在视口外，点击滚动定位" aria-label="选中元素在视口外，点击滚动定位" onClick={scrollToSelected}>↑</button>
       ))}
       <span className="bc-imported-badge" aria-hidden="true">
         HTML 导入 · {runScripts ? '实时渲染' : '脚本已关 · 静态'}

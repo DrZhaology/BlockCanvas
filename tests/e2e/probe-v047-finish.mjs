@@ -202,16 +202,18 @@ async function main() {
     const st = getComputedStyle(ov);
     return {
       framed: el.getAttribute('data-bc-framed'), elOutline: getComputedStyle(el).outlineStyle,
-      anim: st.animationName, dur: st.animationDuration, border: st.borderTopColor,
+      anim: st.animationName, dur: st.animationDuration, border: st.borderTopColor, borderW: st.borderTopWidth,
       halo: document.querySelectorAll('.bc-sel-halo.is-fixed').length,
       haloShadow: (() => { const h = document.querySelector('.bc-sel-halo.is-fixed'); return h ? getComputedStyle(h).boxShadow : ''; })(),
+      haloAnim: (() => { const h = document.querySelector('.bc-sel-halo.is-fixed'); return h ? getComputedStyle(h).animationName : ''; })(),
       dx: Math.abs(er.left - or.left), dy: Math.abs(er.top - or.top), dw: Math.abs(er.width - or.width), dh: Math.abs(er.height - or.height),
       glowOld: document.querySelectorAll('.canvas-sel-glow').length
     };
   }, h1Id);
   check('⑦ 选中框只在父层画一层（元素自身 outline 关掉，没有旧光圈层）', selInfo.framed === '1' && selInfo.elOutline === 'none' && selInfo.glowOld === 0, JSON.stringify(selInfo));
   check('⑦ 浮层与元素矩形重合（≤2px 偏差）', selInfo.dx <= 2 && selInfo.dy <= 2 && selInfo.dw <= 2 && selInfo.dh <= 2, JSON.stringify(selInfo));
-  check('⑦ 橙色呼吸放慢到 2 秒一轮，并带大光晕层', selInfo.anim === 'bcImportSelPulse' && selInfo.border === 'rgb(249, 115, 22)' && selInfo.dur === '2s' && selInfo.halo === 1 && /88px/.test(selInfo.haloShadow), JSON.stringify(selInfo));
+  check('⑦ 选中先淡入再 2 秒呼吸、4px 粗橙框、大光晕层', /bcSelEnter/.test(selInfo.anim) && /bcImportSelPulse/.test(selInfo.anim) && /2s/.test(selInfo.dur) && /\.65s/.test(selInfo.dur)
+    && selInfo.border === 'rgb(249, 115, 22)' && selInfo.borderW === '4px' && selInfo.halo === 1 && /88px/.test(selInfo.haloShadow) && /bcSelHaloPulse/.test(selInfo.haloAnim), JSON.stringify(selInfo));
   const hideFlow = await win.evaluate(async (id) => {
     const el = document.querySelector('.canvas [data-bc-id="' + CSS.escape(id) + '"]');
     const r = el.getBoundingClientRect();
@@ -271,10 +273,15 @@ async function main() {
     const b = document.querySelector(".bc-sel-arrow[data-bc-sel-arrow='down']");
     if (!b) return { has: false };
     const st = getComputedStyle(b);
-    return { has: true, w: st.width, h: st.height, bg: st.backgroundColor, text: (b.textContent || '').trim(), radius: st.borderRadius, clip: st.clipPath };
+    const e = document.querySelector(".bc-sel-edge[data-bc-sel-edge='down']");
+    const es = e ? getComputedStyle(e) : null;
+    return { has: true, w: st.width, h: st.height, bg: st.backgroundColor, color: st.color, text: (b.textContent || '').trim(), radius: st.borderRadius, clip: st.clipPath,
+      edge: Boolean(e), edgeH: es?.height || '', edgeShadow: es?.boxShadow || '' };
   });
-  check('⑦c 越界箭头是 56px 纯橙色大三角（无白色字符/方块）',
-    arrowInfo.has && arrowInfo.w === '56px' && arrowInfo.h === '56px' && arrowInfo.bg === 'rgb(249, 115, 22)' && arrowInfo.text === '' && arrowInfo.radius === '0px' && /polygon/.test(arrowInfo.clip || ''), JSON.stringify(arrowInfo));
+  check('⑦c 越界箭头是 64px 纯橙色「↑」字符（无方块/白字），同侧边缘有闪烁橙色光晕',
+    arrowInfo.has && arrowInfo.w === '64px' && arrowInfo.h === '64px' && /rgba\(0, 0, 0, 0\)/.test(arrowInfo.bg) && arrowInfo.color === 'rgb(249, 115, 22)'
+      && arrowInfo.text === '↑' && arrowInfo.radius === '0px' && arrowInfo.clip === 'none'
+      && arrowInfo.edge && arrowInfo.edgeH === '6px' && /42px/.test(arrowInfo.edgeShadow), JSON.stringify(arrowInfo));
 
   check('无 page 错误', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n===== 第 23 批收尾探针：${pass}/${pass + fail} 通过 =====`);

@@ -10,14 +10,14 @@
 //
 // 注意：这些框是 position:fixed + client 坐标；Canvas.tsx 把它渲染在 .canvas-wrap 下、
 // 不在 transform 过的 .canvas 里面，所以坐标天然正确。
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useInlineSel } from './useInlineSel';
 import { useSelGlow } from './useSelGlow';
 
 const AUTO_HIDE_KEY = 'bc-import-sel-autohide';
 const HIDE_MARGIN = 50;
 /** 越界大箭头边长（与 63 号分片的 .bc-sel-arrow 一致） */
-const ARROW_SIZE = 56;
+const ARROW_SIZE = 64;
 const ARROW_HALF = ARROW_SIZE / 2;
 
 interface Frame { key: string; x: number; y: number; w: number; h: number }
@@ -176,8 +176,18 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
   };
 
   const seln = selectedIds.length <= 5 ? '1' : '0';
+  const edgeDirs = [...new Set(arrows.map((a) => a.dir))];
+  const wrap = clip ? { left: clip.left - 8, top: clip.top - 8, right: clip.right + 8, bottom: clip.bottom + 8 } : null;
   return (
     <>
+      {wrap && edgeDirs.map((dir) => {
+        const style: CSSProperties =
+          dir === 'up' ? { left: wrap.left, top: wrap.top, width: wrap.right - wrap.left, height: 6 }
+            : dir === 'down' ? { left: wrap.left, top: wrap.bottom - 6, width: wrap.right - wrap.left, height: 6 }
+              : dir === 'left' ? { left: wrap.left, top: wrap.top, width: 6, height: wrap.bottom - wrap.top }
+                : { left: wrap.right - 6, top: wrap.top, width: 6, height: wrap.bottom - wrap.top };
+        return <div key={'bcsel-edge:' + dir} className="bc-sel-edge is-fixed" data-bc-sel-edge={dir} style={style} />;
+      })}
       {frames.map((r) => {
         const hiddenNow = hiddenRef.current.has(r.key);
         return (
@@ -209,7 +219,7 @@ export function CanvasSelFrames({ selectedIds, root, zoom, canvasWidth }: {
           title="选中元素在可视区外，点击滚动回它"
           aria-label="选中元素在可视区外，点击滚动回它"
           onClick={() => scrollToSelected(a.key.slice(0, a.key.lastIndexOf(':')))}
-        />
+        >↑</button>
       ))}
     </>
   );

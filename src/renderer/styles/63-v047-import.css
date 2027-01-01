@@ -22,14 +22,16 @@
    用户反馈：闪烁太快 → 周期放慢到 2s；要大光晕、强显眼（接受 GPU 成本）；
    第二次移入时淡出隐藏 → .is-hidden 用 opacity 过渡淡出（不是啪一下消失）。 */
 @keyframes bcImportSelPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* 刚选中：先慢慢「变深」（淡入），再开始呼吸闪烁 */
+@keyframes bcSelEnter { 0% { opacity: 0; } 100% { opacity: 1; } }
 /* 用户明确要求：大光晕、极致显眼（接受 GPU 成本）。光晕单独一层、只动 opacity（不逐帧重绘阴影），
    但静态阴影本身就很大 → 亮度脉动时像一圈橙色大光在呼吸。 */
 @keyframes bcSelHaloPulse { 0%, 100% { opacity: 1; } 50% { opacity: .06; } }
 .bc-sel-overlay {
   position: absolute; z-index: 5; box-sizing: border-box; pointer-events: none;
-  border: 2px solid #f97316;
+  border: 4px solid #f97316;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .92);
-  animation: bcImportSelPulse 2s ease-in-out infinite;
+  animation: bcSelEnter .65s ease-out both, bcImportSelPulse 2s ease-in-out .65s infinite;
   will-change: opacity;
 }
 .bc-sel-overlay.is-fixed { position: fixed; z-index: 88; }
@@ -40,7 +42,7 @@
     0 0 14px 5px rgba(249, 115, 22, .95),
     0 0 42px 16px rgba(249, 115, 22, .62),
     0 0 88px 32px rgba(249, 115, 22, .34);
-  animation: bcSelHaloPulse 2s ease-in-out infinite;
+  animation: bcSelEnter .8s ease-out both, bcSelHaloPulse 2s ease-in-out .8s infinite;
   will-change: opacity;
 }
 .bc-sel-halo.is-fixed { position: fixed; z-index: 87; }
@@ -53,26 +55,37 @@ html[data-bc-anim='lite'] .bc-sel-overlay.is-fixed { animation-duration: .01ms; 
 .bc-sel-fade.is-hidden { opacity: 0; }
 /* 淡出只 0.3s，属于功能性反馈：即使动画总督在 lite 档也保留 */
 html[data-bc-anim='lite'] .bc-sel-fade { transition-duration: .3s !important; }
-/* v0.4.7 第 23 批（用户："箭头太小；不要方形+白色箭头；要橙色大箭头"）
-   → 56px 纯橙色三角箭头（无圆角底、无白字），按方向旋转；带一圈橙色投影。 */
+/* v0.4.7 第 23 批（用户："做成“↑”这个样子的样式"）
+   → 64px 纯橙色「↑」字符箭头（无圆角底、无白底/白字），按方向旋转；带橙色投影。 */
 .bc-sel-arrow {
-  position: absolute; z-index: 7; width: 56px; height: 56px; padding: 0; border: 0;
-  -webkit-appearance: none; appearance: none; border-radius: 0; background: #f97316; color: transparent;
-  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
-  filter: drop-shadow(0 0 10px rgba(249, 115, 22, .85));
-  cursor: pointer; transform-origin: 50% 50%; line-height: 0; font-size: 0;
+  position: absolute; z-index: 7; width: 64px; height: 64px; padding: 0; border: 0;
+  -webkit-appearance: none; appearance: none; border-radius: 0; background: transparent; color: #f97316;
+  display: grid; place-items: center; cursor: pointer; transform-origin: 50% 50%;
+  font-family: "Segoe UI Symbol", "Arial Unicode MS", "Noto Sans Symbols 2", sans-serif;
+  font-size: 56px; line-height: 1; font-weight: 900;
+  filter: drop-shadow(0 0 10px rgba(249, 115, 22, .9)) drop-shadow(0 0 22px rgba(249, 115, 22, .55));
 }
 .bc-sel-arrow[data-bc-sel-arrow='down'] { transform: rotate(180deg); }
 .bc-sel-arrow[data-bc-sel-arrow='left'] { transform: rotate(-90deg); }
 .bc-sel-arrow[data-bc-sel-arrow='right'] { transform: rotate(90deg); }
-.bc-sel-arrow:hover { background: #ea580c; }
+.bc-sel-arrow:hover { color: #ea580c; }
 .bc-sel-arrow.is-fixed { position: fixed; z-index: 89; }
+/* 选中元素越界时：工具栏 / 底部菜单 / 视口那一条边闪橙色光晕 */
+@keyframes bcSelEdgePulse { 0%, 100% { opacity: .95; } 50% { opacity: .22; } }
+.bc-sel-edge {
+  position: absolute; z-index: 3; pointer-events: none; background: rgba(249, 115, 22, .95);
+  box-shadow: 0 0 16px 5px rgba(249, 115, 22, .85), 0 0 42px 14px rgba(249, 115, 22, .42);
+  animation: bcSelEdgePulse 2s ease-in-out infinite; will-change: opacity;
+}
+.bc-sel-edge.is-fixed { position: fixed; z-index: 86; }
 body.bc-alt-down .bc-sel-overlay.is-fixed,
 body.bc-alt-down .bc-sel-arrow.is-fixed,
-body.bc-alt-down .bc-sel-halo.is-fixed { display: none; }
+body.bc-alt-down .bc-sel-halo.is-fixed,
+body.bc-alt-down .bc-sel-edge.is-fixed { display: none; }
 body.bc-sel-plain .bc-sel-overlay.is-fixed { border-color: #1e88e5; animation: none; }
 body.bc-sel-plain .bc-sel-arrow.is-fixed,
-body.bc-sel-plain .bc-sel-halo.is-fixed { display: none; }
+body.bc-sel-plain .bc-sel-halo.is-fixed,
+body.bc-sel-plain .bc-sel-edge.is-fixed { display: none; }
 
 /* —— 导入弹窗（复用 .embed-dlg* 外壳，只补内容区） —— */
 .import-dlg { height: fit-content; max-height: min(760px, 90vh); width: min(760px, 94vw); }
