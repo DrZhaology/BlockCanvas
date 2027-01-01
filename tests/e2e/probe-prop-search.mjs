@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 属性搜索探针（v0.4.4g）
 // 覆盖：① 画布中键 → 属性搜索框 → Enter → 右侧「CSS 样式属性」定位并高亮
 //      ② 「+ 添加属性」按属性名（权重排序）/ 按属性值（蓝色插入条目）搜索
@@ -26,7 +27,7 @@ async function main() {
   for (const rel of [resolve(ROOT, 'builtin-extensions'), resolve(ROOT, 'data', 'extensions')]) {
     if (existsSync(rel)) cpSync(rel, resolve(DATA_DIR, 'extensions'), { recursive: true });
   }
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

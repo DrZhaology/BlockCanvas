@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // ============================================================================
 // v0.4.6 · 会话缩略图保真度取证
 // ----------------------------------------------------------------------------
@@ -34,7 +35,7 @@ const main = async () => {
   mkdirSync(DATA_DIR, { recursive: true });
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
@@ -43,7 +44,7 @@ const main = async () => {
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setSize(412, 860);
-    w.center();
+    
     w.blur();
   });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
@@ -67,7 +68,7 @@ const main = async () => {
     const hero = r.children[r.children.length - 1];
     window.__sceneStore.getState().updateStyle(hero.id, {
       width: '100%', height: '220px', background: 'var(--pri)', borderRadius: '16px'
-    });
+    }, 'desktop');
     // ③ 纯内联样式：白底 + 2px 边框 + 圆角 + 阴影（"div 有没有画出来"的主判据）
     st.addElement('div');
     r = window.__sceneStore.getState().scene.root;
@@ -76,7 +77,7 @@ const main = async () => {
       width: '320px', height: '120px', background: '#ffffff', borderWidth: '2px',
       borderStyle: 'solid', borderColor: '#94a3b8', borderRadius: '12px',
       margin: '20px auto', boxShadow: '0 8px 24px rgba(0,0,0,.18)'
-    });
+    }, 'desktop');
     window.__sceneStore.getState().setText(card.id, '卡片里的字');
     // ④ 再来一块纯色，凑够三个可见块
     st.addElement('div');
@@ -84,7 +85,7 @@ const main = async () => {
     const band = r.children[r.children.length - 1];
     window.__sceneStore.getState().updateStyle(band.id, {
       width: '100%', height: '90px', background: '#fef3c7', padding: '12px'
-    });
+    }, 'desktop');
     window.__sceneStore.getState().setText(band.id, '黄色横条');
   });
   await sleep(900);

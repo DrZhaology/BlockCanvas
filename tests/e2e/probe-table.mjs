@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 表格编辑器专项探针（v0.4.3 改版后）
 // 覆盖：入口 / 空表占位 / 插入轨（点击 + 拖动多插）/ 框选合并拆分 / 结构开关 / 预设 / 帮助问号
 import { createRequire } from 'module';
@@ -69,7 +70,7 @@ async function main() {
   // 导出验证：命中 BC_AUTO_EXPORT_PATH 时主进程跳过保存对话框直接落盘
   const EXPORT_PATH = resolve(ROOT, 'tests/e2e/tmp-table-export.html');
   if (existsSync(EXPORT_PATH)) rmSync(EXPORT_PATH, { force: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR, BC_AUTO_EXPORT_PATH: EXPORT_PATH };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR, BC_AUTO_EXPORT_PATH: EXPORT_PATH };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
@@ -82,15 +83,15 @@ async function main() {
 
   const read = () => win.evaluate(READ_TABLE);
 
-  // ============ 0. 元素面板 hover 讲解卡：0.5s（原来 1 秒，体感太慢） ============
+  // ============ 0. 元素面板 hover 讲解卡：0.26s（v0.4.7 第 14 批把阈值放宽了） ============
   const eb0 = win.locator('.element-panel .element-btn').first();
   await eb0.hover();
-  await sleep(260);
-  ok('元素按钮悬停未满 0.5s 不弹讲解卡',
+  await sleep(150);
+  ok('元素按钮悬停未满 0.26s 不弹讲解卡',
     (await win.locator('.ele-tip').count()) === 0,
     `tip=${await win.locator('.ele-tip').count()}`);
   await sleep(500);
-  ok('元素按钮悬停 0.5s 后浮出讲解卡', (await win.locator('.ele-tip').count()) === 1);
+  ok('元素按钮悬停 0.26s 后浮出讲解卡', (await win.locator('.ele-tip').count()) === 1);
   await win.mouse.move(4, 4);
   await sleep(300);
 

@@ -1,0 +1,131 @@
+/* ============================================================================
+   v0.4.7 第 6 轮：HTML 逆向导入（运行时画布 / 导入弹窗 / 素材栏 HTML 标记）
+   ========================================================================== */
+/* —— 画布运行时 iframe —— */
+/* v0.4.7 第 23 批：导入项目 = 画布可用区即浏览器视口（底部菜单栏之上就是视口底），页面自己内部滚动 */
+.canvas-wrap.is-imported-wrap { overflow: hidden; align-items: stretch; }
+.canvas.is-imported { display: flex; flex-direction: column; overflow: hidden; height: 100%; min-height: 0; }
+.bc-imported-runtime { position: relative; width: 100%; flex: 1 1 auto; min-height: 0; background: #fff; display: flex; }
+.bc-imported-frame { display: block; width: 100%; flex: 1 1 auto; min-height: 0; border: 0; background: #fff; }
+.bc-imported-badge {
+  position: absolute; right: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(15, 23, 42, .72); color: #fff; font-size: 11px; line-height: 1.6;
+  pointer-events: none; z-index: 6;
+}
+.bc-imported-err {
+  position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(180, 83, 9, .9); color: #fff; font-size: 11px; line-height: 1.6; cursor: help; z-index: 6;
+}
+.canvas.is-imported { background: #fff; }
+.canvas.is-imported .canvas-empty { display: none; }
+/* v0.4.7 第 23 批：选中框浮层（不碰元素边框/outline），橙色呼吸只动 opacity。
+   用户反馈：闪烁太快 → 周期放慢到 2s；要大光晕、强显眼（接受 GPU 成本）；
+   第二次移入时淡出隐藏 → .is-hidden 用 opacity 过渡淡出（不是啪一下消失）。 */
+@keyframes bcImportSelPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* 刚选中：先慢慢「变深」（淡入），再开始呼吸闪烁 */
+@keyframes bcSelEnter { 0% { opacity: 0; } 100% { opacity: 1; } }
+/* 用户明确要求：大光晕、极致显眼（接受 GPU 成本）。光晕单独一层、只动 opacity（不逐帧重绘阴影），
+   但静态阴影本身就很大 → 亮度脉动时像一圈橙色大光在呼吸。 */
+@keyframes bcSelHaloPulse { 0%, 100% { opacity: 1; } 50% { opacity: .06; } }
+.bc-sel-overlay {
+  position: absolute; z-index: 5; box-sizing: border-box; pointer-events: none;
+  border: 4px solid #f97316;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .92);
+  animation: bcSelEnter .65s ease-out both, bcImportSelPulse 2s ease-in-out .65s infinite;
+  will-change: opacity;
+}
+.bc-sel-overlay.is-fixed { position: fixed; z-index: 88; }
+.bc-sel-overlay[data-bc-seln='0'] { animation: none; }
+.bc-sel-halo {
+  position: absolute; z-index: 4; pointer-events: none; border-radius: 2px;
+  box-shadow:
+    0 0 14px 5px rgba(249, 115, 22, .95),
+    0 0 42px 16px rgba(249, 115, 22, .62),
+    0 0 88px 32px rgba(249, 115, 22, .34);
+  animation: bcSelEnter .8s ease-out both, bcSelHaloPulse 2s ease-in-out .8s infinite;
+  will-change: opacity;
+}
+.bc-sel-halo.is-fixed { position: fixed; z-index: 87; }
+html[data-bc-anim='lite'] .bc-sel-halo,
+html[data-bc-anim='lite'] .bc-sel-overlay.is-fixed { animation-duration: .01ms; }
+/* 淡出用「无动画的父层」做 opacity 过渡（子层的呼吸动画继续跑，但父层整体淡出）；
+   直接给带动画子层加 opacity:0 会瞬间消失，踩过。 */
+.bc-sel-fade { position: absolute; inset: 0; z-index: 4; pointer-events: none; transition: opacity .3s ease; }
+.bc-sel-fade.is-fixed { position: fixed; z-index: 87; }
+.bc-sel-fade.is-hidden { opacity: 0; }
+/* 淡出只 0.3s，属于功能性反馈：即使动画总督在 lite 档也保留 */
+html[data-bc-anim='lite'] .bc-sel-fade { transition-duration: .3s !important; }
+/* v0.4.7 第 23 批（用户："做成“↑”这个样子的样式；不要用字符，改成 SVG"）
+   → 64px 纯橙色「↑」造型 SVG（竖杆 + 人字形箭头），按方向旋转；带橙色投影。 */
+.bc-sel-arrow {
+  position: absolute; z-index: 7; width: 64px; height: 64px; padding: 0; border: 0;
+  -webkit-appearance: none; appearance: none; border-radius: 0; background: transparent; color: #f97316;
+  display: grid; place-items: center; cursor: pointer; transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 10px rgba(249, 115, 22, .9)) drop-shadow(0 0 22px rgba(249, 115, 22, .55));
+}
+.bc-sel-arrow svg { display: block; width: 64px; height: 64px; }
+.bc-sel-arrow[data-bc-sel-arrow='down'] { transform: rotate(180deg); }
+.bc-sel-arrow[data-bc-sel-arrow='left'] { transform: rotate(-90deg); }
+.bc-sel-arrow[data-bc-sel-arrow='right'] { transform: rotate(90deg); }
+.bc-sel-arrow:hover { color: #ea580c; }
+.bc-sel-arrow.is-fixed { position: fixed; z-index: 89; }
+/* 选中元素越界时：工具栏 / 底部菜单 / 视口那一条边闪橙色光晕 */
+@keyframes bcSelEdgePulse { 0%, 100% { opacity: .95; } 50% { opacity: .22; } }
+.bc-sel-edge {
+  position: absolute; z-index: 3; pointer-events: none; background: rgba(249, 115, 22, .95);
+  box-shadow: 0 0 16px 5px rgba(249, 115, 22, .85), 0 0 42px 14px rgba(249, 115, 22, .42);
+  animation: bcSelEdgePulse 2s ease-in-out infinite; will-change: opacity;
+}
+.bc-sel-edge.is-fixed { position: fixed; z-index: 86; }
+body.bc-alt-down .bc-sel-overlay.is-fixed,
+body.bc-alt-down .bc-sel-arrow.is-fixed,
+body.bc-alt-down .bc-sel-halo.is-fixed,
+body.bc-alt-down .bc-sel-edge.is-fixed { display: none; }
+body.bc-sel-plain .bc-sel-overlay.is-fixed { border-color: #1e88e5; animation: none; }
+body.bc-sel-plain .bc-sel-arrow.is-fixed,
+body.bc-sel-plain .bc-sel-halo.is-fixed,
+body.bc-sel-plain .bc-sel-edge.is-fixed { display: none; }
+
+/* —— 导入弹窗（复用 .embed-dlg* 外壳，只补内容区） —— */
+.import-dlg { height: fit-content; max-height: min(760px, 90vh); width: min(760px, 94vw); }
+.import-body { padding: 18px 20px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.import-hero { display: flex; align-items: center; gap: 14px; }
+.import-hero-ico { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: color-mix(in srgb, var(--accent, #1e88e5) 12%, transparent); color: var(--accent, #1e88e5); }
+.import-hero-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.import-hero-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+.import-points { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; color: var(--text); line-height: 1.5; }
+.import-pick { align-self: flex-start; height: 38px; padding: 0 18px; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
+.import-pick.is-primary, .import-done-actions .is-primary { background: var(--accent, #1e88e5); border-color: var(--accent, #1e88e5); color: #fff; }
+.import-error { display: flex; align-items: flex-start; gap: 7px; padding: 9px 12px; border-radius: 10px; background: rgba(220, 38, 38, .08); color: #b91c1c; font-size: 12px; line-height: 1.5; }
+.import-error ul { margin: 5px 0 0; padding-left: 18px; max-height: 120px; overflow: auto; }
+.import-running { padding: 10px 0 4px; display: flex; flex-direction: column; gap: 10px; }
+.import-running-phase { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.import-bar { height: 8px; border-radius: 999px; background: var(--panel-tint, #eef2f7); overflow: hidden; }
+.import-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent, #1e88e5); transition: width .25s ease; }
+.import-running-tip { font-size: 12px; color: var(--text-muted); }
+.import-done-head { display: flex; align-items: center; gap: 12px; }
+.import-done-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(22, 163, 74, .14); color: #16a34a; }
+.import-stats { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.import-stats span { padding: 5px 10px; border-radius: 8px; background: var(--panel-tint, #f7f9fc); border: 1px solid var(--border, #eef2f7); font-size: 12px; color: var(--text-muted); }
+.import-stats b { color: var(--text); font-weight: 600; }
+.import-done-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.import-done-actions .btn-mini { height: 34px; padding: 0 16px; border-radius: 9px; }
+html[data-bc-dark] .import-running-tip, html[data-bc-dark] .import-stats span { color: #a8b4c6; }
+html[data-bc-dark] .import-stats span { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .import-hero-title, html[data-bc-dark] .import-stats b { color: #e8edf6; }
+
+/* —— 素材栏：来自 HTML 导入的素材 —— */
+.asset-item.is-html { border-color: rgba(59, 130, 246, .45); }
+.asset-item.is-html .asset-thumb::after {
+  content: 'H'; position: absolute; right: 4px; top: 4px; display: grid; place-items: center;
+  width: 15px; height: 15px; border-radius: 4px; line-height: 15px; white-space: nowrap;
+  background: rgba(37, 99, 235, .90); color: #fff; font-size: 9px; font-weight: 800; letter-spacing: 0; pointer-events: none;
+}
+.asset-item.is-html-inline { border-color: rgba(139, 92, 246, .6); background: color-mix(in srgb, #8b5cf6 7%, transparent); }
+.asset-item.is-html-inline .asset-thumb::after { content: 'H'; background: rgba(124, 58, 237, .96); right: 3px; top: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, #8b5cf6 22%, transparent); }
+.asset-item.is-html-inline::before {
+  content: ''; display: block; position: absolute; inset: 0 auto 0 0; width: 3px; border-radius: 3px 0 0 3px; background: #8b5cf6; pointer-events: none;
+}
+/* base64 素材默认也在「已嵌入」名单里：把左下角那颗通用徽标直接写成「HTML 内嵌」，比再叠一颗 H 更清楚 */
+.asset-item.is-html-inline.is-embedded::after { content: 'HTML 内嵌'; background: rgba(124, 58, 237, .94); }
+.asset-item.is-html-inline.is-embedded .asset-thumb::after { display: none; }

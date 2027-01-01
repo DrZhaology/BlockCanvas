@@ -4,6 +4,8 @@ import { ColorPicker } from './ColorPicker';
 import { GradientEditor } from './GradientEditor';
 import { Icon } from './Icon';
 import { isGradient, defaultGradient, serializeGradient } from '@lib/gradient';
+import { useAssetSrc } from '@lib/webAssets';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 背景设置（纯色 / 渐变 / 图片 三模式）
 // - 纯色：沿用富调色盘（HEX / RGB / RGBA / 英文色名 / 透明）
@@ -67,6 +69,11 @@ export function BackgroundInput(props: { elementId: string; fallback?: string })
   const mode: BgMode = hasGrad ? 'gradient' : hasImage ? 'image' : 'solid';
 
   const imgUrl = hasImage ? pickUrl(bgImage) : '';
+  /**
+   * v0.4.7 第 8 批：网页端的背景图引用是 `bc-img://asset/<sha1>.<ext>`（容器内引用），
+   * 浏览器加载不了 → 预览会是个空框。这里先解析成 objectURL 再画（桌面端原样返回）。
+   */
+  const imgPreview = useAssetSrc(imgUrl);
   const bgSize = effMap.backgroundSize ?? 'cover';
   const bgPos = effMap.backgroundPosition ?? 'center';
   const bgRepeat = effMap.backgroundRepeat ?? 'no-repeat';
@@ -173,9 +180,9 @@ export function BackgroundInput(props: { elementId: string; fallback?: string })
 
       {mode === 'image' && (
         <div className="bg-image-box">
-          {imgUrl ? (
+          {imgPreview ? (
             <div className="bg-image-thumb">
-              <img src={imgUrl} alt="" draggable={false} />
+              <img src={imgPreview} alt="" draggable={false} />
             </div>
           ) : (
             <div className="bg-image-thumb is-empty">
@@ -208,30 +215,30 @@ export function BackgroundInput(props: { elementId: string; fallback?: string })
           <div className="bg-image-opts">
             <label className="bg-image-opt">
               <span>铺满方式</span>
-              <select
+              <Select
                 value={bgSize}
                 onChange={(e) => { beginStyleEdit(); updateStyle(elementId, { backgroundSize: e.target.value } as never); endStyleEdit(); }}
               >
                 {SIZE_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="bg-image-opt">
               <span>位置</span>
-              <select
+              <Select
                 value={bgPos}
                 onChange={(e) => { beginStyleEdit(); updateStyle(elementId, { backgroundPosition: e.target.value } as never); endStyleEdit(); }}
               >
                 {POS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="bg-image-opt">
               <span>平铺</span>
-              <select
+              <Select
                 value={bgRepeat}
                 onChange={(e) => { beginStyleEdit(); updateStyle(elementId, { backgroundRepeat: e.target.value } as never); endStyleEdit(); }}
               >
                 {REPEAT_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              </Select>
             </label>
           </div>
 

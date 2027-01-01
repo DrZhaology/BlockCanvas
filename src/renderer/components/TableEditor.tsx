@@ -15,6 +15,7 @@ import { isValidChildSelector, cssTextToObject } from '@lib/styleClass';
 import logoUrl from '@renderer/assets/logo.svg';
 import { exportHTML } from '@lib/exporter';
 import { Icon } from './Icon';
+import { Select } from '@comp/ui/Select';
 
 // ============================================================================
 // BlockCanvas · 表格编辑页（v0.4.3）
@@ -1061,7 +1062,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               <div className="tbl-card-title">选择器与标识</div>
               <HelpButton
                 title="表格的名字与自动命名"
-                content={'整张表只需要最外层 <table> 有一个类名或 ID —— 表格里的复杂样式都挂在它上面。\n\n【自动取名表格内的元素】\n表格内部（thead / tbody / tr / td / th / caption）正常情况下**不需要**你一个个起名：\n点一下这个按钮，程序会按结构序号生成精准的关系选择器，例如\n  .data-table > tbody > tr:nth-child(2) > td:nth-child(1)\n\n· 只给"还没有名字"的元素补，已经手动命名的不会被覆盖；\n· 表还没有名字时会顺手给 table 一个默认类名 data-table（格子一个类名都不加）；\n· 这样导出的是干净精准的 CSS，导出前体检也不会再报"未命名元素"。'}
+                content={'整张表只需要最外层 <table> 有一个类名或 ID —— 表格里的复杂样式都挂在它上面。\n\n【自动取名表格内的元素】\n表格内部（thead / tbody / tr / td / th / caption）正常情况下不需要你一个个起名：\n点一下这个按钮，程序会按结构序号生成精准的关系选择器，例如\n  .data-table > tbody > tr:nth-child(2) > td:nth-child(1)\n\n· 只给"还没有名字"的元素补，已经手动命名的不会被覆盖；\n· 表还没有名字时会顺手给 table 一个默认类名 data-table（格子一个类名都不加）；\n· 这样导出的是干净精准的 CSS，导出前体检也不会再报"未命名元素"。'}
               />
             </div>
             <div className="tbl-field-row">
@@ -1124,7 +1125,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               <div className="tbl-card-title">单元格设置</div>
               <HelpButton
                 title="单元格设置怎么用"
-                content={'【作用范围】\n这里的每一项都作用在**左侧选中的单元格**上（可以拖选多格）。\n想让整张表所有格子都一样，点最下面那个「应用到全部单元格」。\n\n【上方预览】\n就是这一格的实时预览，和左边表格、和导出结果一致：\n底色 / 字色 / 字号 / 内边距 / 对齐 / 不换行 都在这里看得到。\n\n【数值怎么填】\n点一下输入框 → 正常打字；**聚焦状态下滚动滚轮**可以调数值（按住 Shift 一次调 10）。\n单位用右边的下拉框选，默认 px。\n\n【colspan / rowspan 去哪了】\n跨行跨列用左侧操作条的「合并 / 拆分」就够了，这里不再重复放两个输入框。\n真要精细控制，选中格子用「合并」再手改也行。'}
+                content={'【作用范围】\n这里的每一项都作用在左侧选中的单元格上（可以拖选多格）。\n想让整张表所有格子都一样，点最下面那个「应用到全部单元格」。\n\n【上方预览】\n就是这一格的实时预览，和左边表格、和导出结果一致：\n底色 / 字色 / 字号 / 内边距 / 对齐 / 不换行 都在这里看得到。\n\n【数值怎么填】\n点一下输入框 → 正常打字；聚焦状态下滚动滚轮可以调数值（按住 Shift 一次调 10）。\n单位用右边的下拉框选，默认 px。\n\n【colspan / rowspan 去哪了】\n跨行跨列用左侧操作条的「合并 / 拆分」就够了，这里不再重复放两个输入框。\n真要精细控制，选中格子用「合并」再手改也行。'}
               />
             </div>
             {!selNode || (selNode.type !== 'th' && selNode.type !== 'td') ? (
@@ -1205,13 +1206,13 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
                   </label>
                   <label className="tbl-field small">
                     <span>内边距单位 <em>四边共用</em></span>
-                    <select
+                    <Select
                       value={padUnit}
                       title="四个方向的内边距共用这个单位"
                       onChange={(e) => applyPad({ ...pad }, e.target.value)}
                     >
                       {['px', 'rem', 'em', '%'].map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
+                    </Select>
                   </label>
                 </div>
                 <div className="tbl-field-row">
@@ -1237,15 +1238,15 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
                 <div className="tbl-field-row">
                   <label className="tbl-field small">
                     <span>水平对齐 <em>左右</em></span>
-                    <select value={cellStyle.textAlign ?? ''} onChange={(e) => setStyleOf(selNode.id, { textAlign: e.target.value })}>
+                    <Select value={cellStyle.textAlign ?? ''} onChange={(e) => setStyleOf(selNode.id, { textAlign: e.target.value })}>
                       {ALIGN.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                    </select>
+                    </Select>
                   </label>
                   <label className="tbl-field small">
                     <span>垂直对齐 <em>上下</em></span>
-                    <select value={cellStyle.verticalAlign ?? ''} onChange={(e) => setStyleOf(selNode.id, { verticalAlign: e.target.value })}>
+                    <Select value={cellStyle.verticalAlign ?? ''} onChange={(e) => setStyleOf(selNode.id, { verticalAlign: e.target.value })}>
                       {VALIGN.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                    </select>
+                    </Select>
                   </label>
                 </div>
                 <div className="tbl-field-row">
@@ -1259,16 +1260,16 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
                   </label>
                   <label className="tbl-field small">
                     <span>类型 <em>th 表头 / td 数据</em></span>
-                    <select value={selNode.type} onChange={(e) => runOp({ kind: 'setCellType', cellId: selNode.id, type: e.target.value as 'th' | 'td' })}>
+                    <Select value={selNode.type} onChange={(e) => runOp({ kind: 'setCellType', cellId: selNode.id, type: e.target.value as 'th' | 'td' })}>
                       <option value="td">td 数据格</option>
                       <option value="th">th 表头格</option>
-                    </select>
+                    </Select>
                   </label>
                 </div>
                 <div className="tbl-field-row">
                   <label className="tbl-field small">
                     <span>scope <em>表头管哪片（仅 th）</em></span>
-                    <select
+                    <Select
                       value={selNode.attrs?.scope ?? ''}
                       onChange={(e) => useScene.getState().setNodeAttr(selNode.id, 'scope', e.target.value || undefined)}
                       disabled={selNode.type !== 'th'}
@@ -1279,7 +1280,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
                       <option value="row">row 管整行</option>
                       <option value="colgroup">colgroup 管列组</option>
                       <option value="rowgroup">rowgroup 管行组</option>
-                    </select>
+                    </Select>
                   </label>
                 </div>
 
@@ -1407,20 +1408,20 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               </label>
               <label className="tbl-field small">
                 <span>布局算法 <em>列宽怎么分</em></span>
-                <select value={table.style.tableLayout ?? ''} onChange={(e) => setStyleOf(tableId, { tableLayout: e.target.value })}>
+                <Select value={table.style.tableLayout ?? ''} onChange={(e) => setStyleOf(tableId, { tableLayout: e.target.value })}>
                   <option value="">auto 按内容自动</option>
                   <option value="fixed">fixed 按首行固定</option>
-                </select>
+                </Select>
               </label>
             </div>
             <div className="tbl-field-row">
               <label className="tbl-field small">
                 <span>边框合并 <em>格与格之间</em></span>
-                <select value={table.style.borderCollapse ?? ''} onChange={(e) => setStyleOf(tableId, { borderCollapse: e.target.value })}>
+                <Select value={table.style.borderCollapse ?? ''} onChange={(e) => setStyleOf(tableId, { borderCollapse: e.target.value })}>
                   <option value="">默认</option>
                   <option value="collapse">collapse 共线</option>
                   <option value="separate">separate 分离</option>
-                </select>
+                </Select>
               </label>
               <label className="tbl-field small">
                 <span>边框间距 <em>分离时的缝</em></span>
@@ -1438,13 +1439,13 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
             <div className="tbl-field-row">
               <label className="tbl-field small">
                 <span>外框样式 <em>最外圈线型</em></span>
-                <select value={table.style.borderTopStyle ?? ''} onChange={(e) => {
+                <Select value={table.style.borderTopStyle ?? ''} onChange={(e) => {
                   const v = e.target.value;
                   setStyleOf(tableId, { borderTopStyle: v, borderRightStyle: v, borderBottomStyle: v, borderLeftStyle: v });
                 }}>
                   <option value="">无</option>
                   {BORDER_STYLES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                </select>
+                </Select>
               </label>
               <label className="tbl-field small">
                 <span>边框粗细 <em>多少像素</em></span>
@@ -1508,11 +1509,11 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               </label>
               <label className="tbl-field small">
                 <span>标题位置 <em>caption 放哪</em></span>
-                <select value={table.style.captionSide ?? ''} onChange={(e) => setStyleOf(tableId, { captionSide: e.target.value })}>
+                <Select value={table.style.captionSide ?? ''} onChange={(e) => setStyleOf(tableId, { captionSide: e.target.value })}>
                   <option value="">默认（上）</option>
                   <option value="top">top 表上方</option>
                   <option value="bottom">bottom 表下方</option>
-                </select>
+                </Select>
               </label>
             </div>
             <div className="tbl-field-row">
@@ -1565,7 +1566,7 @@ export function TableEditor({ tableId, onBack }: { tableId: string; onBack: () =
               <div className="tbl-card-title">结构模板（插到画布）</div>
               <HelpButton
                 title="结构模板怎么用"
-                content={'插入的是**一张全新的表**（带样例内容），会放在当前表格所在的同一个容器里，\n插完自动回到编辑器、并选中新表所在的上下文，方便你接着改。\n\n想改的是"当前这张表"？直接在左边网格上拖轨道 / 框选就够了，不用模板。'}
+                content={'插入的是一张全新的表（带样例内容），会放在当前表格所在的同一个容器里，\n插完自动回到编辑器、并选中新表所在的上下文，方便你接着改。\n\n想改的是"当前这张表"？直接在左边网格上拖轨道 / 框选就够了，不用模板。'}
               />
             </div>
             <div className="tbl-preset-grid">
@@ -1756,7 +1757,7 @@ function TblNum(props: {
         onBlur={() => { focused.current = false; wheel.finish(); onEnd?.(); }}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       />
-      <select
+      <Select
         className="tbl-num-unit"
         value={unit}
         disabled={props.disabled}
@@ -1767,7 +1768,7 @@ function TblNum(props: {
         {/* 当前值带了一个不在候选里的单位（老数据 / 手改过）→ 临时补一条，避免下拉显示错位 */}
         {unit && !unitList.includes(unit) && <option value={unit}>{unit}</option>}
         {unitList.map((u) => <option key={u} value={u}>{u}</option>)}
-      </select>
+      </Select>
     </div>
   );
 }

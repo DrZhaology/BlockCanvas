@@ -4,6 +4,7 @@ import { CSS_UNITS, UNIT_LABELS } from '@lib/propertySchema';
 import { useWheelAdjust } from '@lib/wheelAdjust';
 import { tokenRef } from '@lib/designTokens';
 import { VarMenu } from './VarMenu';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 四值输入（上 / 右 / 下 / 左 分开填写）
 // 设计动机：过去是一个"简写输入框"（要用户自己记住 `8px 4px 8px 4px` 的 CSS 简写顺序），
@@ -126,7 +127,7 @@ export function TrblInput(props: Props) {
             <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} />
             四边同步
           </label>
-          <select
+          <Select
             className="unit-select trbl4-unit-select"
             value={u}
             onChange={(e) => changeUnit(e.target.value)}
@@ -135,7 +136,7 @@ export function TrblInput(props: Props) {
             {CSS_UNITS.map((un) => (
               <option key={un} value={un} title={UNIT_LABELS[un]}>{un}</option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 

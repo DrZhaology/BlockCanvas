@@ -1,6 +1,7 @@
 // BlockCanvas 渲染进程向主进程暴露的 API（由 preload 注入）
 
 import type { BgTask } from '@lib/taskTypes';
+import type { BackupManifest, BackupImportResult, ImportMode } from '@shared/backup';
 
 export interface ProjectFileInfo {
   fileName: string;
@@ -87,8 +88,13 @@ declare global {
       onWinState?: (cb: (s: { maximized: boolean; fullscreen: boolean }) => void) => () => void;
       /** 系统强调色（"我设置的主题色"）—— 取不到返回 null，界面回退到 --accent */
       accentColor?: () => Promise<{ ok: boolean; color: string | null }>;
-      /** 自绘标题栏点「文件/编辑/视图/帮助/设置」→ 弹原生子菜单（x/y 相对窗口内容区） */
+      /** 旧通道：按 id 弹原生子菜单（v0.4.7 第 14 批菜单已改自绘 DOM，仅保留兼容） */
       menuPopup?: (id: string, x: number, y: number) => Promise<{ ok: boolean; error?: string }>;
+      /**
+       * v0.4.7 第 14 批：桌面端菜单里"只有主进程做得到"的条目。
+       * 命令白名单见 main/ipc/system.ts（zoom-in / fullscreen / devtools / reload / quit / open-*-dir…）。
+       */
+      menuCommand?: (cmd: string) => Promise<{ ok: boolean; error?: string; level?: number; fullscreen?: boolean }>;
       // 导出与网页管理
       exportHTML: (html: string, defaultName?: string) => Promise<{ ok: boolean; path?: string; error?: string; canceled?: boolean }>;
       exportHTMLWithProject: (html: string, scene: unknown, defaultName?: string, projectName?: string) => Promise<{ ok: boolean; htmlPath?: string; projectPath?: string; error?: string; canceled?: boolean }>;
@@ -101,19 +107,54 @@ declare global {
         scene: unknown;
         projectName?: string;
         projectPath?: string;
+        /**
+         * v0.4.7 第 4 批（多页工程）：逐页导出的 HTML 列表。
+         * 不传 = 单页（行为和以前一样）；传了 = 每页写一个 html 文件，素材只拷一份。
+         * v0.4.7 第 18 批：`path` 允许子目录（`pages/about.html`），`id` 供主进程回写用。
+         */
+        pages?: { id?: string; path: string; html: string }[];
+        /** v0.4.7 第 18 批：网站结构（素材目录 / 是否按类型分 / 要不要带素材文件） */
+        site?: Partial<import('../shared/siteMap').SiteConfig>;
+        /**
+         * v0.4.7 第 20 批：结构里的 css / js / 空文件夹。
+         * 桌面端照它建文件 / 建目录并记进 `.bc-site.json`；网页端把它们写进 zip
+         * （`dir/` 空条目 = 目录，css/js 写空文本条目）—— 两边解出来的结构一致。
+         */
+        files?: import('../shared/siteMap').SiteFile[];
+        /** v0.4.7 第 18 批：覆盖旧导出（只删上次清单里的文件，默认 true） */
+        clean?: boolean;
+        /** v0.4.8：上次导出清单（存在工程 scene.site.lastExportFiles 里） */
+        previousFiles?: string[];
       }) => Promise<{
         ok: boolean;
         outDir?: string;
         htmlPath?: string;
-        projectPath?: string;
+        /** 多页导出时实际写出的所有 html 路径 */
+        files?: string[];
+        /** v0.4.8：本次写出的相对路径清单（渲染层存回工程，不再写 .bc-site.json） */
+        manifestFiles?: string[];
         copied?: number;
         crossDrive?: number;
+        /** v0.4.7 第 18 批：清理掉的旧文件数 / 内联成 data URI 的素材数 */
+        cleaned?: number;
+        inlined?: number;
         error?: string;
         canceled?: boolean;
       }>;
       /** 取某个工程上次导出的目录（没有就返回默认目录） */
       exportLastDir: (key: string) => Promise<string>;
+      /**
+       * v0.4.7 第 18 批：只选一个文件夹（网站结构面板的「绑定文件夹」，不触发导出）。
+       * 网页版没有文件系统 → 这个键不存在，界面据此隐藏"绑定文件夹"入口。
+       */
+      pickExportDir?: (opts?: { title?: string; defaultPath?: string }) =>
+        Promise<{ ok: boolean; dir?: string; canceled?: boolean; error?: string }>;
+      /** v0.4.8：按清单清理旧导出文件夹里的导出文件（切文件夹用） */
+      cleanExportFiles?: (payload: { dir?: string; files?: string[] }) =>
+        Promise<{ ok: boolean; cleaned?: number; error?: string }>;
       previewOpen: (html: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+      /** v0.4.7 第 23 批：多页预览 —— 只读已导出文件夹；本机起静态服务器后系统浏览器打开 */
+      previewMultiPage?: (payload: { dir: string; pagePath: string }) => Promise<{ ok: boolean; url?: string; port?: number; error?: string }>;
 
       // 项目工程管理 (.bcproj)
       listProjects: () => Promise<ProjectFileInfo[]>;
@@ -134,18 +175,58 @@ declare global {
       /** v0.4.5：素材库列表（图片会带缩略图地址，避免首屏解码全尺寸原图） */
       listAssets: () => Promise<Array<{
         name: string;
+        /** v0.4.7 第 15 批：导入时的原始文件名（给人看的那一列；旧素材没有元数据时回落成 name） */
+        originalName?: string;
+        /** 显示名 = 原始文件名，同名不同内容用「名字 (2)」区分 */
+        displayName?: string;
         url: string;
         thumbUrl?: string | null;
         bytes: number;
         mtime: string;
         kind: 'image' | 'video' | 'audio' | 'other';
+        /** v0.4.7 第 23 批收尾：全局素材零复制 —— file=用户源文件，legacy=旧版缓存副本 */
+        sourceKind?: 'file' | 'legacy';
+        sourcePath?: string;
+        missing?: boolean;
       }>>;
       /** v0.4.5：导入素材到库（弹文件选择框） */
       importAssets: () => Promise<{
         ok: boolean;
         canceled?: boolean;
-        items?: Array<{ name: string; url: string; thumbUrl?: string | null; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' }>;
+        items?: Array<{ name: string; originalName?: string; displayName?: string; url: string; thumbUrl?: string | null; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' }>;
       }>;
+      /** v0.4.7 第 21 批：把一个已知路径的文件收进素材库（返回与机器无关的容器内引用） */
+      importAssetPath: (filePath: string) => Promise<{
+        ok: boolean;
+        error?: string;
+        item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
+      }>;
+      /** v0.4.7 第 6 轮：选单个 HTML 文件并读成文本（不传路径时弹系统文件框） */
+      pickHtmlFile: (filePath?: string) => Promise<{
+        ok: boolean; canceled?: boolean; error?: string;
+        path?: string; name?: string; html?: string; baseUrl?: string; charset?: string;
+      }>;
+      /** v0.4.7 第 6 轮：读取外部 CSS/JS/图片/字体（file:// 直接读，http(s) 走主进程 net.fetch） */
+      fetchHtmlResource: (url: string, as?: 'text' | 'binary', charset?: string) => Promise<{
+        ok: boolean; error?: string; status?: number; finalUrl?: string;
+        text?: string; base64?: string; mime?: string; contentType?: string; bytes?: number;
+      }>;
+      /** v0.4.7 第 6 轮：把一段 base64 存进素材缓存（HTML 导入的内嵌/外链资源） */
+      saveAssetBase64: (payload: { base64: string; mime?: string; ext?: string; name?: string }) => Promise<{
+        ok: boolean; error?: string;
+        item?: { name: string; originalName?: string; displayName?: string; url: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other' };
+      }>;
+      /** v0.4.7 第 23 批（方案 R）：注册项目素材来源（file / html-inline / url / global） */
+      registerAssetSources?: (list: unknown, ctx?: { projectDir?: string; exportDir?: string; projectPath?: string }) => Promise<{ ok: boolean; count?: number }>;
+      hashAssetBase64?: (base64: string) => Promise<{ ok: boolean; hash?: string; error?: string }>;
+      revealAssetSource?: (name: string) => Promise<{ ok: boolean; path?: string; kind?: string; error?: string }>;
+      assetSourceStatus?: (names: string[]) => Promise<{ ok: boolean; items: Array<{ name: string; ok: boolean; sourceKind?: string; resolvedPath?: string; recoveredFrom?: 'search' | 'export'; missing?: boolean; frozen?: boolean }> }>;
+      pickAssetSource?: (opts?: { title?: string }) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
+      relocateAssetSource?: (payload: { name: string; path: string }) => Promise<{ ok: boolean; path?: string; kind?: string; error?: string }>;
+      pickProjectFiles?: () => Promise<{ ok: boolean; canceled?: boolean; items?: Array<{ name: string; originalName: string; originalPath: string; hash: string; bytes: number; mtime: string; kind: 'image' | 'video' | 'audio' | 'other'; url: string; mime: string }> }>;
+      getProjectThumb?: (filePath: string) => Promise<{ ok: boolean; dataUrl?: string }>;
+      projectThumbSource?: (filePath: string) => Promise<{ ok: boolean; scene?: any; name?: string; error?: string }>;
+      makeProjectThumb?: (payload: { filePath: string; html: string }) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
       saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: { past?: unknown[]; future?: unknown[] } }, saveAs?: boolean, customPath?: string) => Promise<{ ok: boolean; path?: string; name?: string; error?: string; canceled?: boolean }>;
       openProjectFile: (customPath?: string) => Promise<{ ok: boolean; project?: any; path?: string; error?: string; canceled?: boolean; container?: string; history?: { past?: any[]; future?: any[] } }>;
       deleteProject: (fileName: string, projectName?: string) => Promise<{ ok: boolean; error?: string }>;
@@ -156,6 +237,42 @@ declare global {
       getAutosaveBackup: (projectName?: string) => Promise<{ ok: boolean; autosave?: any; updatedAt?: string; elementCount?: number }>;
       listBackups: (projectName?: string) => Promise<ProjectFileInfo[]>;
       clearBackups: () => Promise<{ ok: boolean; error?: string }>;
+
+      // ============ 整站备份 .bcbak（v0.4.7 第 7 批，两端同格式）============
+      /**
+       * 把整个数据区打成 .bcbak：全部工程 + 应用配置 + 界面偏好。
+       * 历史快照默认不带（includeSnapshots 打开后才完整写入全部快照）。
+       * 桌面端弹保存框写磁盘；网页端直接下载。
+       */
+      backupExportAll: (opts: {
+        includeSnapshots?: boolean;
+        includePreferences?: boolean;
+        /** localStorage 里的 bc-* 键值（只有渲染层读得到） */
+        preferences?: Record<string, string>;
+      }) => Promise<{
+        ok: boolean;
+        canceled?: boolean;
+        path?: string;
+        fileName?: string;
+        bytes?: number;
+        counts?: { projects: number; snapshots: number; assets: number; preferences: number; sessionTabs: number };
+        error?: string;
+      }>;
+      /** 选一个 .bcbak 并只解析清单（不落盘），返回 token 供导入。
+       *  传 path 时直接读那个文件（双击 .bcbak 文件关联用），不弹对话框。 */
+      backupInspect: (filePath?: string) => Promise<{
+        ok: boolean;
+        canceled?: boolean;
+        token?: string;
+        fileName?: string;
+        bytes?: number;
+        manifest?: BackupManifest;
+        unknownSections?: string[];
+        conflicts?: string[];
+        error?: string;
+      }>;
+      /** 按冲突策略执行导入（覆盖 / 跳过 / 并存） */
+      backupImport: (payload: { token: string; mode: ImportMode }) => Promise<BackupImportResult>;
 
       // 会话记忆 Session (类似 Notepad 原地自愈恢复)
       getSession: () => Promise<{ activeTabId: string | null; tabs: any[]; updatedAt: string } | null>;
@@ -172,6 +289,21 @@ declare global {
       /** 预算兜底（L4）：下载目录 + 临时区上限 */
       enforceStorageBudgets: () => Promise<{ removed: number; freedBytes: number; detail: { downloadsRemoved: number; previewsRemoved: number; tmpEvicted: number } }>;
       openDataPath: (target: string) => Promise<string | undefined>;
+      /** v0.4.7 第 13 批：.bcproj / .bcbak 的文件关联（便携版没有安装器，得自己写 HKCU） */
+      assocStatus: () => Promise<{
+        supported: boolean;
+        bcprojCommand: string;
+        bcbakCommand: string;
+        isOurs: boolean;
+        exePath: string;
+        note?: string;
+      }>;
+      assocRegister: () => Promise<{
+        ok: boolean;
+        error?: string;
+        status: { supported: boolean; bcprojCommand: string; bcbakCommand: string; isOurs: boolean; exePath: string; note?: string };
+      }>;
+      assocUnregister: () => Promise<{ supported: boolean; bcprojCommand: string; bcbakCommand: string; isOurs: boolean; exePath: string; note?: string }>;
       getAppConfig: () => Promise<Record<string, any>>;
       setAppConfig: (patch: Record<string, unknown>) => Promise<Record<string, any>>;
 
@@ -257,8 +389,18 @@ declare global {
       onMenu: (channel: string, cb: () => void) => () => void;
       /** v0.4.5：安静启动模式（自动化脚本）—— 此时窗口不可激活，document.hasFocus() 恒为 false */
       quietLaunch: boolean;
+      /**
+       * v0.4.7 第 18 批：是不是"无人值守导出"（BC_AUTO_EXPORT_PATH / BC_AUTO_EXPORT_DIR）。
+       * 为 true 时导出流程不再弹"要不要导出素材文件"的三选一（没人点，探针会卡住）。
+       * 网页版恒为 false。
+       */
+      autoExport?: boolean;
       /** v0.4.5：系统层要求打开某个 .bcproj（双击文件 / 第二个实例 / macOS open-file） */
       onOpenProjectPath: (cb: (path: string) => void) => () => void;
+      /** v0.4.7 第 13 批：系统让本程序打开某个 .bcbak（双击文件关联 / 第二个实例） */
+      onOpenBackupPath: (cb: (path: string) => void) => () => void;
+      /** v0.4.7 第 13 批：启动时攒下的"要打开哪个文件"，按 kind 取一次即清空（两边互不抢） */
+      takePendingOsOpen: (kind?: 'project' | 'backup') => Promise<{ project: string | null; backup: string | null }>;
       /** v0.4.5：启动加载页的真实进度（主进程逐条播报） */
       onLoadProgress: (cb: (p: { id: string; label: string; percent: number }) => void) => () => void;
       setNativeTheme: (source: 'dark' | 'light' | 'system') => void;
@@ -287,6 +429,32 @@ declare global {
       }>;
       /** 首页背景用：选择图片 / 视频文件（返回绝对路径，渲染层用 bc-img:// 显示） */
       pickMediaSrc: (kind: 'image' | 'video' | 'audio') => Promise<{ ok: boolean; path?: string; absPath?: string; error?: string; canceled?: boolean }>;
+      /**
+       * v0.4.7 第 8 批：把场景里的容器内引用 `bc-img://asset/<name>` 解析成当前宿主能直接加载的地址。
+       * 桌面端由 bc-img:// 协议服务 → **原样返回**；网页端查素材库生成 objectURL（同名只建一次，
+       * 库里没有这个素材时返回空串 —— 调用方应当"先不挂 src"而不是挂一个空地址）。
+       */
+      assetSrc: (ref: string) => Promise<string>;
+      /**
+       * v0.4.7 第 8 批：素材面板右键删除。
+       * 只删素材库里的文件与其缩略图；引用它的元素由渲染层先清空（可撤销）。
+       */
+      deleteAsset: (name: string) => Promise<{ ok: boolean; error?: string }>;
+      /**
+       * v0.4.7 第 9 批：把一张大图压小（质量 85% JPG，最长边压到 maxSide 以内、保持宽高比）。
+       * 结果是**新素材**（原名 + -c85.jpg），原文件不动；桌面端与网页端都要实现。
+       */
+      compressAsset: (name: string, opts?: { quality?: number; maxSide?: number }) => Promise<{
+        ok: boolean;
+        name?: string;
+        bytes?: number;
+        before?: number;
+        width?: number;
+        height?: number;
+        quality?: number;
+        downscaled?: boolean;
+        error?: string;
+      }>;
     };
     __sceneStore?: any;
   }

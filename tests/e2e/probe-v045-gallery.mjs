@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 素材库（图库面板）验收
 // 用法：node tests/e2e/probe-v045-gallery.mjs
 import { createRequire } from 'module';
@@ -35,11 +36,11 @@ async function main() {
   const assetName = 'deadbeefdeadbeef.png';
   writeFileSync(join(cacheDir, assetName), PNG_1X1);
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(600);
 
@@ -82,8 +83,9 @@ async function main() {
     ui.imgOk ? `${ui.imgOk.src} loaded=${ui.imgOk.loaded}` : '没找到 img');
 
   // 点一下缩略图 → 应该插入一个 img 元素，src 指向该素材
+  // ⚠ 必须挑**真素材卡**（带 data-name）：第 15 批起空段的末尾有加号卡片，它也带 .asset-item
   await win.evaluate(() => {
-    const it = document.querySelector('.asset-item');
+    const it = document.querySelector('.asset-item[data-name]');
     if (it) it.click();
   });
   await sleep(800);

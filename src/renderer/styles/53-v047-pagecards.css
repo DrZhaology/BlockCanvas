@@ -1,0 +1,114 @@
+/* ============================================================================
+   v0.4.7 第 9 批 · 页面卡片栏 + 会话页多页分组 + 放大进入
+   ----------------------------------------------------------------------------
+   三块，同一诉求：「多页工程的页面，要在**上面那一条**里看得见」——
+     ① .page-cards-*  顶部标签条整条换成页面卡片（‹ 返回 / 页卡片 / ＋ 新页），行高不变；
+     ② .sess-card.is-multi + .sess-group-*  会话页里一个多页工程用**一张大框**装它的所有页；
+     ③ [data-vtzoom]  从会话页进项目时「放大进入」（用 View Transitions 的 root 快照，
+                      不给 .workspace 挂 transform —— 那会让浮层在动画期间整体错位）。
+   圆角 / 时长 / 缓动一律走 token（--r-* / --dur-* / --ease-*），零 !important。
+   ⚠ --dur-* / --ease-* 目前没有在 :root 里定义，靠 var() 的第二参数落地，所以这两个的
+     fallback 不能删；其余 token 都真实存在，为省字节不再写 fallback。
+   ========================================================================== */
+
+/* ── ① 页面卡片栏（顶替 .project-tab-bar 里的标签条） ─────────────────────── */
+.page-cards { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; }
+/* 返回按钮兼"当前项目标签"（卡片模式下别的标签不显示），所以它带着 .tab-item.active ——
+   这里把标签那一套（30px 高、上圆角、min-width 120px）压回一颗圆角小按钮。 */
+.page-cards .page-cards-back { flex: 0 0 auto; height: 26px; min-width: 0; max-width: none; margin: 0; padding: 0 6px; gap: 2px; border: 1px solid transparent; border-radius: var(--r-1); background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500; box-shadow: none; transition: background-color var(--dur-fast, 140ms) var(--ease-out, ease), color var(--dur-fast, 140ms) var(--ease-out, ease); }
+.page-cards .page-cards-back:hover { background: var(--hover, rgba(15, 23, 42, .06)); color: var(--text-1); }
+.page-cards-back:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.page-cards-back-text { line-height: 1; }
+
+/* v0.4.7 第 14 批：返回按钮旁的项目保存状态（Ctrl+S 保存全部页面）。
+   胶囊形态，和「已选中 X 个」那类状态条同一语言；脏 = 琥珀色，干净 = 绿灰。
+   它必须 flex:0 0 auto —— 页面多时被挤掉的应该是页卡片，不是状态。 */
+.page-cards-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--text-muted, #64748b) 22%, transparent);
+  background: color-mix(in srgb, var(--text-muted, #64748b) 8%, transparent);
+  color: var(--text-muted, #64748b);
+  transition: background-color var(--dur-base, 180ms) var(--ease-out, ease),
+              border-color var(--dur-base, 180ms) var(--ease-out, ease),
+              color var(--dur-base, 180ms) var(--ease-out, ease);
+}
+.page-cards-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.page-cards-status[data-dirty='1'] {
+  border-color: color-mix(in srgb, #d98324 38%, transparent);
+  background: color-mix(in srgb, #d98324 12%, transparent);
+  color: #b26a12;
+}
+.page-cards-status[data-dirty='0'] {
+  border-color: color-mix(in srgb, #2e9e5b 30%, transparent);
+  background: color-mix(in srgb, #2e9e5b 9%, transparent);
+  color: #2b7d4c;
+}
+html[data-bc-dark] .page-cards-status { border-color: #2a3444; background: rgba(255, 255, 255, .05); color: #9fb0c4; }
+html[data-bc-dark] .page-cards-status[data-dirty='1'] { border-color: rgba(217, 131, 36, .5); background: rgba(217, 131, 36, .16); color: #f0b264; }
+html[data-bc-dark] .page-cards-status[data-dirty='0'] { border-color: rgba(46, 158, 91, .45); background: rgba(46, 158, 91, .14); color: #7fd6a0; }
+.page-cards-strip { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.page-cards-strip::-webkit-scrollbar { display: none; }
+
+/* 一张页卡片 = 页名 + 导出文件名（两行塞进 28px） */
+/* 页面标签 = 项目标签（同一套 .tab-item 视觉），这里只做"这是页"的少量差异 */
+.page-cards-strip .page-card { max-width: 220px; }
+.page-cards-strip .page-card .tab-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.page-card-add:hover { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
+/* 深色：卡片是"纸"，跟着面板底走 */
+html[data-bc-dark] .page-card:hover, html[data-bc-dark] .page-card.is-active { background: #1b2231; }
+html[data-bc-dark] .page-card.is-active, html[data-bc-dark] .page-card.is-active .page-card-name { color: #4c9ff0; }
+html[data-bc-dark] .page-card-input { background: #1b2231; color: #e8edf6; }
+html[data-bc-dark] .page-card-add { border-color: #3b4759; color: #a8b4c6; }
+html[data-bc-dark] .page-cards .page-cards-back { color: #a8b4c6; }
+
+/* ── ② 会话页：一个多页工程 = 一张大框（外层唯一边框，内层只描边不投影） ───── */
+/* 大框横跨整行：单页工程仍是半行两列（Edge 手机版那套），多页要"一眼看出这是一整个站" */
+.sess-card.is-multi { grid-column: 1 / -1; }
+.sess-group { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 2px; }
+.sess-group-head { display: flex; align-items: baseline; gap: 6px; }
+.sess-group-label { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-3); }
+.sess-group-num { font-size: 10px; color: var(--text-3); }
+.sess-group-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sess-fold-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface-2); }
+.sess-fold-card.is-current { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sess-fold-name { padding: 3px 5px; font-size: 10px; line-height: 1.2; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sess-fold-card .sess-thumb.is-compact { height: 78px; }
+html[data-bc-dark] .sess-fold-card { background: #1b2231; border-color: #2a3444; }
+/* 新建出来的那张卡片：单独补一段"出现"（进场那套只在挂载时播一次）。
+   ⚠ 53 在 36 之后 import：所以这条盖得住刚打开会话页那 900ms 内残留的 .enter/.enter-active，
+     新建卡片一律按"轻巧出现"播，不会忽然从 3.2 倍缩放砸下来。 */
+.sess-card.is-arrived { animation: sessCardIn 320ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; }
+html[data-bc-anim='off'] .sess-card.is-arrived { animation: none; }
+@media (prefers-reduced-motion: reduce) { .sess-card.is-arrived { animation: none; } }
+
+/* ── ③ 从会话页进项目：放大进入（整页快照做 scale+fade，不动布局） ─────────── */
+@keyframes bcEnterZoom { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes bcLeaveZoom { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.04); } }
+html[data-vtzoom='in']::view-transition-old(root) { animation: bcLeaveZoom 200ms var(--ease-in, cubic-bezier(.4, 0, 1, 1)) both; }
+html[data-vtzoom='in']::view-transition-new(root) { animation: bcEnterZoom 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; }
+/* 宿主不支持 View Transitions（或旧内核）：退回给编辑区自己播一段放大进场 */
+@supports not (view-transition-name: none) { html[data-vtzoom='in'] .workspace { animation: bcEnterZoom 260ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both; transform-origin: center; } }
+html[data-bc-anim='off'][data-vtzoom='in']::view-transition-old(root),
+html[data-bc-anim='off'][data-vtzoom='in']::view-transition-new(root) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-vtzoom]::view-transition-old(root), html[data-vtzoom]::view-transition-new(root) { animation: none; }
+  html[data-vtzoom='in'] .workspace { animation: none; }
+}

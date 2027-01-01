@@ -1,0 +1,122 @@
+/* ============================================================================
+   BlockCanvas · 统一进出场（v0.4.7 第 9 批）
+   ----------------------------------------------------------------------------
+   用户要求"弹窗动画必须统一、后续复用、不要每个弹窗各写一份 CSS"。
+   这里给出四个通用形态，组件只负责切换 data-state：
+
+     .bc-mx-scrim   遮罩            → 淡入 / 淡出
+     .bc-mx-dialog  对话框          → 淡入 + 轻微上浮缩放
+     .bc-mx-pop     锚点小面板/菜单  → 从上方缩放淡入
+     .bc-mx-media   全屏媒体        → 淡入 + 极轻微放大
+
+   用法：加类 + `data-state="open" | "closing"`；出场期间节点由 usePresence 保留。
+   时长/缓动一律 token；`html[data-bc-anim='off']` 时全部退化为"瞬间出现/消失"。
+   ============================================================================ */
+
+/* ---------- 全局遮罩单例（永远挂着，只用 opacity 过渡） ---------- */
+/* 弹窗自己那层 scrim 只负责居中和点击拦截，背景是透明的 —— 见 lib/overlay.ts */
+.bc-global-scrim {
+  position: fixed;
+  inset: 0;
+  /* 必须低于所有弹窗（确认框 9998 / 单→多 6500 / 预览 6600 / 右键菜单 6200），
+     否则它会把弹窗盖住、按钮点不到。它只占"页面内容之上、弹窗之下"这一层。 */
+  z-index: 6100;
+  background: rgba(12, 18, 28, .42);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base, 180ms) var(--ease-out, ease-out);
+}
+.bc-global-scrim[data-on='1'] { opacity: 1; pointer-events: auto; }
+
+/* 打开动画关掉时：遮罩瞬间切换，不做渐变 */
+html[data-bc-anim='off'] .bc-global-scrim { transition: none; }
+
+/* ---------- 遮罩 ---------- */
+.bc-mx-scrim[data-state='open'] { animation: bcMxFadeIn var(--dur-fast, 120ms) var(--ease-out, ease-out); }
+.bc-mx-scrim[data-state='closing'] { animation: bcMxFadeOut var(--dur-fast, 120ms) var(--ease-in, ease-in) forwards; }
+
+/* ---------- 对话框 ---------- */
+.bc-mx-dialog[data-state='open'] { animation: bcMxDialogIn var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)); }
+.bc-mx-dialog[data-state='closing'] { animation: bcMxDialogOut var(--dur-fast, 120ms) var(--ease-in, ease-in) forwards; }
+
+/* ---------- 锚点弹出面板（右键菜单 / 小下拉） ---------- */
+.bc-mx-pop[data-state='open'] { animation: bcMxPopIn var(--dur-fast, 120ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)); transform-origin: top left; }
+.bc-mx-pop[data-state='closing'] { animation: bcMxPopOut var(--dur-fast, 120ms) var(--ease-in, ease-in) forwards; transform-origin: top left; }
+
+/* ---------- 全屏媒体（预览） ---------- */
+.bc-mx-media[data-state='open'] { animation: bcMxMediaIn var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)); }
+.bc-mx-media[data-state='closing'] { animation: bcMxMediaOut var(--dur-fast, 120ms) var(--ease-in, ease-in) forwards; }
+
+@keyframes bcMxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bcMxFadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+@keyframes bcMxDialogIn {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcMxDialogOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(6px) scale(.99); }
+}
+
+@keyframes bcMxPopIn {
+  from { opacity: 0; transform: scale(.96) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcMxPopOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(.97) translateY(-2px); }
+}
+
+@keyframes bcMxMediaIn {
+  from { opacity: 0; transform: scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcMxMediaOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(.99); }
+}
+
+/* ---------- 关掉动画时：全部瞬间 ---------- */
+html[data-bc-anim='off'] .bc-mx-scrim,
+html[data-bc-anim='off'] .bc-mx-dialog,
+html[data-bc-anim='off'] .bc-mx-pop,
+html[data-bc-anim='off'] .bc-mx-media { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-mx-scrim, .bc-mx-dialog, .bc-mx-pop, .bc-mx-media { animation-duration: 1ms; }
+}
+
+/* ============================================================================
+   素材网格的增删 / 展开折叠（用户点名要的"删除后空位留着、后面补上来"）
+   ----------------------------------------------------------------------------
+   删除用 FLIP：先量旧位置，删除后量新位置，把差值反着写进 transform 再归零，
+   这样后面的卡片会"滑上来"而不是硬跳。JS 在 AssetGrid 里（见 removeWithFlip）。
+   ============================================================================ */
+.asset-item.is-leaving {
+  animation: bcAssetLeave 150ms var(--ease-in, ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes bcAssetLeave {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.9); }
+}
+
+.asset-item.is-flip { transition: transform var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)); }
+
+/* 折叠区展开/收起：用 grid-template-rows 0fr → 1fr，高度自适应也能过渡 */
+.asset-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-base, 180ms) var(--ease-out, cubic-bezier(.2, 0, 0, 1)),
+              opacity var(--dur-base, 180ms) var(--ease-out, ease-out);
+  opacity: 1;
+}
+.asset-collapse > * { min-height: 0; overflow: hidden; }
+/* 展开时要允许溢出：卡片的 hover 上浮/外圈会被这个 overflow 裁掉（用户报"边框被折叠头挡住"） */
+.asset-collapse[data-open='1'] > * { overflow: visible; }
+.asset-collapse[data-open='0'] { grid-template-rows: 0fr; opacity: 0; }
+html[data-bc-anim='off'] .asset-collapse { transition: none; }
+/* v0.4.7 第 16 批：`.asset-empty-mini`（带虚线框的空态提示条）已删除 —— 用户指出它和加号卡片
+   上下各带一个边框、两框叠在一起很丑；现在改成 .asset-empty-row 一行（卡片 + 右侧文字，无框）。 */

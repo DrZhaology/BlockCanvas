@@ -39,22 +39,6 @@
   font-weight: 600;
   flex-shrink: 0;
 }
-.snap-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.snap-time {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.snap-spacer { flex: 1; }
-.snap-hint { font-size: 11px; color: #8b7bb8; }
 .snap-btn {
   display: inline-flex;
   align-items: center;
@@ -90,67 +74,10 @@
   color: #7c3aed;
   flex-shrink: 0;
 }
-
-/* 左侧说明 / 右侧信息 */
-.snapshot-notice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 28px 22px;
-  text-align: center;
-  background: #faf8ff;
-  border: 1px solid #ece6fb;
-  border-radius: 16px;
-  margin: 12px;
-  flex: 1;
-}
-.snap-notice-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: #ede9fe;
-  color: #7c3aed;
-}
-.snap-notice-title { font-size: 13px; font-weight: 700; color: #4c1d95; }
-.snap-notice-desc { font-size: 12px; line-height: 1.7; color: var(--text-muted); }
-.snap-notice-tip {
-  margin-top: 6px;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: #6d28d9;
-  background: #f3edff;
-  border-radius: 14px;
-  padding: 8px 10px;
-  text-align: left;
-}
 .snapshot-info {
   padding: 16px;
   overflow-y: auto;
 }
-.snap-info-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #5b21b6;
-  margin-bottom: 12px;
-}
-.snap-info-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 0;
-  border-bottom: 1px dashed var(--border);
-  font-size: 12px;
-}
-.snap-info-row > span { color: var(--text-muted); flex-shrink: 0; }
-.snap-info-row > b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .snap-info-path {
   margin-top: 12px;
   padding: 8px;
@@ -161,16 +88,6 @@
   font-family: Consolas, monospace;
   overflow-wrap: anywhere;
   line-height: 1.6;
-}
-.snap-info-tip {
-  margin-top: 12px;
-  font-size: 11.5px;
-  line-height: 1.75;
-  color: var(--text-muted);
-  background: #faf8ff;
-  border: 1px solid #ece6fb;
-  border-radius: 14px;
-  padding: 9px 10px;
 }
 
 /* 只读画布：能看不能改（滚动仍可用） */
@@ -243,13 +160,14 @@
 .prop-scope {
   display: inline-flex;
   align-items: center;
-  height: 15px;
+  height: 16px;
   padding: 0 4px;
   margin-right: 5px;
   border-radius: 6px;
   background: #eef2f8;
   color: #64748b;
-  font-size: 9.5px;
+  /* v0.4.7 第 13 批：9.5px → 10px（属性行上的"父→子""排版/渐变"小标签） */
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.2px;
   vertical-align: 1px;
@@ -413,8 +331,9 @@
 }
 .cls-warn-btn {
   flex-shrink: 0;
-  height: 22px;
-  padding: 0 7px;
+  /* v0.4.7 第 13 批：22px → 24px（过小按钮统一放大一档） */
+  height: 24px;
+  padding: 0 8px;
   border: 1px solid #f59e0b;
   border-radius: 9px;
   background: #fff;
@@ -485,18 +404,6 @@
   border-radius: 14px;
   background: var(--panel-soft);
 }
-.pos-edge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.pos-edge > span {
-  flex-shrink: 0;
-  width: 16px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
 .pos-actions {
   display: flex;
   flex-wrap: wrap;
@@ -538,8 +445,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-.pos-edge { align-items: center; }
-.pos-edge > span { width: 20px; flex: 0 0 20px; }
 .pos-edge .num-unit-row { flex: 1 1 auto; min-width: 0; }
 .pos-edges.is-disabled {
   opacity: 0.5;
@@ -556,36 +461,6 @@
   gap: 5px 8px;
   min-width: 0;
 }
-.pos-axis-label {
-  grid-area: label;
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.pos-axis-seg {
-  grid-area: seg;
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--panel-soft);
-  min-width: 0;
-}
-.pos-axis-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 22px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  white-space: nowrap;
-}
 .pos-axis-btn:hover:not(:disabled) { color: var(--text); }
 .pos-axis-btn.is-on {
   background: var(--bg-panel);
@@ -593,7 +468,6 @@
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
-.pos-axis-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .pos-axis .num-unit-row { grid-area: input; min-width: 0; }
 /* 相对定位的"原文档流位置"说明：以前是裸文字，宽度算错就跑到框外面 */
 .pos-rel-note,
@@ -718,13 +592,6 @@
 /* —— A2：var 入口常显（没有变量时也给指引） —— */
 .color-var-btn.is-empty { opacity: 0.55; }
 .color-var-btn.is-empty:hover { opacity: 1; }
-.cp-varmenu-empty {
-  padding: 10px 12px;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: var(--text-muted);
-  max-width: 232px;
-}
 
 /* —— A4：选中态统一成"淡底 + 描边 + 深色字"，不再整块实心蓝 —— */
 .seg-btn { border-radius: 10px; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
@@ -929,59 +796,7 @@
 }
 .trbl4-var-btn:hover { border-color: var(--accent); color: var(--accent); }
 .trbl4-var-btn.active { border-color: var(--accent); color: var(--accent); background: var(--hover-accent); }
-.trbl4-var-backdrop { position: fixed; inset: 0; z-index: 60; }
-.trbl4-var-menu {
-  position: absolute;
-  top: 24px;
-  right: 0;
-  z-index: 61;
-  width: 244px;
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg-panel);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
-}
-.trbl4-var-empty {
-  padding: 9px 10px;
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--text-muted);
-}
-.trbl4-var-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 8px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 11.5px;
-  text-align: left;
-  cursor: pointer;
-}
 .trbl4-var-item:hover { background: var(--hover-accent); }
-.trbl4-var-name {
-  flex: 1;
-  min-width: 0;
-  font-family: Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--accent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trbl4-var-val {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
 
 /* ============================================================================
    20. 定位可视化（v0.4.5）：relative 的原位幽灵 + fixed/absolute 的四边偏移标签
@@ -1200,38 +1015,19 @@
   font-weight: 600;
   color: var(--text);
 }
+/* v0.4.7 第 16 批：小字抬一档（10 → 11），胶囊跟着长高 1px */
 .asset-gallery-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 15px;
+  min-width: 17px;
+  height: 16px;
   padding: 0 4px;
   border-radius: 14px;
   background: var(--panel-soft);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-}
-.asset-gallery-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 26px 14px;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.7;
-}
-.asset-gallery-empty-ico {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--panel-soft);
-  opacity: 0.7;
 }
 .asset-gallery-grid {
   display: grid;
@@ -1240,12 +1036,15 @@
   align-content: start;
   width: 100%;
 }
-/* 底部布局：面板是横条，素材网格应该横向铺满（而不是缩成一列） */
-.workspace[data-layout='bottom'] .asset-gallery-grid {
+/* 底部布局：面板是横条，素材网格应该横向铺满（而不是缩成一列）。
+   v0.4.7 第 14 批：只在**没有显式列数**时生效。设置里一旦给了 --asset-cols，
+   就交给 54-v047-assets2.css 的 `repeat(var(--asset-cols), minmax(0,1fr))` 撑满，
+   否则这条 auto-fill（特异性更高）会把列数覆盖回 5 列、右边留一大块空白。 */
+.workspace[data-layout='bottom'] .asset-gallery-grid:not([data-cols]) {
   grid-template-columns: repeat(auto-fill, minmax(96px, 112px));
   justify-content: start;
 }
-.workspace[data-layout='bottom'] .asset-item { max-width: 112px; }
+.workspace[data-layout='bottom'] .asset-gallery-grid:not([data-cols]) .asset-item { max-width: 112px; }
 .asset-item {
   display: flex;
   flex-direction: column;
@@ -1257,23 +1056,10 @@
   cursor: pointer;
   text-align: left;
   transition: border-color 0.15s ease, transform 0.12s ease;
-  /* v0.4.5 性能：屏幕外的卡片不排版、不解码、不绘制。
-     50 张 4K 图全渲染会吃掉 2~3GB 内存，这一条是主要的止血手段。 */
-  content-visibility: auto;
-  contain-intrinsic-size: 92px 96px;
-}
-.asset-gallery-more {
-  align-self: center;
-  margin-top: 4px;
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-panel);
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
+  /* v0.4.7 第 14 批：删掉 `content-visibility: auto` + `contain-intrinsic-size`。
+     它本来是给"50 张 4K 图"止血的，但固定占位尺寸 92×96 与真实卡片高度不一致：
+     拖面板宽度时栅格总高算错、滚动位置被夹，用户看到"素材全部消失 / 抽搐"。
+     卡片数量是几十的量级，缩略图已经走 256px 缓存，删掉收益远大于代价。 */
 }
 /* ============================================================================
    24. 用户反馈批次（v0.4.5 第四批）
@@ -1293,19 +1079,16 @@
      大于5个，只显示橙色边框，防止卡顿。」
    现在：
      · 数量 ≤5（data-bc-seln='1'）→ 交给 43-v046-selbox.css 的 bcSelBreath；
-     · 数量 >5（data-bc-seln='0'）→ 这里继续压成静态框 + 极轻固定光晕。
+     · 数量 >5（data-bc-seln='0'）→ 这里继续压成**静态框**（v0.4.7 第 19 批：连固定光晕也去掉了，
+       它是 `filter: drop-shadow`，会把元素整块重新栅格化 —— 见 25 号分片那条注释）。
    ⚠ 别再写成无条件的 `!important` —— 那会把单选的闪烁一起掐掉（v0.4.7 的 bug）。 */
 .canvas [data-bc-sel="1"][data-bc-seln='0'] {
   animation: none !important;
-  filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5));
+  filter: none;
 }
 .canvas-inline-sel[data-bc-seln='0'] {
   animation: none !important;
-  filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5));
-}
-@keyframes bcSelOnce {
-  from { filter: drop-shadow(0 0 10px rgba(249, 115, 22, 0.9)); }
-  to   { filter: drop-shadow(0 0 2px rgba(249, 115, 22, 0.5)); }
+  filter: none;
 }
 
 /* —— F1：外轮廓预览改成直角 ——
@@ -1373,8 +1156,11 @@
 
 /* —— C1：素材页在左侧窄栏 / 底部布局下都要居中 —— */
 .asset-gallery-empty { text-align: center; }
-.asset-gallery-grid { justify-items: center; }
-.asset-item { width: 100%; max-width: 120px; }
+/* v0.4.7 第 15 批（用户：「固定列数时宽屏右边留很大空白，卡片和缩略图应该跟着变大铺满」
+   「左侧面板 2 列拉宽也留空白」）：原来这里给卡片写死 `max-width: 120px` 并居中，
+   列再宽卡片也只有 120px —— 空白就是这么来的。列宽由栅格决定，卡片一律撑满自己那一格。 */
+.asset-gallery-grid { justify-items: stretch; }
+.asset-item { width: 100%; }
 
 /* —— C补18：属性卡片退场要"完全滑出"而不是中途淡掉 ——
    以前只位移 64px 再收高度，看着像卡了一下。改成先整块滑到容器外，再收高度。 */
@@ -1414,11 +1200,17 @@
      显式一行 minmax(0,1fr)，行高才真的等于盒子高度，img 的 height:100% 也才对得上。 */
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
-  height: 62px;
+  /* v0.4.7 第 15 批（用户："缩略图要跟着变大"）：以前写死 62px，卡片变宽缩略图不变，
+     宽卡上下留两条空白。改成按卡片宽等比（4:3），并封顶 118px —— 底栏不至于被缩略图吃满。 */
+  aspect-ratio: 4 / 3;
+  height: auto;
+  max-height: 118px;
   border-radius: 9px;
   overflow: hidden;
   background: var(--panel-soft);
 }
+/* 左侧布局的卡片更窄更"竖"（2 列），缩略图可以给高一点 */
+.workspace[data-layout='left'] .asset-thumb { max-height: 148px; }
 .asset-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .asset-thumb-ico { color: var(--text-muted); }
 .asset-meta {

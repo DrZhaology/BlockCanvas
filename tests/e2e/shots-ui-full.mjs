@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // ============================================================================
 // v0.4.6 · 全量 UI 检查（竖屏为主，逐屏截图 + 硬数字）
 // ----------------------------------------------------------------------------
@@ -30,13 +31,13 @@ const main = async () => {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push(String(e.message)));
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  w.blur(); });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await win.waitForFunction(() => !document.querySelector('.bc-loading'), { timeout: 15000 }).catch(() => {});
   await sleep(700);
@@ -85,7 +86,7 @@ const main = async () => {
   /* 竖屏：unmaximize 再 setSize（最大化时 setSize 会被忽略） */
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; if (w.isMaximized()) w.unmaximize(); });
   await sleep(200);
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860);  w.blur(); });
   await sleep(900);
 
   /* 再造两个标签页（竖屏第一条栏的真按钮，会话页才有卡片可看） */
@@ -277,7 +278,7 @@ const main = async () => {
   await win.locator('.pt-bar1 .pt-btn[aria-label="返回"]').click();
   await sleep(600);
 
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  w.blur(); });
   await sleep(900);
   const wide = await win.evaluate(() => ({
     shell: document.querySelector('.app')?.getAttribute('data-shell'),
@@ -289,7 +290,7 @@ const main = async () => {
   await shot('13-wide');
 
   /* 回到竖屏，继续子页面 */
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860); w.center(); w.blur(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(412, 860);  w.blur(); });
   await sleep(900);
 
   /* ⑭ 设置：一级分类列表 → 二级具体设置页（v0.4.6 两级导航） */

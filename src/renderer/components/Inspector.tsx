@@ -1,12 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useScene, findNode } from '@store/sceneStore';
 import { Icon } from './Icon';
 import { ClassManager } from './ClassManager';
 import { TokenPanel } from './TokenPanel';
 import { peekPendingPropFocus, subscribePropFocus } from '@lib/propFocus';
+import { motionAllowed } from '@lib/motion';
 import { PageCssBody } from './inspector/PageCssBody';
 import { ElementPropsBody } from './inspector/ElementPropsBody';
 import { MultiClassNameRow, MultiRelSelectorRow } from './inspector/rows/MultiSelectRows';
+import { useInspectorPrefs } from '@lib/inspectorPrefs';
 
 // BlockCanvas · 属性面板外壳（四个页签）
 //
@@ -26,6 +28,9 @@ import { MultiClassNameRow, MultiRelSelectorRow } from './inspector/rows/MultiSe
 
 type InspTab = 'element' | 'page' | 'class' | 'token';
 
+/** 页签顺序：决定"往右切"还是"往左切"（蓝色焦点条也按这个顺序滑） */
+const TAB_ORDER: InspTab[] = ['element', 'class', 'page', 'token'];
+
 export function Inspector() {
   const scene = useScene((s) => s.scene);
   const removeMany = useScene((s) => s.removeMany);
@@ -34,10 +39,49 @@ export function Inspector() {
   // 刚添加的属性 key：让对应输入的框自动聚焦 + 蓝色高亮边框，一眼找到
   const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
   const [inspectorTab, setInspectorTabRaw] = useState<InspTab>('element');
-  // v0.4.4：页签切换不再走 View Transition（旧帧快照会让文字停顿），
-  // 改为内容重挂载 + 轻量入场动画（见 .insp-tab-anim 的 bcSwapIn）。
+  /** 切页签的方向：+1 = 往右切（新内容从右边进），-1 = 往左切 */
+  const [tabDir, setTabDir] = useState<1 | -1>(1);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const ghostHostRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * v0.4.7 第 13 批（用户："右切时旧内容左飞出、新内容右进，左切反之；去掉刷新式动画"）：
+   *
+   * 为什么用 **DOM 克隆** 而不是再渲染一份旧内容：两份 React 树会让 ClassManager /
+   * TokenPanel 之类的数据面板在 240ms 内各挂载一次（重复请求 + 状态打架）。
+   * 克隆只是"一张会动的截图"，播完就删，副作用为零。
+   */
   const setInspectorTab = (t: InspTab) => {
     if (t === inspectorTab) return;
+    const from = TAB_ORDER.indexOf(inspectorTab);
+    const to = TAB_ORDER.indexOf(t);
+    const dir: 1 | -1 = to > from ? 1 : -1;
+    setTabDir(dir);
+
+    const host = ghostHostRef.current;
+    const live = bodyRef.current?.querySelector<HTMLElement>('.insp-tab-anim');
+    if (host && live && motionAllowed()) {
+      const rect = live.getBoundingClientRect();
+      const hostRect = host.getBoundingClientRect();
+      const ghost = live.cloneNode(true) as HTMLElement;
+      ghost.classList.add('insp-tab-ghost');
+      ghost.classList.remove('insp-tab-anim');
+      /**
+       * v0.4.7 第 14 批（用户："文字还没全部移出视口另一边内容已经来了，有一段重叠"）：
+       * ① 宽高都钉死 —— 以前只锁 height，宿主的宽度由**新内容**决定，
+       *    新内容更矮/更高时滚动条出现或消失，克隆出来的文字会重新折行（"先移动"）；
+       * ② 出场类**同步**加上（强制一次 reflow），以前等下一帧才加，
+       *    那一帧新内容已经在播进场了；配合 CSS 里新内容 80ms 的延迟，两层不会同时可见。
+       */
+      ghost.style.height = rect.height + 'px';
+      ghost.style.width = rect.width + 'px';
+      ghost.style.top = String(Math.round(-(hostRect.top - rect.top))) + 'px';
+      host.appendChild(ghost);
+      void ghost.offsetWidth;
+      ghost.classList.add(dir > 0 ? 'is-out-left' : 'is-out-right');
+      // 出场动画 140ms（第 16 批提速、不减速）；留 60ms 余量再摘掉，别和动画抢时间
+      window.setTimeout(() => ghost.remove(), 200);
+    }
     setInspectorTabRaw(t);
   };
   // 「⚠」面板或菜单「类名管理」→ 切到「类名」页签
@@ -82,6 +126,14 @@ export function Inspector() {
 
   // 多选 / 未选中 / 根节点 / 正常属性 四种内容，统一放进"元素"页签
   let elementBody: React.ReactNode;
+  // v0.4.7 第 23 批收尾：全局板块顺序接入真实渲染（用 CSS order 重排，不改各板块内部）
+  const inspectorPrefs = useInspectorPrefs();
+  const secOrderStyle = {
+    '--sec-order-identity': inspectorPrefs.order.indexOf('identity') + 1,
+    '--sec-order-layout': inspectorPrefs.order.indexOf('layout') + 1,
+    '--sec-order-css': inspectorPrefs.order.indexOf('css') + 1,
+    '--sec-order-pseudo': inspectorPrefs.order.indexOf('pseudo') + 1
+  } as React.CSSProperties;
   if (scene.selectedIds.length > 1) {
     const ids = scene.selectedIds;
     elementBody = (
@@ -141,6 +193,18 @@ export function Inspector() {
   return (
     <div className="panel inspector">
       <div className="inspector-tabs">
+        {/*
+          蓝色焦点条改成"滑块"：不再靠每个按钮自己的 border-bottom 硬切，
+          而是下面一条 2px 的蓝色指示条按 25% 步长滑过去（用户要的"焦点做滑动切换动画"）。
+        */}
+        <span
+          className="insp-tab-ind"
+          aria-hidden="true"
+          style={{
+            width: `${100 / TAB_ORDER.length}%`,
+            transform: `translateX(${(TAB_ORDER.indexOf(inspectorTab) * 100).toFixed(2)}%)`
+          }}
+        />
         <button
           className={'inspector-tab' + (inspectorTab === 'element' ? ' active' : '')}
           onClick={() => setInspectorTab('element')}
@@ -159,14 +223,22 @@ export function Inspector() {
           title="设计变量：把主色 / 圆角 / 间距定义成名字，改一处全站跟着变"
         >变量</button>
       </div>
-      <div className="insp-tab-anim" key={inspectorTab}>
-        {inspectorTab === 'class'
-          ? <ClassManager />
-          : inspectorTab === 'token'
-            ? <TokenPanel />
-            : inspectorTab === 'page'
-              ? <PageCssBody />
-              : elementBody}
+      <div className="insp-tab-body" ref={bodyRef} data-dir={tabDir > 0 ? 'right' : 'left'}>
+        <div
+          className={'insp-tab-anim' + (inspectorTab === 'element' ? ' is-element' : '')}
+          key={inspectorTab}
+          style={inspectorTab === 'element' ? secOrderStyle : undefined}
+        >
+          {inspectorTab === 'class'
+            ? <ClassManager />
+            : inspectorTab === 'token'
+              ? <TokenPanel />
+              : inspectorTab === 'page'
+                ? <PageCssBody />
+                : elementBody}
+        </div>
+        {/* 出场用的"静态快照"容器：只由上面的 switchTab 往里塞克隆节点，React 不管它 */}
+        <div className="insp-tab-ghost-host" ref={ghostHostRef} aria-hidden="true" />
       </div>
     </div>
   );

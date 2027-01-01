@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SceneElement, SceneGraph, ElementType, ElementStyle, Breakpoint } from '@lib/types';
+import type { SceneElement, SceneGraph, ElementType, ElementStyle, Breakpoint, ProjectAssetRef } from '@lib/types';
 import { SELF_CLOSING_TAGS, TEXT_ONLY_TAGS, CONTAINER_TAGS } from '@lib/types';
 import { SCHEMA } from '@lib/propertySchema';
 import { flyOutElement } from '@lib/elLeave';
@@ -14,7 +14,41 @@ import { stripAncestorChildStyles } from './scene/childStyles';
 import { pushPast, type History as SceneHistory } from './scene/history';
 import { reassignIds, appendPasted } from './scene/structure';
 import { syncClassmates } from './scene/sync';
-import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor } from './scene/factory';
+import { uuid, defaultAttrsFor, defaultStyleFor, defaultTextFor, createEmptyRoot } from './scene/factory';
+// v0.4.7：多页工程的页表逻辑（主进程读写工程文件时用的是同一份实现）
+import {
+  addPage as addPagePure, removePage as removePagePure, renamePage as renamePagePure, reorderPage as reorderPagePure,
+  activatePage as activatePagePure, pageCount as pageCountPure, collectPages as collectPagesPure,
+  setPageMeta as setPageMetaPure, activePageIdOf as activePageIdOfPure, isSinglePage as isSinglePagePure,
+  type PagedSceneLike, type ScenePage
+} from '@shared/scenePages';
+// v0.4.7 第 18 批：网站结构（素材目录 / 绑定导出文件夹）—— 与导出器、主进程共用一份纯逻辑
+import { siteOf as siteOfPure } from '@shared/siteMap';
+
+// v0.4.7 第 23 批收尾（性能）：updateStyle 以前每次 structuredClone 整棵场景（含 importedStyle 基线、
+// 未激活页、素材名单），大页面改一个字都全量深拷贝。这里改成路径无关的「浅层结构复制」：
+// 只复制可能被本次样式编辑改到的字段（attrs/style/responsive/childStyles…），importedStyle 等只读大对象共享。
+function cloneNodeForStyleEdit(n: SceneElement): SceneElement {
+  const nx: SceneElement = { ...n, children: n.children.map(cloneNodeForStyleEdit) };
+  if (n.attrs) nx.attrs = { ...n.attrs };
+  if (n.style) nx.style = { ...n.style };
+  if (n.responsive) {
+    const r: NonNullable<SceneElement['responsive']> = {};
+    for (const k of Object.keys(n.responsive)) {
+      const v = (n.responsive as Record<string, unknown>)[k];
+      if (v && typeof v === 'object') (r as Record<string, unknown>)[k] = { ...(v as Record<string, unknown>) };
+    }
+    nx.responsive = r;
+  }
+  if (n.pseudoStyles) nx.pseudoStyles = { ...n.pseudoStyles };
+  if (n.visibleProps) nx.visibleProps = [...n.visibleProps];
+  if (n.childStyles) nx.childStyles = n.childStyles.map((cs) => ({ ...cs }));
+  return nx;
+}
+function cloneSceneForStyleEdit(scene: SceneGraph): SceneGraph {
+  // pages / importedDoc / assets 名单本次不会被样式编辑修改 → 共享引用（切页/保存时由现有逻辑同步）
+  return { ...scene, root: cloneNodeForStyleEdit(scene.root) };
+}
 
 /**
  * v0.4.6：**保持对外导出不变**。
@@ -167,6 +201,14 @@ export interface SceneStore {
    */
   replaceSubtree: (id: string, next: SceneElement) => void;
 
+  /**
+   * v0.4.7 第 15 批：把**所有页**里 `attrs[key]` 命中 `match` 的元素清掉这个属性，返回命中数。
+   * 用途：删素材前清引用。为什么不用渲染层的 `updateAttr` 循环 ——
+   * 它只认 `scene.root`（当前页），多页工程里别的页会留下一条死链；
+   * 页表在 store 里，只有这里能一次改完所有页并只压一条撤销检查点。
+   */
+  clearAttrEverywhere: (key: string, match: (value: string) => boolean) => number;
+
   // 历史
   commit: () => void;
   undo: () => void;
@@ -184,10 +226,65 @@ export interface SceneStore {
   setPageSec: (patch: { body?: boolean; global?: boolean }) => void;
   /** 变量面板分组开合记忆（按分组名），同样存 scene.uiState */
   setTokenGroupOpen: (group: string, open: boolean) => void;
+  /**
+   * 主动嵌入工程文件的素材名单（v0.4.7 第 9 批）。
+   * 存进 scene.embeddedAssets：保存工程时按这份名单把字节写进容器（不止"被引用的"那些）。
+   * 走撤销栈 —— 嵌入/取消嵌入也算一次可撤销的编辑。
+   */
+  setEmbeddedAssets: (list: NonNullable<SceneGraph['embeddedAssets']>) => void;
+  /** v0.4.7 第 6 轮：把已进入项目素材栏的素材记进粘性名单（不新增撤销步，只做去重追加） */
+  retainProjectAssets: (list: NonNullable<SceneGraph['projectAssets']>) => void;
+  /** v0.4.7 第 23 批收尾：冻结 / 重定位等会写进工程素材名单的操作（可撤销，并标脏） */
+  updateProjectAssets: (list: NonNullable<SceneGraph['projectAssets']>) => void;
+  updateAssetSource: (name: string, patch: Partial<ProjectAssetRef>) => void;
   /** 页面「全局样式」：任意 CSS 属性（key=属性名），undefined/空串 = 删除该属性；走撤销栈 */
   setBodyExtra: (patch: Record<string, string | undefined>) => void;
   /** 基准视口高度（v0.4.6 / R6-16）：fixed 的空气墙 + 画布最小高度；走撤销栈 */
   setViewportHeight: (px: number) => void;
+
+  // ── 多页工程（v0.4.7 第 4 批）：页表操作 ──────────────────────────────
+  /** 现在有几页（老工程 / 单页 = 1） */
+  pageCount: () => number;
+  /** 加一页并切过去（返回新页 id）。**入撤销栈**：撤销能把这一页整个撤掉。 */
+  addPage: (name?: string) => string;
+  /** 删一页（只剩一页时不做任何事，返回 false）。入撤销栈。 */
+  removePage: (pageId: string) => boolean;
+  /** 改名 / 改导出文件名（入撤销栈） */
+  renamePage: (pageId: string, patch: { name?: string; path?: string }) => void;
+  /**
+   * 改页面元信息（v0.4.7 第 20 批）：`title` / `desc` / `icon`。
+   *
+   * 传空串 = 清掉该项（回到"标题用页名 / 不输出描述 / 用全局 favicon"）。
+   * **入撤销栈**（跟 renamePage 一样）；卡片里是"聚焦→失焦"的会话式编辑，
+   * 所以实现看 `styleEditPending`：一次会话只压一个检查点，不是每敲一个字一条。
+   */
+  setPageMeta: (pageId: string, patch: { title?: string; desc?: string; icon?: string }) => void;
+  /**
+   * 第 20 批：用**整张页表**覆盖回来（网站结构页的「撤销 / 还原」）。
+   * 为什么不拆成 addPage / removePage 逐个调：撤销是"还原一个快照"，
+   * 一次覆盖才能保证页顺序、activePageId、每页的标题 / 描述 / favicon 全对得上；
+   * 而且"删掉的那一页"在快照里还带着 root，只有这样才真能回来。
+   * 仍然入撤销栈 —— 外面编辑器的 Ctrl+Z 也能退回这一步。
+   */
+  restorePages: (pages: ScenePage<SceneElement>[], activePageId: string) => void;
+  /** 拖动排序（入撤销栈；页表顺序 = 导出时目录里的先后） */
+  reorderPage: (pageId: string, toIndex: number) => void;
+  /**
+   * 算"切到某页之后"的场景，**不改 store**。
+   * 切页要清撤销栈、且不能算内容修改 —— 这两件事分别属于 `setScene` 与
+   * `tabStore.loadSceneSilently`，所以这里只负责算数据，由页栏调用它们。
+   */
+  sceneAtPage: (pageId: string) => SceneGraph | null;
+
+  // ── 网站结构（v0.4.7 第 18 批）────────────────────────────────────────
+  /**
+   * 改「网站结构」里的素材目录 / 是否按类型分 / 绑定过的导出文件夹。
+   *
+   * **入撤销栈**：结构是工程的一部分（它决定导出后文件落在哪），
+   * 而且用户改完八成会直接 Ctrl+S —— 不入栈的话标签上不会挂"未保存"圆点，
+   * 用户会以为已经存过了（这类"以为存了"的坑本工程踩过多回）。
+   */
+  setSite: (patch: Partial<import('../../shared/siteMap').SiteConfig>) => void;
 }
 
 // 初始空场景：一个 body 根
@@ -203,7 +300,15 @@ const initialScene: SceneGraph = {
   selectedIds: []
 };
 
-export const useScene = create<SceneStore>((set) => ({
+// 多页：`SceneGraph` 与 `PagedSceneLike` 是同一个对象的两种写法
+//（前者给渲染层用、带选中态；后者是纯逻辑层的最小形状），互转只做类型层面的事。
+type Paged = PagedSceneLike<SceneElement>;
+const asPaged = (s: SceneGraph): Paged => s as unknown as Paged;
+const fromPaged = (s: Paged): SceneGraph => s as unknown as SceneGraph;
+/** 切页 / 加页 / 删页之后统一把选中态清掉：旧选中 id 在新页里不存在 */
+const cleanSelection = (s: Paged): SceneGraph => ({ ...fromPaged(s), selectedId: null, selectedIds: [] });
+
+export const useScene = create<SceneStore>((set, get) => ({
   scene: initialScene,
   history: { past: [], future: [] },
   clipboard: null,
@@ -530,7 +635,7 @@ export const useScene = create<SceneStore>((set) => ({
   // 同 classString 的元素自动同步（编辑即统一：类 = 一种样子，改一个全改）
   updateStyle: (id, partial, breakpointOverride) => {
     set((st) => {
-      const scene = deepClone(st.scene);
+      const scene = cloneSceneForStyleEdit(st.scene);
       const node = findNode(scene.root, id);
       if (!node) return st;
       /**
@@ -602,7 +707,7 @@ export const useScene = create<SceneStore>((set) => ({
   // 调用方在交互开始前调 beginStyleEdit() 标记起点、交互结束调 commit() 入栈一次
   updateStyleTransient: (id, partial, breakpointOverride) => {
     set((st) => {
-      const scene = deepClone(st.scene);
+      const scene = cloneSceneForStyleEdit(st.scene);
       const node = findNode(scene.root, id);
       if (!node) return st;
       stripAncestorChildStyles(scene.root, node, Object.keys(partial).filter((k) => k !== 'src' && k !== 'alt'));
@@ -1062,7 +1167,11 @@ export const useScene = create<SceneStore>((set) => ({
       // 彻底删除对应 style 字段（含简写展开）
       for (const k of delKeys) {
         delete (node.style as Record<string, string | undefined>)[k];
+        // v0.4.7 第 7 轮：HTML 导入元素的原页面样式基线也一起从面板移除（否则行会立刻"复活"）。
+        // 只删面板展示；原 CSS 仍由 importedDoc 的原样式表生效，想改外观请在面板里设置新值（覆盖层）。
+        if (node.importedStyle) delete (node.importedStyle as Record<string, string | undefined>)[k];
       }
+      if (node.importedStyle && Object.keys(node.importedStyle).length === 0) delete node.importedStyle;
       /**
        * ⚠ v0.4.7 修的真 BUG（用户：「删除属性卡片删不掉，会卡」）：
        *   上面只删了**基础层**（node.style）。可面板判断"这条属性在不在"用的是
@@ -1190,6 +1299,38 @@ export const useScene = create<SceneStore>((set) => ({
     });
   },
 
+  clearAttrEverywhere: (key, match) => {
+    let hits = 0;
+    set((st) => {
+      const clearTree = (root: SceneElement): SceneElement => {
+        const tree = deepClone(root);
+        const walk = (n: SceneElement) => {
+          const v = n.attrs?.[key];
+          if (typeof v === 'string' && match(v) && n.attrs) {
+            delete n.attrs[key];
+            hits += 1;
+          }
+          for (const c of n.children ?? []) walk(c);
+        };
+        walk(tree);
+        return tree;
+      };
+      const paged = asPaged(st.scene);
+      const single = isSinglePagePure(paged);
+      const activeId = activePageIdOfPure(paged);
+      const pages = collectPagesPure(paged).map((p) => ({ ...p, root: clearTree(p.root) }));
+      if (hits === 0) return st;
+      // 当前页那棵树就是 scene.root（权威副本），其余页写回 pages[i].root；
+      // 单页工程不写 pages 字段（否则保存时会凭空多出页表，文件形状就变了）。
+      const activeRoot = pages.find((p) => p.id === activeId)!.root;
+      const scene = single
+        ? { ...st.scene, root: activeRoot }
+        : { ...st.scene, root: activeRoot, pages };
+      return { scene, history: pushPast(st.history, st.scene) };
+    });
+    return hits;
+  },
+
   toggleHidden: (id) => {
     set((st) => {
       const scene = deepClone(st.scene);
@@ -1254,6 +1395,94 @@ export const useScene = create<SceneStore>((set) => ({
   // 撤销栈属于当前文档：切换 / 打开 / 新建标签一律清空（沿用上一个标签的历史会导致
   // 切标签后 Ctrl+Z 把别的标签的内容恢复进来，也会让"这个空画布有没有历史"判断失真）。
   setScene: (s) => set(() => ({ scene: s, history: { past: [], future: [] }, styleEditPending: false })),
+
+  // ── 多页工程（v0.4.7 第 4 批）──────────────────────────────────────
+  //
+  // 数据模型（详见 src/shared/scenePages.ts 的文件头）：
+  //   · `scene.root`     = **当前页**的元素树，页内所有编辑只改它（渲染层几百处调用不用动）
+  //   · `scene.pages[]`  = 每页的 {id,name,path,root}，保存/切页时才把 root 同步回去
+  //   · `scene.activePageId`
+  //
+  // 页表操作**入撤销栈**（加页 / 删页 / 改名都能 Ctrl+Z 撤回），
+  // 而**切页不入**（切页会清空撤销栈，见 docs 里那条"撤销不该跨页"）。
+  pageCount: () => pageCountPure(get().scene),
+
+  addPage: (name) => {
+    // addPage 纯函数"加一页并切过去"是原子的：页表更新 + 当前页换成新页一步到位
+    const added = addPagePure(asPaged(get().scene), { name, root: createEmptyRoot() });
+    set((st) => ({
+      scene: cleanSelection(added.scene),
+      history: pushPast(st.history, st.scene)
+    }));
+    return added.pageId;
+  },
+
+  removePage: (pageId) => {
+    const next = removePagePure(asPaged(get().scene), pageId);
+    if (!next) return false;
+    set((st) => ({
+      scene: cleanSelection(next),
+      history: pushPast(st.history, st.scene)
+    }));
+    return true;
+  },
+
+  renamePage: (pageId, patch) => {
+    set((st) => ({
+      scene: fromPaged(renamePagePure(asPaged(st.scene), pageId, patch)),
+      history: pushPast(st.history, st.scene)
+    }));
+  },
+
+  // 页面元信息（第 20 批）：写法与 renamePage 完全一致（collectPages → 改目标页 → 整张页表写回），
+  // 唯一多出来的是 `styleEditPending` —— 标题 / 描述在卡片里是"聚焦开始、失焦结束"的会话式输入
+  // （beginStyleEdit/endStyleEdit），每敲一个字都压一条撤销记录会把撤销栈灌满，
+  // 用户按 Ctrl+Z 得按十几次才能回到改之前。会话模式下只在开始时压一个检查点。
+  setPageMeta: (pageId, patch) => {
+    set((st) => {
+      const push = !st.styleEditPending;
+      return {
+        scene: fromPaged(setPageMetaPure(asPaged(st.scene), pageId, patch)),
+        history: push ? pushPast(st.history, st.scene) : st.history
+      };
+    });
+  },
+
+  restorePages: (pages, activePageId) => {
+    set((st) => {
+      const paged = { ...(st.scene as unknown as Paged), pages, activePageId } as Paged;
+      return { scene: cleanSelection(fromPaged(paged)), history: pushPast(st.history, st.scene) };
+    });
+  },
+
+  reorderPage: (pageId, toIndex) => {
+    set((st) => {
+      const next = reorderPagePure(asPaged(st.scene), pageId, toIndex);
+      if (next === st.scene) return st;
+      return { scene: fromPaged(next), history: pushPast(st.history, st.scene) };
+    });
+  },
+
+  sceneAtPage: (pageId) => {
+    const r = activatePagePure(asPaged(get().scene), pageId);
+    if (!r.changed) return null;
+    return cleanSelection(r.scene);
+  },
+
+  /**
+   * 网站结构（第 18 批）：只改 scene.site，页面路径走 renamePage。
+   * 合并时用 `siteOf()` 收口 —— 老工程没有这个字段，先补全默认再叠 patch，
+   * 否则会存成"半个 site"（下次读回来 assetDir 是 undefined，网格就按错的目录算）。
+   */
+  setSite: (patch) => {
+    set((st) => {
+      const next = { ...siteOfPure(st.scene), ...patch };
+      return {
+        scene: { ...st.scene, site: next },
+        history: pushPast(st.history, st.scene)
+      };
+    });
+  },
 
   // 面板板块开合记忆（v0.4.4）：写入 scene.uiState，随工程文件 / 会话草稿一起保存。
   // 刻意**不走 beginStyleEdit/pushPast**：折叠个面板不该产生撤销记录，也不该让工程
@@ -1322,7 +1551,38 @@ export const useScene = create<SceneStore>((set) => ({
         inspectorSec: { ...(st.scene.uiState?.inspectorSec || {}), [key]: val }
       }
     }
-  }))
+  })),
+
+  /**
+   * 嵌入工程文件的素材名单（v0.4.7 第 9 批）。
+   *
+   * v0.4.7 第 14 批修正（用户："图片嵌入，不知道有没有保存，看着像保存了，素材文件大小没变"）：
+   * 这里以前是**裸 set**，两个后果——
+   *   ① 不进撤销栈：所谓"按一次 Ctrl+Z 能撤回嵌入"根本不成立；
+   *   ② 不触发 dirty：sceneStore.subscribe 只把 root/globalCss/quickCss/bodyExtra/viewportHeight
+   *      与撤销栈条数当"内容修改"，`embeddedAssets` 变了也不算 → 标签不亮圆点、会话草稿不落盘，
+   *      用户以为已经保存，关掉程序就没了（重启后"嵌入白做了"就是这么来的）。
+   * 现在和别的编辑一样 pushPast 一次，并在订阅里把 embeddedAssets 列为内容修改。
+   */
+  setEmbeddedAssets: (list) => set((st) => ({
+    scene: { ...st.scene, embeddedAssets: list },
+    history: pushPast(st.history, st.scene)
+  })),
+  /** 只更新粘性名单：不 push 撤销栈（否则每次插图都会多一步"无感"撤销记录） */
+  retainProjectAssets: (list) => set((st) => ({
+    scene: { ...st.scene, projectAssets: list }
+  })),
+  updateProjectAssets: (list) => set((st) => ({
+    scene: { ...st.scene, projectAssets: list },
+    history: pushPast(st.history, st.scene)
+  })),
+  updateAssetSource: (name, patch) => set((st) => {
+    const patchList = (list?: ProjectAssetRef[]) => list?.map((x) => (x.name === name ? { ...x, ...patch } : x));
+    return {
+      scene: { ...st.scene, projectAssets: patchList(st.scene.projectAssets), embeddedAssets: patchList(st.scene.embeddedAssets) },
+      history: pushPast(st.history, st.scene)
+    };
+  })
 }));
 
 // re-export for components
@@ -1359,6 +1619,8 @@ if (typeof window !== 'undefined') {
       prev.quickCss !== state.scene.quickCss ||
       prev.bodyExtra !== state.scene.bodyExtra ||
       prev.viewportHeight !== state.scene.viewportHeight ||
+      // v0.4.7 第 14 批：嵌入名单也是工程内容（以前漏了 → 嵌入后标签不亮、看着像已保存）
+      prev.embeddedAssets !== state.scene.embeddedAssets ||
       curPastLen > lastPastLen;
 
     lastPastLen = curPastLen;

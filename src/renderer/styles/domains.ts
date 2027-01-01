@@ -85,7 +85,43 @@ export const DOMAIN_OF = {
   // v0.4.6 第 47 批：属性卡片统一样式（淡蓝 / 淡紫 / 淡琥珀）+ 进退场动画
   '42-v046-propcards.css': 'inspector',
   // v0.4.6 第 47 批：画布选中框（≤5 个橙框 + 呼吸闪烁，>5 个只描边防卡顿）
-  '43-v046-selbox.css': 'canvas'
+  '43-v046-selbox.css': 'canvas',
+  // v0.4.7 第 4 批：页面栏（多页工程：切页 / 改名 / 增删）
+  '44-v047-pages.css': 'shell',
+  // v0.4.7 第 5 批：设置页（左侧导航等宽 + Windows 式"内容从右侧划上来"入场）
+  '45-v047-settings.css': 'settings',
+  // v0.4.7 第 5 批：自绘下拉选择框（全程序统一，替换原生 select）
+  '46-v047-select.css': 'overlay',
+  // v0.4.7 第 5 批：网页版外壳（顶部菜单条 / 网页版数据面板）
+  '47-v047-web.css': 'shell',
+  // v0.4.7 第 7 批：整站备份面板（.bcbak，桌面端与网页端共用同一个组件）
+  '48-v047-backup.css': 'settings',
+  // v0.4.7 第 8 批：素材库改版（两段折叠 / 无限滚动 / 右键菜单 / 全屏预览）
+  '50-v047-assets.css': 'element',
+  // v0.4.7 第 8 批：多页项目 UI（标签单/多页标识 + 单→多转换弹层）
+  '51-v047-multipage.css': 'shell',
+  // v0.4.7 第 9 批：统一进出场（遮罩/对话框/锚点面板/全屏媒体）+ 素材网格增删动画
+  '52-v047-motion.css': 'overlay',
+  // v0.4.7 第 9 批：页面卡片栏（标签条整条换成页卡片）+ 会话页多页分组 + 放大进入
+  '53-v047-pagecards.css': 'shell',
+  // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 视频首帧 / 音频波形）
+  '54-v047-assets2.css': 'element',
+  // v0.4.7 第 10 批：标签栏动效（浮入/向下退出/分裂/焦点过渡）+ 标签条左侧按钮
+  '55-v047-tabanim.css': 'shell',
+  // v0.4.7 第 16 批⑧：统一字体三 token（界面/文档/代码数值）+ 小字放大 + 画布回落系统字体
+  // （主域记 theme：它是全局设计 token，跟 00-theme-tokens 同类，不属于任何单个面板）
+  '58-v047-fonts.css': 'theme',
+  // v0.4.7 第 17 批：手机端适配（页栏设置项 / 三板块按钮横排到面板下方 / 素材三列 / 模板单列）
+  // + 两个真机反馈（口袋按钮白字白底、会话页多页卡片的当前页焦点与新建页动画）
+  '59-v047-pt17.css': 'shell',
+  // v0.4.7 第 18 批：网站结构面板（页面/素材 → 导出文件夹结构 + 导出到文件夹入口）
+  '60-v047-sitemap.css': 'shell',
+  // v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片（标题 / 描述 / 文件名 / favicon）
+  '61-v047-pageinfo.css': 'inspector',
+  // v0.4.7 第 20 批：全屏网站结构页（文件管理器式的表 + 右预览 + 代办菜单）
+  '62-v047-sitex.css': 'shell',
+  // v0.4.7 第 6 轮：HTML 逆向导入（运行时画布 / 导入弹窗 / 素材栏 HTML 标记）
+  '63-v047-import.css': 'shell'
 } as const;
 
 export type CssDomain = typeof DOMAIN_OF[keyof typeof DOMAIN_OF];

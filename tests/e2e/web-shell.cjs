@@ -9,10 +9,23 @@
 // （比 Playwright 自带的 chromium 更贴近实际，也省掉 130MB 下载）。
 const { app, BrowserWindow, session } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const target = process.argv[process.argv.length - 1];
 
 app.disableHardwareAcceleration();
+
+/**
+ * ⚠ v0.4.7 第 13 批：**每次用干净的 userData**。
+ *
+ * 以前不设这个，壳会把 IndexedDB 落到 Electron 默认的 appData 目录里一直攒着。
+ * 攒坏之后每次启动都报 `UnknownError: Internal error`（会话恢复失败 + 保存工程失败），
+ * 看起来像"网页版坏了"，其实是这条探针自己的配置库烂了 —— 这种红最浪费时间。
+ */
+const profile = path.join(app.getPath('temp'), 'bc-web-shell-profile');
+try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* 被占用就沿用 */ }
+try { fs.mkdirSync(profile, { recursive: true }); } catch { /* 忽略 */ }
+app.setPath('userData', profile);
 
 app.whenReady().then(() => {
   /**
@@ -35,18 +48,42 @@ app.whenReady().then(() => {
     });
   });
 
+  /**
+   * v0.4.7 第 21 批：**网页版宿主窗口也要后台静默**。
+   * 以前这里写死 show:true —— 这是唯一一个不认 BC_NO_FOCUS 的窗口，
+   * 每次跑 web 探针都会在用户屏幕正中弹出来并抢走焦点（用户："还是有抢我焦点的脚本"）。
+   * 与 src/main/main.ts 的安静模式同一套做法：先不显示 → showInactive() → 移出屏幕 → 不进任务栏，
+   * 并关掉后台节流让 rAF / 截图照常（不能最小化 / 隐藏，否则渲染被节流）。
+   */
+  const quiet = process.env.BC_NO_FOCUS === '1';
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
-    show: true,
+    ...(quiet ? { show: false, skipTaskbar: true } : { show: true }),
     webPreferences: {
       // 关键：不挂 preload！这就是"浏览器宿主"的前提
       contextIsolation: false,
       nodeIntegration: false,
       sandbox: false,
-      webSecurity: true
+      webSecurity: true,
+      ...(quiet ? { backgroundThrottling: false } : {})
     }
   });
+  if (quiet) {
+    const park = () => {
+      if (win.isDestroyed()) return;
+      try {
+        if (!win.isVisible()) win.showInactive();
+        win.setPosition(-32000, -32000, false);
+        win.setSkipTaskbar(true);
+      } catch { /* 忽略 */ }
+    };
+    win.once('ready-to-show', park);
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(park, 0);
+      setTimeout(park, 500);
+    });
+  }
   win.loadFile(target);
 });
 

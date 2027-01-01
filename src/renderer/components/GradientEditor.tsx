@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   parseGradient,
   serializeGradient,
+  splitBackgroundLayers,
+  isGradient,
   defaultGradient,
   angleHint,
   GRADIENT_PRESETS,
@@ -14,6 +16,7 @@ import { ColorField } from './ColorPicker';
 import { Icon } from './Icon';
 import { Collapse } from './Collapse';
 import { usePersistedBool } from '@lib/usePersisted';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 渐变编辑器（PowerPoint 风格可视化调整板块）
 // 背景渐变与文字渐变共用同一内核：
@@ -36,7 +39,12 @@ interface Props {
 export function GradientEditor(props: Props) {
   const { value, onChange, onCommit, onRemove, scope = 'background' } = props;
 
-  const parsed = useMemo(() => parseGradient(value), [value]);
+  // v0.4.7 第 23 批收尾：多背景层 → 拆成层列表，选中哪层就编辑哪层；非渐变层原样保留。
+  const layers = useMemo(() => splitBackgroundLayers(value), [value]);
+  const [layerIdx, setLayerIdx] = useState(0);
+  const safeIdx = Math.min(layerIdx, Math.max(0, layers.length - 1));
+  const layerValue = layers.length > 1 ? (layers[safeIdx] || '') : value;
+  const parsed = useMemo(() => parseGradient(layerValue), [layerValue]);
   const [spec, setSpec] = useState<GradientSpec>(() => parsed ?? defaultGradient());
   // 记录"自己刚写出去的字符串"，避免 onChange → value 回流时把正在拖拽的本地状态覆盖掉
   const selfRef = useRef<string>('');
@@ -56,17 +64,34 @@ export function GradientEditor(props: Props) {
     // 拖动中：外部值（store 回写 / 同类元素联动）一律忽略，否则角度会在两帧之间来回跳 → 闪烁
     if (draggingRef.current) return;
     if (value === selfRef.current) return;
-    const p = parseGradient(value);
+    const picked = layers.length > 1 ? (layers[Math.min(layerIdx, layers.length - 1)] || '') : value;
+    const p = parseGradient(picked);
     if (p) setSpec(p);
-  }, [value]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, layerIdx]);
 
   const push = (next: GradientSpec) => {
-    const css = serializeGradient(next);
+    const single = serializeGradient(next);
+    let css = single;
+    if (layers.length > 1) {
+      const arr = layers.slice();
+      arr[safeIdx] = single;
+      css = arr.join(', ');
+    }
     // 值没变就不写回 store：避免冗余的重渲染与「本地 → store → 回流」来回抖动
     if (css === selfRef.current) { setSpec(next); return; }
     setSpec(next);
     selfRef.current = css;
     onChange(css);
+  };
+
+  /** 切换要编辑的背景层（非渐变层只读：不拿默认渐变覆盖它） */
+  const selectLayer = (i: number) => {
+    if (i === safeIdx || i < 0 || i >= layers.length) return;
+    setLayerIdx(i);
+    selfRef.current = '';
+    const p = parseGradient(layers[i]);
+    if (p) setSpec(p);
   };
 
   // —— 角度方向盘拖拽 ——
@@ -201,15 +226,52 @@ export function GradientEditor(props: Props) {
 
   return (
     <div className="grad-editor">
+      {layers.length > 1 && (
+        <div className="grad-layers" title="多个背景层：选中一层后只改这一层，其它层原样保留">
+          <span className="grad-layers-label">背景层</span>
+          {layers.map((l, i) => (
+            <button
+              key={i}
+              type="button"
+              className={'grad-layer-chip' + (i === safeIdx ? ' active' : '')}
+              onClick={() => selectLayer(i)}
+              title={l}
+            >{isGradient(l) ? `渐变 ${i + 1}` : `其它 ${i + 1}`}</button>
+          ))}
+        </div>
+      )}
       {/* 预览条 */}
-      <div className="grad-preview" style={{ backgroundImage: serializeGradient(spec) }} title="实时预览">
+      <div className="grad-preview" style={{ backgroundImage: value }} title="实时预览">
         <span className="grad-preview-tag">{scope === 'text' ? '文字渐变预览' : '渐变预览'}</span>
         {scope === 'text' && (
-          <span className="grad-preview-text" style={{ backgroundImage: serializeGradient(spec) }}>
+          <span className="grad-preview-text" style={{ backgroundImage: value }}>
             Aa 文字
           </span>
         )}
       </div>
+
+      {!parsed && (
+        <div className="grad-raw-only">
+          这一层不是可识别的单个渐变（可能是图片、纯色或特殊语法）。这里只原样显示，不会改写它；
+          选择其它「渐变」层可以继续编辑，或者把这一层整体替换成新的渐变。
+          <button
+            type="button"
+            className="btn-mini grad-raw-replace"
+            onClick={() => {
+              const next = defaultGradient();
+              const single = serializeGradient(next);
+              let css = single;
+              if (layers.length > 1) { const arr = layers.slice(); arr[safeIdx] = single; css = arr.join(', '); }
+              setSpec(next);
+              selfRef.current = css;
+              onChange(css);
+              onCommit();
+            }}
+          >用新渐变替换这一层</button>
+        </div>
+      )}
+
+      {parsed && (<>
 
       {/* 类型 + 角度 */}
       <div className="grad-row">
@@ -224,8 +286,13 @@ export function GradientEditor(props: Props) {
             onClick={() => { push({ ...spec, type: 'radial' }); onCommit(); }}
             title="径向渐变：从中心向外扩散"
           >径向</button>
+          <button
+            className={'grad-seg-btn' + (spec.type === 'conic' ? ' active' : '')}
+            onClick={() => { push({ ...spec, type: 'conic' }); onCommit(); }}
+            title="锥形渐变：绕中心按角度旋转过渡"
+          >锥形</button>
         </div>
-        {spec.type === 'linear' && (
+        {spec.type !== 'radial' && (
           <div className="grad-angle-mini">
             <input
               type="number"
@@ -247,7 +314,7 @@ export function GradientEditor(props: Props) {
         )}
       </div>
 
-      {spec.type === 'linear' && (
+      {spec.type !== 'radial' && (
         <div className="grad-dial-row">
           <div
             ref={dialRef}
@@ -313,7 +380,7 @@ export function GradientEditor(props: Props) {
           </div>
           <div className="grad-row grad-shape-row">
             <span className="grad-label">中心位置</span>
-            <select
+            <Select
               className="grad-pos-select"
               value={spec.radialPos && (RADIAL_POSITIONS as readonly string[]).includes(spec.radialPos) ? spec.radialPos : 'center'}
               onChange={(e) => { push({ ...spec, radialPos: e.target.value }); onCommit(); }}
@@ -328,7 +395,7 @@ export function GradientEditor(props: Props) {
               <option value="top right">右上角</option>
               <option value="bottom left">左下角</option>
               <option value="bottom right">右下角</option>
-            </select>
+            </Select>
           </div>
         </>
       )}
@@ -420,6 +487,7 @@ export function GradientEditor(props: Props) {
           ))}
         </div>
       </Collapse>
+      </>)}
     </div>
   );
 }

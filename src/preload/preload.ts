@@ -14,18 +14,49 @@ contextBridge.exposeInMainWorld('bc', {
    */
   quietLaunch: process.env['BC_NO_FOCUS'] === '1',
 
+  /**
+   * v0.4.7 第 18 批：是不是"无人值守导出"（探针用的两个自动化出口）。
+   *
+   * 渲染层需要知道这件事：导出前那句「要不要导出素材文件」是三选一弹窗，
+   * 无人值守时没人点它 → 探针会一直卡在等 `.bc-confirm`。
+   * 所以自动化出口一旦设了，就直接用工程里记住的素材策略，不弹这个问。
+   */
+  autoExport: Boolean(process.env['BC_AUTO_EXPORT_PATH'] || process.env['BC_AUTO_EXPORT_DIR']),
+
   // 导出与网页管理
   exportHTML: (html: string, defaultName?: string) =>
     ipcRenderer.invoke('export:html', html, defaultName),
   exportHTMLWithProject: (html: string, scene: unknown, defaultName?: string, projectName?: string) =>
     ipcRenderer.invoke('export:html-with-project', html, scene, defaultName, projectName),
-  /** v0.4.5：导出为网站文件夹（index.html + assets/，按导出位置重算相对路径；是一条任务） */
-  exportSite: (payload: { html: string; scene: unknown; projectName?: string; projectPath?: string }) =>
+  /**
+   * v0.4.5：导出为网站文件夹（按导出位置重算相对路径；是一条任务）。
+   * v0.4.7 第 18 批：payload 多了 `site`（网站结构：素材目录/是否按类型分/要不要带素材）
+   * 与 `clean`（覆盖旧导出）。页面 `path` 现在允许子目录。
+   * v0.4.7 第 20 批：多了 `files`（结构里的 css / js / 空文件夹，主进程照它建文件/建目录）。
+   * 本层只是转发，不改写任何字段 —— 但类型要写全，否则渲染层与 IPC 的契约会漂。
+   */
+  exportSite: (payload: {
+    html: string; scene: unknown; projectName?: string; projectPath?: string;
+    pages?: { id?: string; path: string; html: string }[];
+    site?: Partial<import('../shared/siteMap').SiteConfig>;
+    files?: import('../shared/siteMap').SiteFile[];
+    clean?: boolean;
+    previousFiles?: string[];
+  }) =>
     ipcRenderer.invoke('export:site', payload),
   /** v0.4.5：这个工程上次导出到哪（按钮/提示上显示用） */
   exportLastDir: (key: string) => ipcRenderer.invoke('export:last-dir', key),
+  /** v0.4.7 第 18 批：只选一个文件夹（网站结构面板的「绑定文件夹」，不触发导出） */
+  pickExportDir: (opts?: { title?: string; defaultPath?: string }) =>
+    ipcRenderer.invoke('export:pick-dir', opts),
+  /** v0.4.8：切换导出文件夹时按工程里的清单清理旧文件夹的导出文件 */
+  cleanExportFiles: (payload: { dir?: string; files?: string[] }) =>
+    ipcRenderer.invoke('export:clean-files', payload),
   previewOpen: (html: string) =>
     ipcRenderer.invoke('preview:open', html),
+  /** v0.4.7 第 23 批：多页预览 —— 读已导出文件夹（本机静态服务器 + 系统浏览器） */
+  previewMultiPage: (payload: { dir: string; pagePath: string }) =>
+    ipcRenderer.invoke('preview:multi-page', payload),
 
   // 项目工程管理 (.bcproj)
   listProjects: () =>
@@ -42,6 +73,27 @@ contextBridge.exposeInMainWorld('bc', {
   /** v0.4.5：素材库 */
   listAssets: () => ipcRenderer.invoke('assets:list'),
   importAssets: () => ipcRenderer.invoke('assets:import'),
+  /** v0.4.7 第 21 批：把已知路径收进素材库（首页背景 / 媒体属性选完文件后调） */
+  importAssetPath: (filePath: string) => ipcRenderer.invoke('assets:import-path', filePath),
+  /** v0.4.7 第 6 轮：HTML 逆向导入 —— 选单个 HTML 文件 / 读外部资源 / 存 base64 素材 */
+  pickHtmlFile: (filePath?: string) => ipcRenderer.invoke('html:pick', filePath),
+  fetchHtmlResource: (url: string, as: 'text' | 'binary' = 'binary', charset?: string) =>
+    ipcRenderer.invoke('html:fetch-resource', url, as, charset),
+  saveAssetBase64: (payload: { base64: string; mime?: string; ext?: string; name?: string }) =>
+    ipcRenderer.invoke('assets:save-b64', payload),
+  /** v0.4.7 第 23 批（方案 R）：注册项目素材来源（file / html-inline / url / global），不复制字节 */
+  registerAssetSources: (list: unknown, ctx?: { projectDir?: string; exportDir?: string; projectPath?: string }) =>
+    ipcRenderer.invoke('assets:register-sources', list, ctx),
+  hashAssetBase64: (base64: string) => ipcRenderer.invoke('assets:hash-b64', base64),
+  revealAssetSource: (name: string) => ipcRenderer.invoke('assets:reveal-source', name),
+  assetSourceStatus: (names: string[]) => ipcRenderer.invoke('assets:source-status', names),
+  pickAssetSource: (opts?: { title?: string }) => ipcRenderer.invoke('assets:pick-source', opts),
+  relocateAssetSource: (payload: { name: string; path: string }) => ipcRenderer.invoke('assets:relocate-source', payload),
+  pickProjectFiles: () => ipcRenderer.invoke('assets:pick-project-files'),
+  // v0.4.7 第 23 批收尾：项目库卡片缩略图（隐藏窗口渲染网页顶部）
+  getProjectThumb: (filePath: string) => ipcRenderer.invoke('project:thumb-get', filePath),
+  projectThumbSource: (filePath: string) => ipcRenderer.invoke('project:thumb-source', filePath),
+  makeProjectThumb: (payload: { filePath: string; html: string }) => ipcRenderer.invoke('project:thumb-render', payload),
   saveProject: (projectData: { name?: string; scene: unknown; meta?: unknown; history?: unknown }, saveAs = false, customPath?: string) =>
     ipcRenderer.invoke('project:save', projectData, saveAs, customPath),
   openProjectFile: (customPath?: string) =>
@@ -61,6 +113,18 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.invoke('backup:list', projectName),
   clearBackups: () =>
     ipcRenderer.invoke('backup:clear-all'),
+
+  // 整站备份 .bcbak（v0.4.7 第 7 批）：导出整个 data 的可迁移子集，网页版同格式
+  backupExportAll: (opts: { includeSnapshots?: boolean; includePreferences?: boolean; preferences?: Record<string, string> }) =>
+    ipcRenderer.invoke('backup:export-all', opts),
+  /** 选文件 + 只读清单（主进程留 token，导入时用） */
+  /** 选文件 + 只读清单（主进程留 token，导入时用）。
+   *  v0.4.7 第 13 批：可以直传一个路径（双击 .bcbak 文件走这里，跳过选文件框）。 */
+  backupInspect: (filePath?: string) =>
+    ipcRenderer.invoke('backup:inspect', filePath),
+  /** 按冲突策略执行导入 */
+  backupImport: (payload: { token: string; mode: 'overwrite' | 'skip' | 'keep' }) =>
+    ipcRenderer.invoke('backup:import', payload),
 
   // 会话记忆 Session (类似 Notepad 原地自愈恢复)
   getSession: () =>
@@ -89,6 +153,10 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.invoke('data:enforce-budgets'),
   openDataPath: (target: string) =>
     ipcRenderer.invoke('data:open-path', target),
+  /** v0.4.7 第 13 批：.bcproj / .bcbak 的文件关联（便携版自己写 HKCU） */
+  assocStatus: () => ipcRenderer.invoke('assoc:status'),
+  assocRegister: () => ipcRenderer.invoke('assoc:register'),
+  assocUnregister: () => ipcRenderer.invoke('assoc:unregister'),
   getAppConfig: () =>
     ipcRenderer.invoke('cfg:get'),
   setAppConfig: (patch: Record<string, unknown>) =>
@@ -191,6 +259,14 @@ contextBridge.exposeInMainWorld('bc', {
     ipcRenderer.on('bc:open-project-path', listener);
     return () => ipcRenderer.removeListener('bc:open-project-path', listener);
   },
+  /** v0.4.7 第 13 批：双击 .bcbak 文件 → 渲染进程打开「导入整站备份」弹窗 */
+  onOpenBackupPath: (cb: (path: string) => void) => {
+    const listener = (_e: IpcRendererEvent, p: string) => cb(String(p || ''));
+    ipcRenderer.on('bc:open-backup-path', listener);
+    return () => ipcRenderer.removeListener('bc:open-backup-path', listener);
+  },
+  /** v0.4.7 第 13 批：启动时"系统让我打开哪个文件"的待办槽，按 kind 分别取（互不抢） */
+  takePendingOsOpen: (kind?: 'project' | 'backup') => ipcRenderer.invoke('os:take-pending-open', kind),
   /** v0.4.5：启动加载页的真实进度（主进程在解包素材等步骤里逐条播报） */
   onLoadProgress: (cb: (p: { id: string; label: string; percent: number }) => void) => {
     const listener = (_e: IpcRendererEvent, p: { id: string; label: string; percent: number }) => cb(p);
@@ -218,6 +294,17 @@ contextBridge.exposeInMainWorld('bc', {
   /** 首页背景：选择图片 / 视频文件（返回绝对路径） */
   pickMediaSrc: (kind: 'image' | 'video' | 'audio') =>
     ipcRenderer.invoke('media:pick-src', kind),
+  /**
+   * v0.4.7 第 8 批：把场景里的容器内引用 `bc-img://asset/<name>` 解析成能直接加载的地址。
+   * 桌面端什么都不用做 —— bc-img:// 由主进程协议服务，原样返回即可；
+   * 网页端的等价实现在 adapter/browser.ts（读 IndexedDB 生成 objectURL）。
+   */
+  assetSrc: async (ref: string) => String(ref ?? ''),
+  /** v0.4.7 第 8 批：素材面板右键删除（只删素材库里的文件与缩略图） */
+  deleteAsset: (name: string) => ipcRenderer.invoke('assets:delete', name),
+  /** v0.4.7 第 9 批：图片压缩（质量 85% JPG + 最长边 4000 以内），嵌进工程前用 */
+  compressAsset: (name: string, opts?: { quality?: number; maxSide?: number }) =>
+    ipcRenderer.invoke('assets:compress', name, opts),
 
   // ============ v0.4.6：自绘窗口标题栏 ============
   //
@@ -239,5 +326,10 @@ contextBridge.exposeInMainWorld('bc', {
     return () => ipcRenderer.removeListener('bc:win-state', listener);
   },
   accentColor: () => ipcRenderer.invoke('win:accent'),
-  menuPopup: (id: string, x: number, y: number) => ipcRenderer.invoke('menu:popup', id, x, y)
+  menuPopup: (id: string, x: number, y: number) => ipcRenderer.invoke('menu:popup', id, x, y),
+  /**
+   * v0.4.7 第 14 批：菜单改自绘 DOM 后，桌面端独有的动作（缩放/开发者工具/全屏/重载/退出/
+   * 打开数据目录）走这一条。命令名由主进程白名单校验，渲染层发不了任意动作。
+   */
+  menuCommand: (cmd: string) => ipcRenderer.invoke('menu:command', cmd)
 });

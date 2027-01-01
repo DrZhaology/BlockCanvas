@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 第四批（用户反馈）验收：性能 + 一批明确的 UI 问题
 // 用法：node tests/e2e/probe-v045-perf.mjs
 import { createRequire } from 'module';
@@ -36,11 +37,11 @@ async function main() {
     writeFileSync(join(cacheDir, `a${String(i).padStart(14, '0')}.png`), PNG_1X1);
   }
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(800);
 
@@ -109,12 +110,21 @@ async function main() {
   void vidPreload;
   await sleep(500);
   const vidPreload2 = await win.evaluate(() => {
-    const v = document.querySelector('.canvas video');
-    return { preload: v ? v.getAttribute('preload') : '', selectedCount: document.querySelectorAll('.canvas [data-bc-sel="1"]').length };
+    const st = window.__sceneStore.getState();
+    const vNode = (st.scene.root.children || []).find((c) => c.type === 'video');
+    const holder = vNode ? document.querySelector(`.canvas [data-bc-id="${vNode.id}"]`) : null;
+    return {
+      videos: document.querySelectorAll('.canvas video').length,
+      placeholder: holder && holder.classList.contains('bc-video-ph') ? 1 : 0,
+      selectedCount: document.querySelectorAll('.canvas [data-bc-sel="1"]').length
+    };
   });
-  check('C补6 未选中的视频不预载（避免多个视频一起吃 GPU）',
-    vidPreload2.preload === 'none',
-    `preload=${vidPreload2.preload} 选中数=${vidPreload2.selectedCount}`);
+  // v0.4.7 第 15 批（用户："没在播放的视频也在吃 GPU"）：口径从"未选中给 preload=none"
+  // 加严成"未选中根本不挂 <video>" —— preload 只管下载，Chromium 照样为每个可见的
+  // <video> 建解码链路 + 合成层。这里直接数 DOM 里的 video 数量。
+  check('C补6 未选中的视频根本不挂 <video>（改成静态占位，避免多个视频一起吃 GPU）',
+    vidPreload2.videos === 0 && vidPreload2.placeholder === 1,
+    `画布 video 数=${vidPreload2.videos} 占位=${vidPreload2.placeholder} 选中数=${vidPreload2.selectedCount}`);
 
   // 素材库：只渲染第一批，避免 60 张一次性铺开
   await win.evaluate(() => {
@@ -129,15 +139,20 @@ async function main() {
       items: items.length,
       lazyImgs: imgs.filter((i) => i.getAttribute('loading') === 'lazy').length,
       imgs: imgs.length,
-      hasMore: !!document.querySelector('.asset-gallery-more'),
+      // v0.4.7 第 8 批起「显示更多」按钮换成了**无限滚动**（哨兵进视口就自动追加）；
+      // 两种都算"分批加载"，所以三个标记都认。
+      hasMore: !!document.querySelector('.asset-gallery-more, .asset-loadmore, .asset-sentinel'),
       cv: items.length ? getComputedStyle(items[0]).contentVisibility : ''
     };
   });
   check('C补6 素材库分批渲染（60 个素材不会一次全挂上 DOM）',
     gallery.items > 0 && gallery.items <= 40 && gallery.hasMore,
-    `渲染 ${gallery.items} 个，有"显示更多"=${gallery.hasMore}`);
-  check('C补6 素材缩略图懒加载 + 视口外不排版',
-    gallery.imgs > 0 && gallery.lazyImgs === gallery.imgs && gallery.cv === 'auto',
+    `渲染 ${gallery.items} 个，可继续加载=${gallery.hasMore}`);
+  // v0.4.7 第 14 批：`content-visibility: auto` + 固定 contain-intrinsic-size 被删了 ——
+  // 它的占位尺寸与真实卡片高度不一致，拖面板宽度时栅格总高算错、素材"消失/抽搐"。
+  // 懒加载仍然靠 <img loading="lazy"> + 256px 缩略图缓存。
+  check('C补6 素材缩略图懒加载（不再用 content-visibility 固定占位）',
+    gallery.imgs > 0 && gallery.lazyImgs === gallery.imgs && gallery.cv !== 'auto',
     `lazy ${gallery.lazyImgs}/${gallery.imgs}，content-visibility=${gallery.cv}`);
 
   // ---------- C补11：选中不再闪烁 ----------
@@ -183,8 +198,11 @@ async function main() {
   check('C补11 选中框闪烁规则按"选中个数"分档存在（data-bc-seln）',
     blinkRules.total > 0,
     `data-bc-seln 规则 ${blinkRules.total} 条`);
-  check('C补11 3 个元素选中 → 落在会闪的那一档（data-bc-seln=1）',
-    sel.seln === '1' && sel.infinite.includes('infinite'),
+  // v0.4.7 第 20 批改口径：选中框**彻底不闪了**。用户实测「只选中一个元素 GPU 仍吃 50~60%」，
+  // 根因就是逐帧改 outline-color 仍要重铺整块；现在靠 2px 橙框 + 内侧白线的对比度显眼。
+  // 所以这条从「必须落在会闪的那一档」改成「任何一档都不许有无限动画」。
+  check('C补11 3 个元素选中 → 仍然落在多选档，但**不再有无限动画**（第 20 批省 GPU）',
+    sel.seln === '1' && !sel.infinite.includes('infinite'),
     `seln=${sel.seln} 动画=${JSON.stringify(sel.names)} 次数=${JSON.stringify(sel.infinite)}`);
   check('C补11 多选状态本身是生效的（selectedIds ≥ 2）',
     sel.selectedIds >= 2, `selectedIds=${sel.selectedIds}，元素类型 ${sel.childTypes}`);

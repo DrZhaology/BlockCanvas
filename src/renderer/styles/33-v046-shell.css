@@ -460,24 +460,7 @@ body.bc-drawer-track .right-pane-wrap {
   border-radius: 5px 0 0 5px;
 }
 
-/* ── 设置页：竖屏验收的四个按钮 ───────────────────────────────────────── */
-/* v0.4.6（用户："那几个按钮首先没有 css 样式"）：给它们正经的尺寸与换行规则，
-   否则窄的 ctrl 区会把「窄档 360×800」挤成两行、看着像坏了。 */
-.portrait-accept-ctrl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-  max-width: 340px;
-}
-
-.portrait-accept-ctrl .fluent-btn {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
-  white-space: nowrap;
-  border-radius: var(--r-2);
-}
+/* ── 设置页：竖屏验收的四个按钮（v0.4.7 第 14 批搬到 45-v047-settings.css 统一成网格） ── */
 
 /* 这一组只改「窗口尺寸」这件事 —— 加一行说明，别让人以为动了画布 */
 .fluent-group-note {

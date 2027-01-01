@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 第十六批探针：定位系统 / 幽灵卡片 / Alt 滚轮 / 图层居中 / 页面字体 / 更新器
 // 用法：node tests/e2e/probe-v045-batch16b.mjs
 import { createRequire } from 'module';
@@ -22,7 +23,18 @@ async function main() {
   // ==========================================================================
   // A. 静态：源码/CSS 层面的约定
   // ==========================================================================
-  const updater = readFileSync(resolve(ROOT, 'src/main/updater.ts'), 'utf8');
+  /**
+   * v0.4.7 第 2 批：**脚本文本生成本身搬到了 `src/main/updateScript.ts`**
+   * —— `updater.ts` 顶部 import 了 electron，单测进不去，所以文本生成抽成了零依赖模块。
+   * 跟 canvas/inspector 一样，这些断言只关心"实现还在不在"，所以两个文件拼起来匹配；
+   * 将来再拆也不会误报（这一处当初就是只读 updater.ts 才红的）。
+   */
+  const updater = [
+    readFileSync(resolve(ROOT, 'src/main/updater.ts'), 'utf8'),
+    existsSync(resolve(ROOT, 'src/main/updateScript.ts'))
+      ? readFileSync(resolve(ROOT, 'src/main/updateScript.ts'), 'utf8')
+      : ''
+  ].join('\n');
   /**
    * v0.4.6（R6-1）：画布拆成了 components/Canvas.tsx + components/canvas/*。
    * 这里要断言的是"这些行为还在"，不是"它们还在某个文件里" —— 所以把两处拼起来匹配，
@@ -136,11 +148,11 @@ async function main() {
   mkdirSync(resolve(DATA_DIR, 'projects'), { recursive: true });
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   /**
    * ⚠ 必须**尽早**把"上次检查更新"写成今天：
    * App 启动 5 秒后会做一次更新检查，发现新版本就**直接切到「更新中心」页面**
@@ -241,8 +253,6 @@ async function main() {
         closed: !document.querySelector('.bc-prop-search'),
         cardShown: !!card,
         hasDisplayRow: !!card?.querySelector('[data-prop-key="display"]'),
-        options: [...(card?.querySelectorAll('[data-prop-key="display"] select option') || [])]
-          .map((o) => (o.textContent || '').trim()),
         // 卡片里不许出现"关闭 / ×"这类手动管理入口（用户明确要求删掉）
         closeBtns: card ? card.querySelectorAll('.ghost-prop-card-head button, [title*="关闭"]').length : 0
       };
@@ -251,21 +261,35 @@ async function main() {
     check('Enter / Ctrl+Enter 后搜索框关闭', ghost.closed === true, String(ghost.closed));
     check('开关关闭时：出现通用「幽灵属性卡片」', ghost.cardShown === true, String(ghost.cardShown));
     check('卡片里就是 display 这条属性（可直接改）', ghost.hasDisplayRow === true, String(ghost.hasDisplayRow));
-    // display 的候选：block / inline / inline-block / flex / inline-flex / grid / inline-grid / none
-    const DISP = ['block', 'flex', 'grid', 'none'];
-    check('display 下拉给出全部显示方式',
-      DISP.every((p) => ghost.options.some((o) => o.includes(p))), ghost.options.join(' / '));
     check('幽灵卡片没有关闭按钮（用户要求删掉 ×）', ghost.closeBtns === 0, String(ghost.closeBtns));
 
+    /**
+     * display 的候选与改值都要按**自绘下拉**来测。
+     *
+     * v0.4.7 第 5 批把全程序 45 处原生 <select> 换成了 ui/Select（按钮 + Portal 弹层），
+     * `<option>` 只是它的入参、不再出现在 DOM 里 —— 所以老写法
+     * `[data-prop-key="display"] select option` 永远取到空，这是**探针过期**，不是产品缺陷。
+     */
+    const dispTrigger = win.locator('[data-bc-ghost-card="1"] [data-prop-key="display"] .bc-select').first();
+    check('display 行用的是自绘下拉（不再是原生 select）',
+      (await dispTrigger.count()) === 1
+      && (await win.locator('[data-bc-ghost-card="1"] [data-prop-key="display"] select').count()) === 0,
+      `bc-select=${await dispTrigger.count()}`);
+
+    await dispTrigger.click();
+    await sleep(300);
+    const dispOptions = await win.evaluate(() =>
+      [...document.querySelectorAll('.bc-select-pop .bc-select-item')].map((el) => el.getAttribute('data-value') || ''));
+    // 候选：block / inline / inline-block / flex / inline-flex / grid / inline-grid / none
+    const DISP = ['block', 'flex', 'grid', 'none'];
+    check('display 下拉给出全部显示方式',
+      DISP.every((p) => dispOptions.includes(p)), dispOptions.join(' / '));
+
     // 在卡片里把 display 改成 grid → store 里生效
+    await win.locator('.bc-select-pop .bc-select-item[data-value="grid"]').first().click();
+    await sleep(600);
     const changed = await win.evaluate(async () => {
-      const sel = document.querySelector('[data-bc-ghost-card="1"] [data-prop-key="display"] select');
-      if (sel) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-        setter?.call(sel, 'grid');
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 300));
       const id = window.__sceneStore.getState().scene.selectedId;
       const bp = window.__sceneStore.getState().activeBreakpoint;
       const n = window.__sceneStore.getState().scene.root.children.find((c) => c.id === id);

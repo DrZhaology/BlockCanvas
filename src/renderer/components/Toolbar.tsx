@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useMemo, Fragment } from 'react';
 import { useScene } from '@store/sceneStore';
 import { exportHTML, type ExportResult } from '@lib/exporter';
-import { useTabStore } from '@store/tabStore';
 import type { SceneElement } from '@lib/types';
 import {
   useToolbar, dockOf, getSortedItems,
@@ -10,13 +9,21 @@ import {
 import { dragSteps } from '@lib/drag';
 import { useHoverPop } from '@lib/hoverPop';
 import { widthLabel, widthToDevice, DEVICE_LIST, requestDevice, useEffectiveDevice, type DeviceId } from '@lib/device';
-import { runHealthCheck, hasBlocking } from '@lib/healthCheck';
+import { runHealthCheck } from '@lib/healthCheck';
 import { HealthWizard } from './HealthWizard';
 import { AnchoredPanel } from './AnchoredPanel';
 import { PortraitToolbar } from './portrait/PortraitToolbar';
 import { TaskButton } from './TaskButton';
 import { appAlert } from '@lib/appConfirm';
+import { useRunScripts, toggleRunScripts } from '@lib/runScripts';
+// v0.4.7 第 18 批：导出的统一入口（网站结构面板与工具栏共用同一条流程）
+import { exportSiteFolder, exportHeadOfPage } from '@lib/siteExport';
 import { Icon, resolveIconName, type IconName } from './Icon';
+import { ExportMenu } from './ExportMenu';
+import { pageCount, collectPages, activePageIdOf } from '@shared/scenePages';
+import { pageExportPath } from '@shared/siteMap';
+import { MultiPreviewNotice } from './MultiPreviewNotice';
+import { useTabStore } from '@store/tabStore';
 
 // BlockCanvas · 顶部工具栏（全按钮自由池 + 二级工具组）
 //
@@ -52,6 +59,8 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   portrait?: boolean;
 }) {
   const scene = useScene((s) => s.scene);
+  // 脚本是否运行（工具栏常驻开关；默认开，关掉画布就不执行脚本）
+  const runScripts = useRunScripts();
   // ⚠ 剪贴板 / 历史的「是否可用」一律在渲染时用 useScene.getState() 现取：
   //    opMap 是 useMemo(..., []) 缓存的（只建一次），任何把 state 直接闭包进
   //    disabled 谓词的写法都会永远读到首次渲染的值 —— 这正是 v0.4.2
@@ -61,6 +70,9 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   useScene((s) => s.history.future.length);
   const [tips, setTips] = useState<string | null>(null);
   const tipsTimer = useRef(0);
+  // v0.4.7 第 23 批：多页预览首次说明弹窗 + 待执行预览
+  const [previewNoticeOpen, setPreviewNoticeOpen] = useState(false);
+  const pendingPreviewRef = useRef<{ dir: string; pagePath: string; dirtyWarn: boolean } | null>(null);
   // 缩放：按住百分比拖拽 / 双击手输
   const [zoomDrag, setZoomDrag] = useState<{ startX: number; startPct: number } | null>(null);
   const [zoomEdit, setZoomEdit] = useState(false);
@@ -84,19 +96,8 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
    *   · **导出 HTML** → 仍然先体检（导出会写盘、会拷媒体、要拿到能用的成品）；
    *   · **预览** → 直接出，不拦；⚠ 按钮本身还在，想体检随时点。
    */
-  const runWithHealthGuard = (fn: () => void) => {
-    const res = runHealthCheck(useScene.getState().scene.root);
-    if (hasBlocking(res)) {
-      pendingAfterHealth.current = fn;
-      setHealthOpen(true);
-      return;
-    }
-    fn();
-  };
   const finishHealth = () => {
-    const fn = pendingAfterHealth.current;
     pendingAfterHealth.current = null;
-    if (fn) fn();
   };
 
   // 元素轮廓可视化：开启后所有画布元素显示暗蓝 dotted 边框（仅编辑器可见，不导出）
@@ -148,48 +149,54 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   };
 
   // —— 内建操作 ——
-  const doExport = () => runWithHealthGuard(exportNow);
+  /**
+   * v0.4.8：导出前体检不再强制（用户：「注意导出前体检不要强制」）。
+   * 体检入口仍留在工具栏的 ⚠ 按钮上，用户想查随时可查；导出本身直接走。
+   */
+  const doExport = () => { void exportNow(); };
   /** 预览**不过体检闸门**（见 runWithHealthGuard 的注释：预览是高频动作，拦它代价太大） */
   const doPreview = () => previewNow();
 
   const exportNow = async () => {
     /**
-     * v0.4.5 第 15 批：导出改为**选一个文件夹**（而不是选单个 html 文件）。
-     *
-     * 用户要求：「最后导出文件夹的位置要让程序拿到，然后调整」「导出的时候这个过程也加入任务」。
-     * 只有拿到"导出目录"，才能把每个媒体按它算相对写法、并把文件一起拷过去；
-     * 整个过程在主进程里是一条任务，工具栏「任务」能看到进度。
+     * v0.4.5 第 15 批：导出改为**选一个文件夹**（而不是选单个 html 文件）；
+     * v0.4.7 第 4 批：多页逐页导出；
+     * v0.4.7 第 18 批：整条流程搬到 lib/siteExport.exportSiteFolder() ——
+     *   因为「网站结构」面板也要走同一条路（问要不要带素材 / 按结构重写 a 标签 /
+     *   覆盖上次导出的文件 / 把绑定目录记回工程）。两个入口各写一份必然漂移，
+     *   所以这里只剩一行：交给统一入口。
      */
-    const result = exportHTML(useScene.getState().scene);
-    const tab = useTabStore.getState().tabs.find((t) => t.id === useTabStore.getState().activeTabId);
-    const res = await window.bc.exportSite({
-      html: result.html,
-      scene: useScene.getState().scene,
-      projectName: tab?.name || '我的网页',
-      projectPath: tab?.filePath || ''
-    });
-    if (res.canceled) return;
-    if (!res.ok) {
-      void appAlert('导出失败：' + (res.error ?? '未知错误'), '导出失败');
-      return;
-    }
-    showExportTips(result);
-    const extra = res.copied
-      ? `\n\n已把 ${res.copied} 个媒体文件复制到 assets/ 子目录，并按导出位置重算了相对路径。`
-      : '';
-    const cross = res.crossDrive
-      ? `\n\n注意：有 ${res.crossDrive} 个媒体在另一个磁盘上，无法写相对路径（已保留绝对路径）。`
-      : '';
-    void appAlert(
-      '网站已导出到：\n' + res.outDir +
-      '\n\n入口文件：index.html' + (res.projectPath ? '\n工程副本：' + res.projectPath : '') +
-      extra + cross +
-      '\n\n下次导出会自动用这个文件夹。',
-      '导出成功'
-    );
+    await exportSiteFolder();
   };
   const previewNow = async () => {
-    const result = exportHTML(useScene.getState().scene);
+    // v0.4.8：预览也用这一页的 title / description（不再显示默认的 "BlockCanvas 导出"）
+    const cur = useScene.getState().scene;
+    // v0.4.7 第 23 批（用户拍板）：多页项目预览必须「先导出」，直接读导出文件夹（本机静态服务器），
+    // 不生成任何临时预览 HTML；单页项目保持原来的临时预览逻辑不变。
+    if (!portrait) {
+      const pages = collectPages(cur);
+      if (pages.length > 1) {
+        const site = (cur as unknown as { site?: { lastExportDir?: string; exportDir?: string; lastExportFiles?: string[] } }).site || {};
+        const dir = String(site.lastExportDir || '').trim();
+        if (!dir || !Array.isArray(site.lastExportFiles) || site.lastExportFiles.length === 0) {
+          void appAlert('多页项目需要先「导出到文件夹」，再预览。\n预览直接读取导出的文件，不会生成临时预览页。', '还不能预览');
+          return;
+        }
+        const activeId = activePageIdOf(cur as never);
+        const page = pages.find((p) => p.id === activeId) || pages[0];
+        const pagePath = pageExportPath(page as never);
+        const tabState = useTabStore.getState();
+        const tab = tabState.tabs.find((t) => t.id === tabState.activeTabId);
+        const dirtyWarn = Boolean(tab && tab.isDirty);
+        let dont = false;
+        try { dont = localStorage.getItem('bc-multi-preview-notice-off') === '1'; } catch { /* ignore */ }
+        if (dont) { await runMultiPreview(dir, pagePath, dirtyWarn); return; }
+        pendingPreviewRef.current = { dir, pagePath, dirtyWarn };
+        setPreviewNoticeOpen(true);
+        return;
+      }
+    }
+    const result = exportHTML(cur, exportHeadOfPage(cur));
     // v0.4.6 竖屏：预览走**程序内**全屏 iframe（第一条栏留着「返回」可以退出）。
     // 手机上"交给系统浏览器"= 跳出应用，回来还得重新找会话，体验是断的。
     if (portrait) {
@@ -200,6 +207,16 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
     const res = await window.bc.previewOpen(result.html);
     if (!res.ok) void appAlert('预览失败：' + (res.error ?? '未知错误'), '预览失败');
     else showExportTips(result);
+  };
+  /** 启动（或复用）本机预览服务器并用系统浏览器打开导出的当前页 */
+  const runMultiPreview = async (dir: string, pagePath: string, dirtyWarn: boolean) => {
+    if (typeof window.bc?.previewMultiPage !== 'function') {
+      void appAlert('当前环境不支持多页预览（需要桌面版）。', '预览失败');
+      return;
+    }
+    const res = await window.bc.previewMultiPage({ dir, pagePath });
+    if (!res?.ok) { void appAlert('预览失败：' + (res?.error || '未知错误'), '预览失败'); return; }
+    if (dirtyWarn) { try { const { showToast } = await import('@lib/toast'); showToast('正在预览上次导出的文件；有新修改请重新导出'); } catch { /* ignore */ } }
   };
   const doExportTemplate = async () => {
     const st = useScene.getState();
@@ -298,6 +315,7 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   // 块级组件（设备切换 / 缩放 / 体检）的默认停靠
   const BLOCKS: { id: string; label: string; order: number; dock: 'right' }[] = [
+    { id: 'blk.jsrun', label: '脚本运行', order: 58, dock: 'right' },
     { id: 'blk.device', label: '设备切换', order: 60, dock: 'right' },
     { id: 'blk.zoom', label: '缩放', order: 62, dock: 'right' },
     { id: 'blk.clsid', label: '导出前体检', order: 64, dock: 'right' }
@@ -376,6 +394,17 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   // —— 块级渲染 ——
   const widgetMap: Record<string, React.ReactNode> = {
+    // 脚本是否运行（常驻右侧固定区；默认开，关掉只影响画布，预览/导出照常）
+    'blk.jsrun': (
+      <button
+        className={'tb-btn-ghost tb-jsrun-btn' + (runScripts ? ' is-on' : '')}
+        onClick={() => toggleRunScripts()}
+        title={'脚本是否运行：' + (runScripts ? '开（画布执行第三方脚本）' : '关（画布不执行脚本；预览/导出照常运行）')}
+      >
+        <span className="tb-icon"><Icon name="code" size={15} /></span>
+        脚本{runScripts ? '开' : '关'}
+      </button>
+    ),
     // 设备切换：无外框分段（纯胶囊高亮，不再框中框）
     // v0.4.6 竖屏档位：四个按钮**收进一个**「设备」按钮，点开是贴上方的二级菜单。
     // 用户："你为什么把四个按钮全部放出来了，你应该放到二级菜单里"。
@@ -477,6 +506,8 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
   const renderItem = (it: ToolbarItem) => {
     if (it.block) return <Fragment key={it.id}>{widgetMap[it.id] ?? null}</Fragment>;
     const op = opMap.get(it.id);
+    // v0.4.8：多页项目的导出按钮不再是"导出 HTML"，而是一颗带两级的「导出」菜单
+    if (op && it.id === 'export-html' && pageCount(scene) > 1) return <ExportMenu key={it.id} />;
     if (op) {
       return (
         <button
@@ -550,6 +581,18 @@ export function Toolbar({ canvasWidth, onCanvasWidthChange, zoom, onZoomChange, 
 
   return (
     <div className="toolbar" data-bc-avoid="toolbar">
+      {previewNoticeOpen && (
+        <MultiPreviewNotice
+          onCancel={() => { setPreviewNoticeOpen(false); pendingPreviewRef.current = null; }}
+          onConfirm={(dont) => {
+            try { if (dont) localStorage.setItem('bc-multi-preview-notice-off', '1'); } catch { /* ignore */ }
+            setPreviewNoticeOpen(false);
+            const p = pendingPreviewRef.current;
+            pendingPreviewRef.current = null;
+            if (p) void runMultiPreview(p.dir, p.pagePath, p.dirtyWarn);
+          }}
+        />
+      )}
       {portrait ? (
         /* v0.4.6 竖屏：固定 9 个按钮（顶部 操作/设备/更多 + 6 个直出），
            桌面那套排序 / 停靠 / 分组完全不参与。 */

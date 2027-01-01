@@ -1,0 +1,130 @@
+/* ============================================================================
+   BlockCanvas · 桌面端字体 @font-face（v0.4.7 第 16 批⑧）
+   ----------------------------------------------------------------------------
+   为什么单独放一个文件、而不是写进 styles/58-v047-fonts.css：
+     网页版是**单文件产物**（vite-plugin-singlefile + assetsInlineLimit 100MB），
+     任何被 import 到的 woff2 都会被 base64 内联进 index.html。用户明确要求
+     「网页端通过 jsDelivr 连字体文件、不要内嵌」，所以这里只给桌面端用；
+     网页版由 vite.web.config.ts 的 alias 把 lib/fontFaces.desktop 换成空模块
+     （见 lib/fontFaces.web.ts），woff2 就不会进网页产物。
+
+   字体文件从哪来：npm 包 @fontsource/noto-sans-sc@5.3.2 / noto-serif-sc@5.3.2
+     / noto-sans-mono@5.3.1（devDependencies），woff2 已拷到 styles/fonts/。
+     为什么拷进仓库：① 打包时 Vite 只认相对路径，node_modules 里的路径会因 pnpm
+     的软链解析成怪名字；② 用户同意「字体文件最后可以上传到仓库」。
+     为什么只挑 chinese-simplified + latin 两份：@fontsource 把 CJK 切成 102 份
+     unicode-range 子集，全引会让产物体积翻三倍（每 weight 3.4MB × 2 格式），
+     而桌面端字体是**本地磁盘**加载、不需要靠子集省流量，整块 1.1MB 反而只发一次
+     请求更快。网页端才需要子集化，那边走 CDN 的 400.css。
+   ========================================================================== */
+
+/* ---- Noto Sans SC（界面正文 / 按钮 / 表单）---- */
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-sc-chinese-simplified-400-normal.woff2') format('woff2');
+}
+/* 拉丁字母另给一份：CJK 整块文件里只有汉字，英数走这个 13KB 的小文件（unicode-range
+   抄自 @fontsource 的 latin 子集）。写在 CJK 之后 —— 同族同 weight 时后声明的优先，
+   这样英数用 latin 字形、汉字仍由上面那份兜住。 */
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-sc-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-sc-chinese-simplified-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-sc-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-sc-chinese-simplified-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-sc-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+/* ---- Noto Serif SC（帮助中心 / 文档正文）----
+   只备 400 / 700：文档里的小标题是 600，浏览器按「就近取粗」拿到 700，
+   再补一个 1.5MB 的 500 不划算（每多一档 CJK 就是 +1.5MB 产物）。*/
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../styles/fonts/noto-serif-sc-chinese-simplified-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../styles/fonts/noto-serif-sc-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../styles/fonts/noto-serif-sc-chinese-simplified-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../styles/fonts/noto-serif-sc-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+/* ---- Noto Sans Mono（代码 / 数值）----
+   这套本来就没有汉字（只有拉丁 + 符号），一个 weight 一份 10KB，随便引。*/
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Sans Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../styles/fonts/noto-sans-mono-latin-700-normal.woff2') format('woff2');
+}

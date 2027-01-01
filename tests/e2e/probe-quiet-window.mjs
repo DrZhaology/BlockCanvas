@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 第十二批探针：安静启动窗口 —— 可见、可截图、但**不可激活**
 // 用法：node tests/e2e/probe-quiet-window.mjs
 //
@@ -65,7 +66,7 @@ async function main() {
   const fgBefore = foregroundWindow();
   check('准备：能读到系统前台窗口（Windows）', fgBefore !== null, String(fgBefore));
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();

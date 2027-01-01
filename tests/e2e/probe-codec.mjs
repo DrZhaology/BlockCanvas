@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 媒体编码探测验收（R6-18）
 //
 // 问题：用户报「一个 mp4 明明正常播放，下方还红色提示解码不了、退回默认壁纸」，
@@ -76,13 +77,13 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(600);
 
@@ -199,6 +200,18 @@ async function main() {
         hevcState.hasBlocker === true, `class=bc-codec-blocked → ${hevcState.hasBlocker}`);
       check('占位块写清楚编码与出路',
         /H\.264/.test(hevcState.text) && /hvc1/i.test(hevcState.text), hevcState.text.slice(0, 60));
+      /**
+       * v0.4.7 第 13 批（用户报："导入的备份里视频背景说不支持，网页版却能播"）：
+       * ① 占位块要说明"导出的网页里能播"，别让人以为视频坏了；
+       * ② 必须留一个「仍要尝试播放」的人工推翻口子（静态探测只是猜）。
+       */
+      check('占位块说明「导出的网页里能播」（不再像是视频坏了）',
+        /导出的网页里能播/.test(hevcState.text), hevcState.text.slice(0, 80));
+      const tryBtn = await win.evaluate(() => {
+        const b = document.querySelector('.bc-codec-blocked .bc-codec-blocked-try');
+        return b ? (b.textContent || '').trim() : null;
+      });
+      check('占位块上有「仍要尝试播放」按钮', tryBtn === '仍要尝试播放', String(tryBtn));
     }
 
     // 选中它就应看到属性面板的编码警告卡
@@ -214,6 +227,22 @@ async function main() {
         : '属性面板给出编码警告卡（不是让用户对着空白猜）',
       canHevc ? card === null : (!!card && /编码/.test(card)),
       card ? card.slice(0, 60) : '没有 .media-codec-warn');
+
+    /**
+     * 最后再验「仍要尝试播放」：点了要真的把结论推翻、换成 <video>。
+     * ⚠ 必须放在属性面板检查**之后** —— 强制放行之后属性面板的警告卡就消失了
+     *   （那是正确行为，先点会把上面那条断言带崩）。
+     */
+    if (!canHevc) {
+      await win.evaluate(() => document.querySelector('.bc-codec-blocked .bc-codec-blocked-try')?.click());
+      await sleep(900);
+      const afterForce = await win.evaluate(() => ({
+        stillBlocked: Boolean(document.querySelector('.canvas .bc-codec-blocked')),
+        hasVideo: Boolean(document.querySelector('.canvas video'))
+      }));
+      check('点「仍要尝试播放」后真的去挂 <video>（人工推翻探测结论）',
+        afterForce.stillBlocked === false && afterForce.hasVideo === true, JSON.stringify(afterForce));
+    }
   }
 
   if (have.h264) {

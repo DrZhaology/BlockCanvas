@@ -1,0 +1,170 @@
+/* ============================================================================
+   BlockCanvas · v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片
+   --- v0.4.8 统一输入控件外观（用户：「这些输入框 UI 不统一，也不好看，修改」）---
+   管的是 HTML 的 <head>（标题 / 描述 / 文件名 / favicon），属于属性面板域。
+   所有控件统一：同高 34px / 同圆角 9px / 同描边与焦点环 / 同背景与字号；
+   textarea 与单行输入共享边框、内边距与焦点态，不再各写一套。
+   ========================================================================== */
+
+/* 分组标题 + 一句说明（页面页签最上面那块） */
+.bc-pinfo-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.bc-pinfo-hint {
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* 页面信息里的每个 prop-row 做成轻量分组：留白一致、去掉多余的硬分隔感 */
+.page-prop-row {
+  /* v0.4.7 打磨批（用户："右侧菜单的页面部分文字贴左边缘，比较丑"）：
+     以前左右内边距是 0 —— 标题/输入框直接顶到面板边缘。现在和属性面板里其它
+     prop-row 一样留 7px 内边距，整块跟着面板的 8px 走，不再贴边。 */
+  padding: 8px 7px 10px;
+  border-bottom: 1px solid var(--border, #e8ecf1);
+}
+.page-prop-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.page-prop-row .prop-row-header { margin-bottom: 6px; font-size: 12px; font-weight: 600; }
+
+/* 卡片内部改成竖排：值 + 说明上下叠放 */
+.bc-pinfo-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+/* 统一所有输入控件（单行 + 多行 + URL 输入）：同一套尺寸 / 圆角 / 边框 / 底色 */
+.bc-pinfo-body input.bc-pinfo-input,
+.bc-pinfo-body textarea.bc-pinfo-desc {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border, #d9dfe7);
+  border-radius: 9px;
+  /* 输入框用纯白底（浅灰/发蓝的底色在这块被用户说"卡片蓝色不符合配色"） */
+  background: var(--bg-panel, #ffffff);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+.bc-pinfo-body textarea.bc-pinfo-desc {
+  height: auto;
+  min-height: 68px;
+  padding: 8px 11px;
+  resize: vertical;
+}
+.bc-pinfo-body input.bc-pinfo-input:hover,
+.bc-pinfo-body textarea.bc-pinfo-desc:hover { border-color: var(--border-strong, #c3ccd8); }
+.bc-pinfo-body input.bc-pinfo-input:focus,
+.bc-pinfo-body textarea.bc-pinfo-desc:focus {
+  outline: none;
+  border-color: var(--accent, #3884ff);
+  background: var(--bg-panel, #fff);
+  box-shadow: 0 0 0 3px rgba(56, 132, 255, .14);
+}
+.bc-pinfo-body input.bc-pinfo-input::placeholder,
+.bc-pinfo-body textarea.bc-pinfo-desc::placeholder { color: var(--text-muted, #9aa4b2); opacity: 1; }
+
+/* 小字提示（"导出为 xxx.html" 这一类） */
+.bc-pinfo-sub {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.bc-pinfo-sub b {
+  color: var(--text);
+  font-weight: 600;
+  font-family: Consolas, Menlo, monospace;
+}
+
+/* favicon：选择按钮 + 预览小图 + 只读路径 + 清除，放进一个"输入框式"的容器里，和其他框对齐 */
+.bc-pinfo-icon-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--border, #d9dfe7);
+  border-radius: 9px;
+  background: var(--bg-panel, #ffffff);
+  box-sizing: border-box;
+}
+.bc-pinfo-icon-line .btn-mini {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.bc-pinfo-icon-shot {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel, #fff);
+  object-fit: contain;
+}
+.bc-pinfo-icon-path {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-pinfo-icon-path.is-empty { font-style: italic; }
+.bc-pinfo-clear { flex: 0 0 auto; padding: 0 6px; height: 24px; border-radius: 7px; }
+
+/* 网络地址一行：输入框吃掉剩余宽度，右边跟一颗等高的提交按钮 */
+.bc-pinfo-icon-url {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.bc-pinfo-icon-url .btn-mini {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  border: 1px solid var(--border, #d9dfe7);
+  background: var(--bg-panel, #fff);
+}
+.bc-pinfo-icon-url .btn-mini:hover:not(:disabled) { border-color: var(--accent, #3884ff); color: var(--accent, #3884ff); }
+
+/* 地址不合法（不是 http(s)）时的黄色提醒 */
+.bc-pinfo-warn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--warning, #b45309);
+}
+.bc-pinfo-tip {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+html[data-bc-dark] .bc-pinfo-body input.bc-pinfo-input,
+html[data-bc-dark] .bc-pinfo-body textarea.bc-pinfo-desc,
+html[data-bc-dark] .bc-pinfo-icon-line { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
+html[data-bc-dark] .page-prop-row { border-color: #26303f; }

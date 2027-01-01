@@ -19,36 +19,20 @@
 
 /* 元素面板主容器：上面是目标提示与继承开关，下面是网格分类 */
 .elem-main-wrap {
-  flex: 1 1 0;
   min-width: 0;
-  height: 100%;
   display: flex;
   flex-direction: column;
+}
+/* 撑满链只在底部布局成立（左侧布局父高不确定，basis 0 会被压扁 —— 见 29-v045-perf.css） */
+.workspace[data-layout='bottom'] .elem-main-wrap {
+  flex: 1 1 0;
+  height: 100%;
   overflow: hidden;
 }
-.elem-top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 8px;
-  margin-bottom: 6px;
-  background: var(--panel-soft);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  flex-shrink: 0;
-}
-.elem-target-hint {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.elem-target-hint b { color: var(--accent); font-family: 'Consolas', monospace; }
+/* v0.4.7 第 16 批：元素面板顶部那条横条（目标提示 + 继承开关）改成了
+   「.elem-pill-target 胶囊 + 操作条里的胶囊按钮」，.elem-top-bar / .elem-target-hint
+   已经不在 DOM 里，相关规则整块删除（样式总量闸门只降不升）。
+   `.elem-main-wrap` 保留：它仍是元素网格的滚动容器外壳。 */
 .elem-inherit-wrap {
   display: flex;
   align-items: center;
@@ -56,12 +40,13 @@
   flex-shrink: 0;
 }
 .elem-inherit-wrap .elem-inherit-btn {
-  height: 22px;
-  padding: 0 8px;
+  /* v0.4.7 第 16 批：22px 太小（1.5 倍缩放下像牙签），抬到 26px */
+  height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-panel);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
   cursor: pointer;
   display: inline-flex;
@@ -78,14 +63,8 @@
   font-weight: 600;
 }
 
-/* 左侧布局下的元素顶部栏：纵向紧凑排布，保证 160px~230px 窄面板下 100% 完整显示 */
-.workspace[data-layout='left'] .elem-top-bar,
-.workspace:not([data-layout='bottom']) .elem-top-bar {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  padding: 4px 6px;
-}
+/* 左侧布局下的操作行：纵向紧凑排布，保证 160px~230px 窄面板下 100% 完整显示。
+   （第 16 批：原来这段同时管 .elem-top-bar；那条横条已不存在，只留下按钮的行内布局） */
 .workspace[data-layout='left'] .elem-inherit-wrap,
 .workspace:not([data-layout='bottom']) .elem-inherit-wrap {
   display: flex;
@@ -95,20 +74,15 @@
 }
 .workspace[data-layout='left'] .elem-mode-btn,
 .workspace:not([data-layout='bottom']) .elem-mode-btn {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   text-align: center;
 }
 .workspace[data-layout='left'] .elem-inherit-wrap .elem-inherit-btn,
 .workspace:not([data-layout='bottom']) .elem-inherit-wrap .elem-inherit-btn {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   justify-content: center;
-}
-
-/* 底部布局下元素面板的顶部微调 */
-.workspace[data-layout='bottom'] .element-panel .elem-top-bar {
-  margin-bottom: 4px;
 }
 
 /* ============ 布局助手（Flex & Grid 可视化封装） ============ */
@@ -118,25 +92,6 @@
   margin: 10px 0 4px;
   padding: 8px;
   background: var(--panel-tint);
-}
-.flex-helper-active {
-  border-color: #b7d4f5;
-  background: var(--seg-active);
-}
-.flex-helper-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 6px;
-}
-.flex-helper-scope {
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--text-muted);
-  margin-left: auto;
 }
 .seg-group {
   display: flex;
@@ -314,12 +269,6 @@
   background: var(--danger-tint);
   color: var(--danger);
 }
-.prop-row-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 3px;
-}
 .prop-row-body {
   display: flex;
   align-items: center;
@@ -348,49 +297,7 @@
   color: var(--text);
 }
 .prop-select:focus { border-color: var(--accent); outline: none; }
-.prop-row-del {
-  width: 20px;
-  height: 20px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 14px;
-  color: #999;
-  border-radius: 6px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
 .prop-row-del:hover { background: var(--danger-tint); color: var(--danger); }
-.pseudo-transition-bar {
-  background: var(--panel-soft);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-}
-.pseudo-trans-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-.pseudo-trans-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text);
-}
-.pseudo-trans-status {
-  font-size: 10.5px;
-  color: var(--accent);
-  font-family: 'Consolas', monospace;
-}
-.pseudo-trans-presets {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
 .pseudo-trans-presets button.active {
   background: var(--accent);
   color: #fff;
@@ -478,16 +385,6 @@
 .prop-row.highlight .prop-row-header {
   color: var(--accent);
 }
-.prop-new-badge {
-  background: var(--accent);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: 6px;
-  margin-left: 2px;
-}
 
 /* 作用范围标注（父 / 子） */
 .prop-scope {
@@ -563,18 +460,6 @@
   gap: 4px;
   align-items: center;
 }
-.trbl-input {
-  flex: 1;
-  min-width: 0; /* flex 内不撑大，也不被压没 */
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-family: "Consolas", monospace;
-  font-size: 13px;
-  background: var(--bg-panel);
-  color: var(--text);
-}
 .trbl-input:focus {
   outline: none;
   border-color: var(--accent);
@@ -639,56 +524,7 @@
 }
 .num-unit-var-btn:hover { color: var(--accent); border-color: var(--accent); }
 .num-unit-var-btn.active { color: var(--accent); border-color: var(--accent); background: rgba(30, 136, 229, 0.08); }
-.num-unit-var-backdrop { position: fixed; inset: 0; z-index: 60; }
-.num-unit-var-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 61;
-  min-width: 220px;
-  max-height: 260px;
-  overflow: auto;
-  padding: 4px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.num-unit-var-empty { padding: 8px; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
-.num-unit-var-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  background: transparent;
-  border: none;
-  border-radius: 9px;
-  cursor: pointer;
-  text-align: left;
-  font-size: 11.5px;
-  color: var(--text);
-}
 .num-unit-var-item:hover { background: var(--panel-soft); }
-.num-unit-var-swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  flex: none;
-}
-.num-unit-var-name { font-family: Consolas, Menlo, monospace; flex: none; }
-.num-unit-var-val {
-  color: var(--text-muted);
-  font-size: 10.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-left: auto;
-  max-width: 96px;
-}
 
 /* 上下微调小按钮（数字与单位之间）：按住左右拖拽调数值，单击 +1。
    v0.4.5：字形 ↑↓ 换成两枚 SVG 箭头，竖排更清楚。 */
@@ -912,11 +748,6 @@
   background: var(--bg-panel);
   color: var(--text);
 }
-.font-custom-row {
-  display: flex;
-  gap: 4px;
-  width: 100%;
-}
 .font-custom-input {
   flex: 1;
   min-width: 0;
@@ -929,16 +760,6 @@
   color: var(--text);
   font-family: inherit;
 }
-.font-fallback-select {
-  width: 130px;
-  height: 26px;
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 11px;
-  background: var(--bg-panel);
-  color: var(--text);
-}
 .add-prop-empty {
   padding: 16px 12px;
   text-align: center;
@@ -946,21 +767,28 @@
   font-size: 12px;
 }
 
-/* HelpButton 圆形小问号 */
+/* HelpButton 圆形小问号
+   v0.4.7 第 13 批：16px 太小、点起来费劲（用户要求"小问号要看得清、点得着"），
+   放大到 18px；同时给它和左边文字之间留 4px（以前紧跟文字，挤在一起）。 */
 .help-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
+  margin-left: 4px;
 }
 .help-btn {
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--accent);
+  /* v0.4.7 第 13 批：16px → 20px（审计里它是全场最小的可点目标之一）
+     v0.4.7 打磨批（第 3 轮）：用户「很多小问号有点太大了，缩小并且好看一点」——
+     回到 18px（探针要求 ≥18，保住可点面积），描边改淡、字号收小、字重降一档，
+     不再像一个个"蓝色大纽扣"抢视线。 */
+  width: 18px;
+  height: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, transparent);
   border-radius: 50%;
   background: transparent;
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 700;
+  color: color-mix(in srgb, var(--accent) 82%, var(--text-muted));
+  font-size: 10.5px;
+  font-weight: 600;
   cursor: pointer;
   padding: 0;
   display: inline-flex;
@@ -968,11 +796,20 @@
   justify-content: center;
   line-height: 1;
   flex-shrink: 0;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease),
+              transform var(--dur-fast, 120ms) var(--ease-out, ease);
 }
-.help-btn:hover {
+.help-btn:hover,
+.help-btn.is-open {
   background: var(--accent);
   color: #fff;
 }
+.help-btn:active { transform: scale(.92); }
+/* 58 号分片有一条 `body .help-btn { font-size:12px }`（全站小字统一），特异性比 `.help-btn` 高，
+   会把上面收小的 10.5px 盖掉。这里用 `.help-wrap .help-btn`（0,2,0）把它压回来 ——
+   只影响问号自身的字形大小，不改全站字号口径。 */
+.help-wrap .help-btn { font-size: 10.5px; }
 
 /* 帮助气泡淡入动画 */
 .help-pop.fade-in {
@@ -1069,21 +906,6 @@
   text-indent: -12px;
 }
 .help-pop-body p:last-child { margin-bottom: 0; }
-.help-pop-footer {
-  padding: 6px 10px 8px;
-  border-top: 1px solid var(--border);
-  text-align: right;
-}
-.help-pop-ok {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
-  padding: 4px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
-}
 .help-pop-ok:hover { background: var(--accent-hover); }
 
 /* ColorPicker */
@@ -1118,17 +940,6 @@
 .cp-actions-row {
   display: flex;
   gap: 6px;
-}
-.cp-transparent-btn {
-  flex: 1;
-  height: 28px;
-  border: 1px solid var(--border);
-  background: var(--panel-soft);
-  border-radius: 8px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--text);
 }
 .cp-transparent-btn:hover {
   border-color: var(--accent);
@@ -1324,3 +1135,14 @@
 /* 边框颜色行：不换行、色块与输入框同一行 */
 .be-color { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
 .be-color > * { min-width: 0; }
+
+/* v0.4.7 第 5 轮：宽高比 → 两个数字框（横 / 竖），可滚轮改值 */
+.ar-input { display: flex; align-items: center; gap: 8px; }
+.ar-input input {
+  flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box;
+  padding: 0 10px; border: 1px solid var(--border, #d9dfe7); border-radius: 8px;
+  background: var(--bg-panel, #fff); color: var(--text); font: inherit; font-size: 12.5px;
+  text-align: center;
+}
+.ar-input input:focus { outline: none; border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #1e88e5) 14%, transparent); }
+.ar-colon { flex: none; color: var(--text-muted); font-weight: 600; }

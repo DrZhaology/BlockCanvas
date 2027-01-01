@@ -164,7 +164,7 @@ export function CssPropsSection(props: CssPropsSectionProps) {
   };
 
   return (
-    <div className="inspector-sec">
+    <div className="inspector-sec" data-sec="css">
       <div
         className="inspector-sec-head"
         onClick={onToggle}

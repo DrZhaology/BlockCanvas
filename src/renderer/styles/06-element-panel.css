@@ -8,7 +8,9 @@
   margin-bottom: 12px;
 }
 .group-title {
-  font-size: 11px;
+  /* v0.4.7 第 16 批：小字整体抬一档（11 → 11.5）。改在原处而不是靠 58 号片覆盖 ——
+     `.element-group .group-title` 这类更具体的选择器会压过 `body .group-title`。 */
+  font-size: 11.5px;
   color: var(--text-muted);
   margin: 4px 0 6px;
   padding-left: 2px;
@@ -34,9 +36,35 @@
 .tab-bar {
   display: flex;
   flex-shrink: 0;
+  /* v0.4.7 第 14 批：给「图层/属性」滑动指示条做定位基准 */
+  position: relative;
   border-bottom: 1px solid var(--border);
   background: var(--muted-bg);
 }
+/* 两个页签 = 两等分，指示条按 100% 步长滑 */
+.pane-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent, #1e88e5);
+  transition: transform 240ms cubic-bezier(.2, .9, .25, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+/* 竖屏下这两个是开关（不是页签），不画指示条 */
+.app[data-shell='stack'] .pane-tab-ind { display: none; }
+/* 右侧面板内容切换（v0.4.7 打磨批：用户「图层菜单切换到属性菜单的动画还是老旧的」）：
+   改成**带方向**的横向滑入 —— 去属性（右格）= 从右进，回图层（左格）= 从左进。
+   复用属性面板内部那套 bcInspInFromRight / bcInspInFromLeft（42 号分片定义），
+   方向由 App 写在 `data-dir`，整套动效只有这一份定义，别处不再各写一份。 */
+.tab-body { position: relative; }
+.tab-body[data-dir='right'] { animation: bcInspInFromRight 200ms cubic-bezier(.05, .65, .05, 1) both; }
+.tab-body[data-dir='left']  { animation: bcInspInFromLeft 200ms cubic-bezier(.05, .65, .05, 1) both; }
+html[data-bc-anim='off'] .tab-body { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tab-body { animation: none; } }
 .tab-btn {
   flex: 1;
   height: 32px;
@@ -49,7 +77,7 @@
   font-size: 12px;
 }
 .tab-btn:hover { color: var(--text); background: var(--tab-hover); }
-.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-btn.active { color: var(--accent); border-bottom-color: transparent; font-weight: 600; }
 .tab-body { flex: 1; min-height: 0; overflow-y: auto; }
 .tab-body .panel { border-left: none; }
 
@@ -199,25 +227,6 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
   border-top: 1px solid var(--border);
   background: var(--muted-bg);
 }
-.ext-item {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-bottom: 6px;
-  background: var(--bg-panel);
-}
-.ext-item-name { font-size: 13px; font-weight: 600; }
-.ext-item-sub { font-weight: 400; color: var(--text-muted); font-size: 12px; margin-left: 4px; }
-.ext-item-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.ext-item-badge {
-  float: right;
-  font-size: 11px;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 16px;
-  padding: 0 8px;
-}
-.ext-item-badge-warn { color: #b7791f; border-color: #b7791f; }
 
 /* 模板按钮（元素面板・模板页签） */
 .template-btn {
@@ -233,12 +242,115 @@ body.bc-alt-down .canvas-resize-handle { opacity: 0; pointer-events: none; }
   font-family: inherit;
 }
 .template-btn:hover { border-color: var(--accent); background: var(--hover-accent); }
-.template-btn:disabled { opacity: 0.6; cursor: wait; }
-.template-name { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
-.template-desc { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.group-sub { font-weight: 400; color: var(--text-muted); font-size: 11px; margin-left: 6px; }
+.group-sub { font-weight: 400; color: var(--text-muted); font-size: 11.5px; margin-left: 6px; }
 
 /* 模板库（4-F）：左栏内嵌 + 资源包大板块折叠 + 缩略图自适应列数 */
 /* 切到模板页时不再改变面板宽/高：面板尺寸与元素页完全一致（由统一拖手控制），
    模板内容在相同面板内滚动，避免“进入模板突然变宽/变高”的跳动。 */
 
+/* ============================================================================
+   v0.4.7 打磨批（第 2 轮）· 触摸时的面板宽高拖手 —— 只有"这次操作是手指"才出现
+   ----------------------------------------------------------------------------
+   用户原话：「左 下 右 的菜单一个扁长方形圆角的调整宽高的滑块只有触屏的时候用、显示，
+   鼠标的时候不显示，还用原来的。并且位置放的不太好，同时交互动画做一下。
+   图片1 中，这个滑块还会和里面的内容重叠。」
+
+   上一版按 `data-touch`（**设备有没有触摸能力**）判断 —— 带触摸屏的台式机上鼠标也一直
+   显示小横条，而且为了热区把拖手做成 26px 绝对定位浮层，正好压在面板内容上。
+   现在改按 `data-input-now`（**这一次操作是手指还是鼠标**，useActiveInput）：
+     · pointer：小横条完全隐藏（opacity 0），拖手保持原来那 6px 整条边 + hover 变蓝；
+     · touch  ：拖手在布局里只占 10px 细条（不再绝对定位、不压内容），中间一根
+                圆角小横条（6×40 / 40×6），带淡入 + 缩放过渡；整条 10px 都能抓，
+                所以手指不用瞄准 6px。
+   ========================================================================== */
+.panel-resizer-handle {
+  opacity: 0;
+  transition: opacity 0.16s ease, scale 0.16s ease, background-color 0.14s ease;
+}
+.app[data-input-now='touch'] .panel-resizer-handle { opacity: 1; }
+/* 触摸档：拖手只留一根细条（不绝对定位、不覆盖内容） */
+.app[data-input-now='touch'][data-shell='split'] .elem-pane-wrap .panel-resizer-left,
+.app[data-input-now='touch'][data-shell='split'] .right-pane-wrap .panel-resizer-vertical { flex: 0 0 10px; }
+.app[data-input-now='touch'] .canvas-area .panel-resizer-horizontal { height: 10px; }
+.app[data-input-now='touch'] .panel-resizer { background: transparent !important; }
+/* 小横条本体（竖条 6×40 / 横条 40×6），进触摸时从 0.7 倍淡入放大到 1 倍 */
+.app[data-input-now='touch'] .panel-resizer-handle {
+  width: 6px;
+  height: 40px;
+  border-radius: 999px;
+  background: rgba(120, 128, 140, 0.6);
+  scale: 1;
+}
+.app[data-input-now='touch'] .panel-resizer-horizontal .panel-resizer-handle { width: 40px; height: 6px; }
+.app[data-input-now='touch'] .panel-resizer-handle:active { background: var(--accent); }
+.panel-resizer-handle { scale: 0.7; }
+.app[data-input-now='touch'] .panel-resizer.is-disabled .panel-resizer-handle { display: none; }
+
+/* ============================================================================
+   v0.4.7 打磨批 · ② 左侧元素面板最小宽度加大后的"不溢出"兜底
+   ----------------------------------------------------------------------------
+   宽度下限已从 160 提到 190（App.tsx 的 LEFT_WIDTH_MIN）。这里把整条溢出链夹住：
+   按钮自身可收缩、长标签省略号，绝不让某一格把面板撑出横向滚动条。
+   ========================================================================== */
+.elem-pane-wrap,
+.elem-pane-wrap .element-panel,
+.elem-pane-wrap .element-body,
+.elem-pane-wrap .element-group,
+.elem-pane-wrap .element-grid { min-width: 0; }
+.elem-pane-wrap .element-body { overflow-x: hidden; }
+.elem-pane-wrap .element-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============================================================================
+   v0.4.7 · 嵌入第三方应用（iframe）画布外壳
+   ----------------------------------------------------------------------------
+   画布上的 iframe 必须 `pointer-events:none`：否则点进 B 站播放器 / GeoGebra 之后，
+   点击被第三方文档吃掉，元素再也选不中、拖不动。选中与拖动交给外层 `.bc-embed-slot`。
+   右下角小徽标说明"这里在预览/导出里是可交互的"，避免用户以为嵌入坏了。
+   ========================================================================== */
+.bc-embed-slot {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.bc-embed-slot.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-strong, #c3ccd8);
+  background: repeating-linear-gradient(45deg, #f7f9fc 0 10px, #eef2f8 10px 20px);
+}
+.bc-embed-empty {
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+  text-align: center;
+  padding: 0 12px;
+}
+.bc-embed-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  pointer-events: none;
+  background: #fff;
+}
+.bc-embed-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.62);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0.9;
+}

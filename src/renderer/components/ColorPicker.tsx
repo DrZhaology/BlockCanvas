@@ -4,6 +4,7 @@ import { useScene, getEffectiveStyle } from '@store/sceneStore';
 import { tokenRef, cssVarName, tokenNameFromRef, isValidTokenName, uniqueTokenName } from '@lib/designTokens';
 import { VarMenu } from './VarMenu';
 import { appAlert } from '@lib/appConfirm';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · ColorField 富颜色选择器（通用内核）
 // 支持：Hex / RGB / RGBA / 英文色名 + 任意 CSS 颜色文本
@@ -600,7 +601,7 @@ export function ColorField(props: ColorFieldProps) {
               {/* 英文色名 */}
               <div className="cp-section">
                 <div className="cp-section-label">英文色名（与上方同步覆盖）</div>
-                <select
+                <Select
                   value=""
                   onChange={(e) => onNamedPick(e.target.value)}
                   className="cp-named"
@@ -609,7 +610,7 @@ export function ColorField(props: ColorFieldProps) {
                   {Object.keys(NAMED_COLORS).map((n) => (
                     <option key={n} value={n} style={{ color: NAMED_COLORS[n] }}>{n}</option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               {/* 文本输入 */}

@@ -48,7 +48,9 @@ export default defineConfig({
         '@renderer': resolve(__dirname, 'src/renderer'),
         '@comp': resolve(__dirname, 'src/renderer/components'),
         '@store': resolve(__dirname, 'src/renderer/store'),
-        '@lib': resolve(__dirname, 'src/renderer/lib')
+        '@lib': resolve(__dirname, 'src/renderer/lib'),
+        // v0.4.7：主进程与渲染层共用的纯逻辑（多页工程的页表等）
+        '@shared': resolve(__dirname, 'src/shared')
       }
     },
     // v0.4.6：版本号编译进产物（浏览器宿主用它回答 getLocalVersion）

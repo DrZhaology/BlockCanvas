@@ -7,6 +7,7 @@ import { DOC_INDEX, searchDocs, type DocHit } from '@lib/docSearch';
 import { useTabStore } from '@store/tabStore';
 import { showToast } from '@lib/toast';
 import { withViewTransition } from '@lib/viewTransition';
+import { useAssetSrc } from '@lib/webAssets';
 import type { ProjectFileInfo } from '../global';
 
 // ============================================================================
@@ -140,6 +141,26 @@ function bgCss(spec: BgSpec): string {
   if (spec.kind === 'preset') return spec.value;
   if (spec.kind === 'gradient') return spec.css || DEFAULT_GRADIENT;
   return 'var(--bg)';
+}
+
+/**
+ * 保存的背景缩略图（v0.4.7 第 8 批）。
+ *
+ * 网页端的背景引用是容器内引用 `bc-img://asset/<sha1>.<ext>`（与画布同一套），
+ * 浏览器画不出来 → 先解析成 objectURL。单独抽成组件是因为 hook 不能写在 map 里。
+ */
+function SavedMediaThumb({ spec }: { spec: BgSpec }) {
+  const src = useAssetSrc(spec.kind === 'image' || spec.kind === 'video' ? mediaSrc(spec.src) : '');
+  if (!src) return null;
+  if (spec.kind === 'video') {
+    return (
+      <>
+        <video className="eh-saved-media" src={src} muted preload="metadata" />
+        <span className="eh-saved-play"><Icon name="play" size={9} /></span>
+      </>
+    );
+  }
+  return <i className="eh-saved-media" style={{ backgroundImage: `url("${src}")` }} />;
 }
 
 function loadBg(): BgSpec {
@@ -290,6 +311,15 @@ export function EmptyHome(props: {
   const [gradCss, setGradCss] = useState(() => (bg.kind === 'gradient' ? bg.css : DEFAULT_GRADIENT));
   const [saveName, setSaveName] = useState('');
 
+  /**
+   * v0.4.7 第 8 批：网页版的背景引用现在是容器内引用（bc-img://asset/<sha1>.<ext>），
+   * 必须先解析成 objectURL 才能当 img/video 的 src；解析中给 undefined，**先不挂元素**
+   * （尤其视频：空/坏 src 会触发 onError 被误拉黑）。
+   */
+  const bgMediaSrc = useAssetSrc(
+    bg.kind === 'image' || bg.kind === 'video' ? mediaSrc(bg.src) : ''
+  );
+
   // —— 搜索 ——
   const [projects, setProjects] = useState<ProjectFileInfo[]>([]);
   const [query, setQuery] = useState('');
@@ -321,6 +351,31 @@ export function EmptyHome(props: {
     setBg(spec);
     writePersisted(BG_KEY, spec);
   };
+
+  /**
+   * v0.4.7 第 21 批：**旧壁纸（本机绝对路径）自动迁进素材库**。
+   * 这一批之前选壁纸存的是 `C:\图片\a.png` 这种路径 —— 本机还凑合，换机器 / 搬到网页版 / 从备份恢复
+   * 就是死路径（用户："背景壁纸还是无法加载"）。挂载时遇到这种引用，收进素材库换成
+   * `bc-img://asset/<hash>.<ext>` 再写回偏好；只迁一次，成功后不会再进这里。
+   */
+  useEffect(() => {
+    const src = String(bg.kind === 'image' || bg.kind === 'video' ? bg.src : '').trim();
+    if (!src || /^(https?:|data:|blob:|bc-img:)/i.test(src)) return;
+    let alive = true;
+    (async () => {
+      try {
+        const r = await window.bc.importAssetPath?.(src);
+        if (!alive || !r?.ok || !r.item?.url) return;
+        const next = { ...(bg as { kind: 'image' | 'video'; src: string }), src: r.item.url };
+        setBg(next as BgSpec);
+        writePersisted(BG_KEY, next);
+        if (next.kind === 'image') setImgSrc(next.src); else setVidSrc(next.src);
+      } catch { /* 迁不了就保持原样，至少本机还能显示 */ }
+    })();
+    return () => { alive = false; };
+    // 只在首次挂载时尝试（bg 变化后由下面的守卫自己短路）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 面板点外部 / Esc 关闭
   // v0.4.5 修复：调色盘 / 变量菜单 / 取色面板都是 createPortal 挂到 body 的，
@@ -409,20 +464,20 @@ export function EmptyHome(props: {
   }, [bgSignature(bg)]);
   // 图片：加载后采样一次
   useEffect(() => {
-    if (bg.kind !== 'image' || !bg.src.trim()) return;
+    if (bg.kind !== 'image' || !bgMediaSrc) return;
     let alive = true;
     const img = new Image();
-    if (isLocalMedia(bg.src)) img.crossOrigin = 'anonymous';
+    if (isLocalMedia(bgMediaSrc)) img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (!alive) return;
       const lum = frameLuminance(img);
       if (lum !== null) { const dark = lum < 0.5; setOnDark(dark); rememberOnDark(bg, dark); }
     };
     img.onerror = () => { if (alive) { setOnDark(true); rememberOnDark(bg, true); } };
-    img.src = mediaSrc(bg.src);
+    img.src = bgMediaSrc;
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bg.kind === 'image' ? bg.src : '', bg.kind]);
+  }, [bgMediaSrc, bg.kind]);
   // 视频：每 1.8s 采一帧（成本很低：24×24 缩放）
   useEffect(() => {
     if (bg.kind !== 'video') return;
@@ -517,9 +572,22 @@ export function EmptyHome(props: {
     try {
       const res = await window.bc.pickMediaSrc(kind);
       if (!res?.ok || !res.path) return;
+      const absPath = String(res.absPath || res.path);
+      /**
+       * v0.4.7 第 21 批（用户："背景壁纸还是无法加载"）：
+       * 以前直接把选中的**本机绝对路径**存进 localStorage —— 换台电脑、或者把这些偏好
+       * 导进网页版，路径就是死的。现在先收进素材库，偏好里只留
+       * `bc-img://asset/<hash>.<ext>`（与画布同一套容器内引用，可随备份迁移）。
+       * 收不进去（文件太大/读不出来）时退回原路径，至少本机还能用。
+       */
+      let ref = String(res.path);
+      try {
+        const imported = await window.bc.importAssetPath(absPath);
+        if (imported?.ok && imported.item?.url) ref = imported.item.url;
+      } catch { /* 退回原路径 */ }
       if (kind === 'image') {
-        setImgSrc(res.path);
-        applyBg({ kind: 'image', src: res.path, dim, blur });
+        setImgSrc(ref);
+        applyBg({ kind: 'image', src: ref, dim, blur });
         setTab('image');
       } else {
         /**
@@ -533,23 +601,23 @@ export function EmptyHome(props: {
          */
         let codecRes: { result: 'supported' | 'unsupported' | 'unknown'; advice?: string } | null = null;
         try {
-          codecRes = await window.bc.probeMediaCodec(res.path);
+          codecRes = await window.bc.probeMediaCodec(absPath);
         } catch { /* 探测失败不是致命问题，走老路 */ }
         if (codecRes?.result === 'unsupported') {
-          const badPath = String(res.path);
+          const badPath = ref;
           markBadVideo(badPath);
           setBadVideos((prev) => (prev.includes(badPath) ? prev : [...prev, badPath]));
           showToast(codecRes.advice || '这个视频的编码编辑器解不了，建议转成 H.264（MP4）再插入。', 'err');
           return;
         }
         // 容器头没读出来（或读出来是支持的）→ 仍然试播一次，区分"慢"和"坏"
-        const probe = await probeVideoPlayable(mediaSrc(res.path));
+        const probe = await probeVideoPlayable(mediaSrc(ref));
         if (probe === 'unsupported') {
           showToast(codecRes?.advice || '这段视频的编码在编辑器里解不了（导出后在浏览器里仍可正常播放）。建议换一个 mp4 / webm。', 'err');
           return;
         }
-        setVidSrc(res.path);
-        applyBg({ kind: 'video', src: res.path, dim, blur });
+        setVidSrc(ref);
+        applyBg({ kind: 'video', src: ref, dim, blur });
         setTab('video');
         if (probe === 'timeout') {
           showToast('这个视频比较大，正在后台继续加载…');
@@ -598,7 +666,6 @@ export function EmptyHome(props: {
   };
 
   const isMedia = bg.kind === 'image' || bg.kind === 'video';
-  const media = bg.kind === 'image' ? bg.src : bg.kind === 'video' ? bg.src : '';
   const mediaDim = bg.kind === 'image' || bg.kind === 'video' ? bg.dim : 0;
   const mediaBlur = bg.kind === 'image' || bg.kind === 'video' ? bg.blur : 0;
 
@@ -607,30 +674,31 @@ export function EmptyHome(props: {
       className={'empty-home' + (leaving ? ' is-leaving' : '') + (onDark ? ' is-dark-bg' : '')}
       style={{ background: bgCss(bg) }}
     >
-      {bg.kind === 'image' && (
+      {bg.kind === 'image' && bgMediaSrc && (
         <div
           className="eh-media"
           style={{
-            backgroundImage: `url("${mediaSrc(media)}")`,
+            backgroundImage: `url("${bgMediaSrc}")`,
             filter: mediaBlur > 0 ? `blur(${mediaBlur}px)` : undefined,
             transform: mediaBlur > 0 ? `scale(${(1 + mediaBlur / 400).toFixed(3)})` : undefined
           }}
         />
       )}
       {/* v0.4.5（A9）：已知解不了的视频**根本不挂载** <video>，
-          否则每次进首页都会让原生解码器再报一次 Unsupported pixel format。 */}
-      {bg.kind === 'video' && !badVideos.includes(bg.src) && (
+          否则每次进首页都会让原生解码器再报一次 Unsupported pixel format。
+          网页端解析中（bgMediaSrc 为空）也不挂 —— 坏 src 会立刻触发 onError 被误拉黑。 */}
+      {bg.kind === 'video' && bgMediaSrc && !badVideos.includes(bg.src) && (
         <video
           ref={videoRef}
           className="eh-media eh-video"
-          src={mediaSrc(media)}
+          src={bgMediaSrc}
           autoPlay
           muted
           loop
           playsInline
           preload="auto"
           disablePictureInPicture
-          crossOrigin={isLocalMedia(media) ? 'anonymous' : undefined}
+          crossOrigin={isLocalMedia(bgMediaSrc) ? 'anonymous' : undefined}
           // v0.4.5 第 15 批修正（用户反馈："我的 mp4 明明正常播放还提示解码不了、退回默认壁纸"）：
           // 只有**明确的解码/格式错误**才拉黑并回退；网络中断、临时读不到一律不算坏
           //（否则一次偶发失败就会把这个视频永久打进黑名单）。
@@ -730,15 +798,7 @@ export function EmptyHome(props: {
                             : undefined}
                           onClick={() => applyBg(s.spec)}
                         >
-                          {s.spec.kind === 'image' && (
-                            <i className="eh-saved-media" style={{ backgroundImage: `url("${mediaSrc(s.spec.src)}")` }} />
-                          )}
-                          {s.spec.kind === 'video' && (
-                            <>
-                              <video className="eh-saved-media" src={mediaSrc(s.spec.src)} muted preload="metadata" />
-                              <span className="eh-saved-play"><Icon name="play" size={9} /></span>
-                            </>
-                          )}
+                          <SavedMediaThumb spec={s.spec} />
                           <button
                             className="eh-saved-x"
                             title="删除这个背景"

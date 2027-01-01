@@ -15,11 +15,15 @@
 import { app, BrowserWindow, ipcMain, shell, systemPreferences } from 'electron';
 import { join, dirname, relative } from 'node:path';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, readdirSync, unlinkSync, statSync } from 'node:fs';
-import { readAppConfig, writeAppConfig } from '../userData';
+import { readAppConfig, writeAppConfig, dataRoot } from '../userData';
 import { previewDir, toWebPath } from '../paths';
 import { DEFAULT_PREVIEW_KEEP } from '../storage';
 import { popupMenu } from '../menu';
+import { extRoot } from './extensions';
 import { showOpenDialog } from './context';
+import { associationStatus, registerFileAssociations, unregisterFileAssociations } from '../assoc';
+import { takePendingOsOpen } from '../osOpen';
+import { ensurePreviewServer } from '../previewServer';
 
 // ============ 帮助文档（项目介绍 / 使用手册 / 开发历程） ============
 // 「打包时硬编码、运行时直读」：
@@ -58,6 +62,23 @@ function pruneOldPreviews(dir: string, keep: number): number {
 // 首页背景：选择图片 / 视频文件（只返回路径，不复制；渲染层用 bc-img:// 预览）
 
 export function registerSystemIpc(): void {
+
+  // ============ 文件关联（v0.4.7 第 13 批） ============
+  //
+  // 便携版没有安装器，electron-builder 的 fileAssociations 不会写注册表，
+  // 所以"双击 .bcproj 打开"必须由程序自己写 HKCU（见 main/assoc.ts 的注释）。
+  // 三个通道：查状态 / 注册 / 撤销；注册后会立刻回读校验，不靠"以为写成功了"。
+  ipcMain.handle('assoc:status', () => associationStatus());
+  ipcMain.handle('assoc:register', () => registerFileAssociations());
+  ipcMain.handle('assoc:unregister', () => unregisterFileAssociations());
+
+  /**
+   * v0.4.7 第 13 批：渲染进程挂载好后主动来取"启动时攒下的待打开目标"。
+   * 槽位在 main/osOpen.ts（只有 main.ts 那里才有 argv / 单实例 / open-file 的信息）。
+   * 取一次就清空；按 kind 分开取 —— App 只取工程、BackupModal 只取备份，
+   * 两边不会互相吃掉对方的待办（共用全取槽位时出过这个 bug）。
+   */
+  ipcMain.handle('os:take-pending-open', (_e, kind?: 'project' | 'backup') => takePendingOsOpen(kind));
 
   // ============ 自绘窗口标题栏（v0.4.6） ============
   //
@@ -111,12 +132,52 @@ export function registerSystemIpc(): void {
     return { ok: false, color: null };
   });
 
-  /** 自绘标题栏点「文件 / 编辑 / …」→ 在该坐标弹原生子菜单 */
+  /** 旧通道：自绘标题栏按 id 弹原生子菜单（v0.4.7 第 14 批起菜单改自绘，保留兼容） */
   ipcMain.handle('menu:popup', (evt, id: string, x: number, y: number) => {
     const w = winOf(evt);
     if (!w) return { ok: false };
     try {
       return { ok: popupMenu(w, String(id), Number(x) || 0, Number(y) || 0) };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  });
+
+  /**
+   * v0.4.7 第 14 批：菜单改自绘 DOM 之后，"桌面端才做得到"的条目（缩放 / 开发者工具 /
+   * 全屏 / 重新加载 / 退出 / 打开数据目录）不再由原生菜单的 role 触发，改走这一条 IPC。
+   *
+   * 为什么必须白名单：渲染层一旦能把任意字符串送进主进程执行动作，一个被注入的脚本
+   * 就能 `app.quit()` 或打开任意目录。这里只认下面这些固定命令，别的一律拒绝。
+   */
+  const MENU_COMMANDS = new Set([
+    'zoom-in', 'zoom-out', 'zoom-reset',
+    'fullscreen', 'devtools', 'reload', 'quit',
+    'open-data-dir', 'open-ext-dir', 'open-projects-dir'
+  ]);
+  ipcMain.handle('menu:command', async (evt, cmd: string) => {
+    const c = String(cmd || '');
+    if (!MENU_COMMANDS.has(c)) return { ok: false, error: '未知菜单命令' };
+    const w = winOf(evt);
+    const wc = w?.webContents;
+    try {
+      if (c === 'quit') { app.quit(); return { ok: true }; }
+      if (c === 'fullscreen') {
+        if (!w) return { ok: false };
+        w.setFullScreen(!w.isFullScreen());
+        return { ok: true, fullscreen: w.isFullScreen() };
+      }
+      if (c === 'open-data-dir') return { ok: !(await shell.openPath(dataRoot())) };
+      if (c === 'open-ext-dir') return { ok: !(await shell.openPath(extRoot())) };
+      if (c === 'open-projects-dir') return { ok: !(await shell.openPath(join(dataRoot(), 'projects'))) };
+      if (!wc) return { ok: false };
+      if (c === 'reload') { wc.reload(); return { ok: true }; }
+      if (c === 'devtools') { wc.toggleDevTools(); return { ok: true }; }
+      // 缩放：和原生 role 一样按 0.5 一档走，并夹在 Chromium 的合法区间里
+      const cur = wc.getZoomLevel();
+      const next = c === 'zoom-reset' ? 0 : c === 'zoom-in' ? cur + 0.5 : cur - 0.5;
+      wc.setZoomLevel(Math.max(-8, Math.min(8, next)));
+      return { ok: true, level: wc.getZoomLevel() };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
@@ -216,6 +277,28 @@ export function registerSystemIpc(): void {
       return { ok: true, path: file };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
+    }
+  });
+  /**
+   * v0.4.7 第 23 批：多页项目预览 —— 直接读「已导出的文件夹」，本机静默起静态服务器后用系统浏览器打开当前页。
+   * 不再生成临时预览 HTML；没导出/导出目录里没有该页 → 明确报错让用户先导出。
+   */
+  ipcMain.handle('preview:multi-page', async (_evt, payload: { dir?: string; pagePath?: string }) => {
+    try {
+      const dir = String(payload?.dir || '').trim();
+      const pagePath = String(payload?.pagePath || 'index.html').replace(/^\/+/, '').replace(/\\/g, '/');
+      if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) return { ok: false, error: '还没有导出到文件夹：请先点「导出到文件夹」，再预览' };
+      if (!pagePath || pagePath.includes('..')) return { ok: false, error: '页面路径不合法' };
+      const target = join(dir, pagePath);
+      if (!existsSync(target) || !statSync(target).isFile()) return { ok: false, error: '导出文件夹里还没有这个页面：请先重新导出' };
+      const srv = await ensurePreviewServer(dir);
+      if (!srv.ok || !srv.port) return { ok: false, error: srv.error || '启动本机预览服务器失败' };
+      const safePath = pagePath.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+      const url = `http://127.0.0.1:${srv.port}/${safePath}`;
+      await shell.openExternal(url);
+      return { ok: true, url, port: srv.port };
+    } catch (e) {
+      return { ok: false, error: String((e as Error)?.message ?? e) };
     }
   });
 

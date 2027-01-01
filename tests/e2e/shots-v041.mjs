@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // BlockCanvas v0.4.1 视觉验证脚本
 // 启动真实 Electron 窗口，逐个界面截图，便于人工核对 UI / 动画 / 布局。
 // 运行：node tests/e2e/shots-v041.mjs

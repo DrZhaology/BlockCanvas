@@ -26,8 +26,10 @@ import { TransitionInput } from '../../TransitionInput';
 import { OpacityInput } from '../../OpacityInput';
 import { LineHeightInput } from '../../LineHeightInput';
 import { BackgroundInput } from '../../BackgroundInput';
+import { AspectRatioInput } from './AspectRatioInput';
 import { animateRemove } from '../shared';
 import { askPositionSwitch, marginSummaryOf } from '@lib/posSwitch';
+import { Select } from '@comp/ui/Select';
 
 export function PropertyRow(props: {
   schemaItem: typeof SCHEMA[number];
@@ -278,7 +280,7 @@ export function PropertyRow(props: {
           />
         )}
         {schemaItem.input === 'select' && schemaItem.options && (
-          <select
+          <Select
             value={storeValue}
             onChange={(e) => { void commitSelect(e.target.value); }}
           >
@@ -292,7 +294,7 @@ export function PropertyRow(props: {
                 {schemaItem.optionLabels?.[o] ? `${o} · ${schemaItem.optionLabels[o]}` : o}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {schemaItem.input === 'color' && (
           schemaItem.key === 'backgroundColor' ? (
@@ -338,8 +340,10 @@ export function PropertyRow(props: {
         {schemaItem.input === 'lineHeight' && (
           <LineHeightInput elementId={elementId} />
         )}
+        {schemaItem.input === 'aspectRatio' && (
+          <AspectRatioInput elementId={elementId} value={storeValue} />
+        )}
       </div>
     </div>
   );
 }
-

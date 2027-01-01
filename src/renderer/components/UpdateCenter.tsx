@@ -125,6 +125,8 @@ export function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
   let list: ReactNode[] = [];
   let code: string[] | null = null;
+  /** 连续的 `>` 引用行要合成**一个** blockquote（以前每行一个 → 每行都被拆成独立卡片，读起来断断续续） */
+  let quotes: string[] = [];
   // 列表项缩进层级（2 空格 = 一级），用来还原 GitHub Release 里的子条目
   const itemIndent = (raw: string) => Math.floor((/^\s*/.exec(raw)?.[0] ?? '').replace(/\t/g, '  ').length / 2);
 
@@ -133,15 +135,32 @@ export function Markdown({ text }: { text: string }) {
     blocks.push(<ul key={`ul${blocks.length}`} className="md-list">{list}</ul>);
     list = [];
   };
+  const flushQuotes = () => {
+    if (quotes.length === 0) return;
+    const key = `q${blocks.length}`;
+    blocks.push(
+      <blockquote key={key} className="md-quote">
+        {quotes.map((q, i) => (
+          <span key={`${key}-${i}`}>
+            {mdInline(q, `${key}-${i}`)}
+            {i < quotes.length - 1 && <br />}
+          </span>
+        ))}
+      </blockquote>
+    );
+    quotes = [];
+  };
 
   lines.forEach((raw, idx) => {
     const line = raw.replace(/\s+$/, '');
     if (/^```/.test(line)) {
       if (code) {
+        flushQuotes();
         blocks.push(<pre key={`code${blocks.length}`} className="md-code">{code.join('\n')}</pre>);
         code = null;
       } else {
         flushList();
+        flushQuotes();
         code = [];
       }
       return;
@@ -151,6 +170,7 @@ export function Markdown({ text }: { text: string }) {
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h) {
       flushList();
+      flushQuotes();
       // 层级固定映射成三档视觉权重，避免 h1..h6 六种字号把说明页切得七零八落
       const lv = h[1].length;
       const Tag = (lv <= 2 ? 'h4' : lv === 3 ? 'h5' : 'h6') as 'h4' | 'h5' | 'h6';
@@ -158,6 +178,7 @@ export function Markdown({ text }: { text: string }) {
       return;
     }
     if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+      flushQuotes();
       const depth = Math.min(2, itemIndent(line));
       list.push(
         <li key={`li${idx}`} className={depth > 0 ? 'md-li-sub' : undefined}>
@@ -168,19 +189,23 @@ export function Markdown({ text }: { text: string }) {
     }
     if (/^\s*>\s?/.test(line)) {
       flushList();
-      blocks.push(<blockquote key={`q${idx}`} className="md-quote">{mdInline(line.replace(/^\s*>\s?/, ''), `q${idx}`)}</blockquote>);
+      // 连着写的多行引用（GitHub Release 常见）合成同一个 blockquote —— 只断行、不拆卡片
+      quotes.push(line.replace(/^\s*>\s?/, ''));
       return;
     }
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
       flushList();
+      flushQuotes();
       blocks.push(<hr key={`hr${idx}`} className="md-hr" />);
       return;
     }
-    if (!line.trim()) { flushList(); return; }
+    if (!line.trim()) { flushList(); flushQuotes(); return; }
     flushList();
+    flushQuotes();
     blocks.push(<p key={`p${idx}`} className="md-p">{mdInline(line, `p${idx}`)}</p>);
   });
   flushList();
+  flushQuotes();
   if (code) blocks.push(<pre key="code-end" className="md-code">{(code as string[]).join('\n')}</pre>);
 
   if (blocks.length === 0) return <div className="md-empty">（这个版本没有写发行说明）</div>;

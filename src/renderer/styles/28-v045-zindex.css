@@ -446,6 +446,12 @@ html[data-bc-dark] .bc-varmenu-kind.k-shadow { color: #c4b5fd; border-color: #4c
   pointer-events: none;
   user-select: none;
 }
+/* v0.4.7 第 14 批：未选中时 <audio> 仍在文档里（保住播放进度），只是不显示。
+   display:none 不会暂停音频；pointer-events 关掉，点击照旧落到外层 span 上选中元素。 */
+.bc-audio-slot:not(.is-real) .bc-audio-real {
+  display: none;
+  pointer-events: none;
+}
 html[data-bc-dark] .bc-audio-slot {
   border-color: var(--line-strong, #475569);
   background:

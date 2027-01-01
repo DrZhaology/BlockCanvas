@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 帮助中心专项探针（v0.4.4）
 // 覆盖：入口（标签栏 ? / 菜单事件）/ README 内容真的进来了 / 完整 Markdown 渲染
 //      （标题·表格·代码块·列表·引用·原始 HTML 横幅）/ 图片路径重写 / 目录 / 搜索高亮 /
@@ -25,7 +26,7 @@ async function main() {
   mkdirSync(DATA_DIR, { recursive: true });
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
 
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });

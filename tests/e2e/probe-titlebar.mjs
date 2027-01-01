@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // ============================================================================
 // v0.4.6 · 自绘标题栏 / 顶部菜单探针（用户："上方的菜单做好，交互设计好"）
 // ----------------------------------------------------------------------------
@@ -32,11 +33,11 @@ const main = async () => {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await win.waitForFunction(() => !document.querySelector('.bc-loading'), { timeout: 15000 }).catch(() => {});
   await sleep(600);
@@ -57,7 +58,11 @@ const main = async () => {
   });
   check('标题栏存在', !!bar, bar ? `h=${bar.h}` : 'missing');
   if (!bar) { await app.close(); process.exit(1); }
-  check('五个菜单齐全', JSON.stringify(bar.menus) === JSON.stringify(['文件', '编辑', '视图', '帮助', '设置']), JSON.stringify(bar.menus));
+  // v0.4.7（第 4 轮）：用户指出「功能按钮在画布上一直显示，别的页面不显示」——
+  // 「功能」升级为跨页面小工具的统一入口（网站结构 / 嵌入第三方应用 / 将来的高级功能），
+  // 所以它和其它菜单一样**常驻**；不可用的条目在菜单里灰掉并说明原因。
+  check('六个菜单齐全（文件/编辑/视图/帮助/设置/功能，功能常驻）',
+    JSON.stringify(bar.menus) === JSON.stringify(['文件', '编辑', '视图', '帮助', '设置', '功能']), JSON.stringify(bar.menus));
   check('窗口三个按钮齐全', bar.winBtns === 3, `count=${bar.winBtns}`);
   check('菜单区不是拖动区（否则点不动）', bar.reg === 'no-drag', `app-region=${bar.reg}`);
   check('菜单按钮高度合理（26–40）', bar.menuH >= 26 && bar.menuH <= 40, `menuH=${bar.menuH}`);
@@ -76,6 +81,25 @@ const main = async () => {
   });
   check('悬停有高亮', hovered.hover && hovered.bg !== first.bg, `${first.bg} -> ${hovered.bg}`);
 
+  // ── v0.4.7 第 14 批：悬停就展开 + 关闭有动画 ──
+  const hoverOpen = await win.evaluate(() => {
+    const pop = document.querySelector('.web-menu-pop');
+    return { pop: !!pop, state: pop?.getAttribute('data-state') || '', open: document.querySelectorAll('.bc-titlebar-menu-btn.is-open').length };
+  });
+  check('悬停即展开菜单（不需要点击）', hoverOpen.pop && hoverOpen.open === 1, `pop=${hoverOpen.pop} open=${hoverOpen.open}`);
+
+  // 鼠标移开 → 先等"离开宽限"（180ms）过去，再进入 closing（动画期间节点还在），最后卸载
+  await win.mouse.move(700, 500);
+  await sleep(260);
+  const closing = await win.evaluate(() => {
+    const pop = document.querySelector('.web-menu-pop');
+    return { pop: !!pop, state: pop?.getAttribute('data-state') || '' };
+  });
+  await sleep(450);
+  const gone = await win.evaluate(() => !!document.querySelector('.web-menu-pop'));
+  check('菜单关闭有出场动画（closing 而非瞬间消失）', closing.pop && closing.state === 'closing', `state=${closing.state}`);
+  check('关闭动画结束后弹层卸载', gone === false, `mounted=${gone}`);
+
   // 键盘：Tab 落到菜单 → → 横移 → Enter 打开 → Esc 收起
   await win.evaluate(() => document.querySelector('.bc-titlebar-menu-btn').focus());
   const focused = await win.evaluate(() => document.activeElement?.classList.contains('bc-titlebar-menu-btn'));
@@ -89,6 +113,8 @@ const main = async () => {
   });
   check('←/→ 能在菜单之间横移', moved === 1, `activeIndex=${moved}`);
 
+  await win.keyboard.press('Escape');
+  await sleep(300);
   await win.evaluate(() => document.querySelectorAll('.bc-titlebar-menu-btn')[0].focus());
   await win.keyboard.press('Enter');
   await sleep(400);

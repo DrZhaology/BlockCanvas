@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Toolbar } from '@comp/Toolbar';
+import { Icon } from '@comp/Icon';
 import { ElementPanel } from '@comp/ElementPanel';
 import { Canvas } from '@comp/Canvas';
 import { CanvasOverlays } from '@comp/CanvasOverlays';
+import { TouchAdjustButton } from '@comp/canvas/TouchAdjustButton';
+import { ExportProgressOverlay } from '@comp/ExportProgressOverlay';
 import { Inspector } from '@comp/Inspector';
 import { LayerTree } from '@comp/LayerTree';
 import { ErrorBoundary } from '@comp/ErrorBoundary';
@@ -11,12 +14,14 @@ import { UpdateCenter } from '@comp/UpdateCenter';
 import { Settings, type SettingsSection } from '@comp/Settings';
 import { TableEditor } from '@comp/TableEditor';
 import { ProjectTabBar } from '@comp/ProjectTabBar';
+import { PageBar } from '@comp/PageBar';
 import { AboutModal } from '@comp/About';
 import { HelpCenter, type DocKey } from '@comp/HelpCenter';
 import { ShortcutsModal } from '@comp/ShortcutsModal';
 import { PositionSwitchHost } from '@lib/posSwitch';
 import { useScene, findNode } from '@store/sceneStore';
 import { useTabStore, isSnapshotTab } from '@store/tabStore';
+import { pageCount } from '@shared/scenePages';
 import { useUpdateBusy } from '@store/updateStore';
 import { useTasks, subscribeTasks } from '@store/taskStore';
 import { refreshPlugins } from '@lib/pluginHost';
@@ -34,7 +39,7 @@ import { SnapshotInfoPanel } from '@comp/SnapshotBar';
 import { LoadingScreen } from '@comp/LoadingScreen';
 import { useLoadScreen } from '@store/loadStore';
 import { useShellLayout } from '@lib/shellMode';
-import { useInputMode } from '@lib/inputMode';
+import { useInputMode, useTouchCapable, useActiveInput } from '@lib/inputMode';
 import { useTouchCanvas } from '@lib/useTouchCanvas';
 import { useAltMode, setAltMode } from '@lib/altMode';
 import { PortraitBar1, PortraitBar2 } from '@comp/portrait/PortraitBars';
@@ -42,9 +47,19 @@ import type { PortraitContextAction } from '@comp/portrait/PortraitContextBar';
 import { SessionsView } from '@comp/portrait/SessionsView';
 import { PortraitLayers } from '@comp/portrait/PortraitLayers';
 import { TabCloseGuard } from '@comp/TabCloseGuard';
+import { ConfirmHost } from '@comp/ConfirmHost';
+import { OverlayScrim } from '@comp/OverlayScrim';
+import { BackupModal } from '@comp/BackupModal';
+// v0.4.7 第 18 批：网站结构（页面与素材放进导出文件夹的哪里）+ 导出到文件夹
+import { SiteExplorer } from '@comp/site/SiteExplorer';
+import { EmbedDialog } from '@comp/EmbedDialog';
+import { ImportHtmlDialog } from '@comp/ImportHtmlDialog';
+import { scanAssetRefs } from '@comp/assets/useAssetLibrary';
+import { retainProjectAsset } from '@lib/assetOps';
 import { useEdgeSwipe } from '@lib/useEdgeSwipe';
 import { useDrawerSide } from '@lib/drawerSide';
 import { usePortraitPrefs } from '@lib/portraitPrefs';
+import { usePanelLayout } from '@lib/panelLayout';
 import { resetCanvasView } from '@lib/canvasView';
 import { DrawerHandle } from '@comp/DrawerHandle';
 // v0.4.6：抽屉把手已抽成 <DrawerHandle>（它自带长按调位置的三个状态），App 不再直接用 Icon
@@ -58,12 +73,17 @@ import { DrawerHandle } from '@comp/DrawerHandle';
 type RightTab = 'layers' | 'inspector';
 const RIGHT_TAB_KEY = 'bc-right-tab';
 const CANVAS_WIDTH_KEY = 'bc-canvas-width';
-const LAYOUT_KEY = 'bc-layout';
+// 布局 key 现在归 lib/panelLayout.ts 管（面板自己要读，必须全局单例，否则两份 state 不同步）
 const BOTTOM_HEIGHT_KEY = 'bc-bottom-height';
 const RIGHT_WIDTH_KEY = 'bc-right-width';
 const LEFT_WIDTH_KEY = 'bc-left-width';
 const LEFT_WIDTH_DEFAULT = 230;
-const LEFT_WIDTH_MIN = 160;
+/**
+ * 左侧元素面板最小宽度：160 → 190（v0.4.7 打磨批，用户「左侧菜单的最小宽度稍微加大，
+ * 同时确保最小宽度的时候不会有内容溢出」）。190 是"元素两列按钮 + 中文标签"不换行挤断的下限，
+ * 再窄就会出现按钮文字被压成两行 / 横向溢出（见 06 号分片末尾的 min-width:0 链）。
+ */
+const LEFT_WIDTH_MIN = 190;
 const BOTTOM_HEIGHT_DEFAULT = 250;
 const BOTTOM_HEIGHT_MIN = 175;
 const RIGHT_WIDTH_DEFAULT = 456;
@@ -71,7 +91,7 @@ const RIGHT_WIDTH_MIN = 340;
 /** 只读快照预览的右侧面板固定宽度（不写进持久化，退出后编辑器宽度原样恢复） */
 const SNAPSHOT_PANE_WIDTH = 372;
 
-export type AppView = 'editor' | 'projects' | 'settings' | 'update' | 'table' | 'help' | 'sessions' | 'preview';
+export type AppView = 'home' | 'editor' | 'projects' | 'settings' | 'update' | 'table' | 'help' | 'sessions' | 'preview';
 
 /**
  * 竖屏下整页切换走「右进右出」（View Transitions）的视图。
@@ -101,6 +121,16 @@ export default function App() {
    */
   const shell = useShellLayout();
   const inputMode = useInputMode();
+  /**
+   * v0.4.8：这台机器有没有手指（与"首选输入方式""窗口宽度"都无关的第三个判断）。
+   * 只用来决定"触摸手势 / 触摸手柄该不该在横屏下也出现"，不改布局、不改按钮尺寸。
+   */
+  const touchCap = useTouchCapable();
+  /**
+   * v0.4.8：此刻这次操作来自手指还是鼠标。与"机器有没有手指"分开 —— 触屏笔记本
+   * 用鼠标时仍是 pointer，只有真的用手指（pointerType=touch/pen）才切成 touch。
+   */
+  const activeInput = useActiveInput();
   // 窄屏下的抽屉：'left' 元素面板 / 'right' 属性面板 / null 都收起
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   /** v0.4.6 竖屏：下方图层面板（只能通过「属性」离开，见 PortraitLayers） */
@@ -172,28 +202,57 @@ export default function App() {
   const [drawerSide] = useDrawerSide();
   const [rightTab, setRightTabRaw] = usePersistentState<RightTab>(RIGHT_TAB_KEY, 'inspector');
   // v0.4.4：页签切换不再走 View Transition —— VT 的旧帧快照会让文字"停一会儿"。
-  // 改为内容重挂载 + 轻量入场动画（见 .tab-body 的 bcSwapIn）。
-  const setRightTab = (t: RightTab) => setRightTabRaw(t);
+  // 改为内容重挂载 + **方向性**滑入（v0.4.7 打磨批：用户说"图层切属性动画还是老旧的"，
+  // 原来是一条向上平移 6px 的通用淡入，和真正的"左→右换页"对不上）。
+  // 现在记录切换方向，复用属性面板内部那套 bcInspInFromRight/Left 关键帧（42 号分片的统一动效）。
+  const [rightDir, setRightDir] = useState<1 | -1>(1);
+  const setRightTab = (t: RightTab) => {
+    if (t !== rightTab) setRightDir(t === 'inspector' ? 1 : -1);
+    setRightTabRaw(t);
+  };
   const [canvasWidth, setCanvasWidth] = usePersistentState<string>(CANVAS_WIDTH_KEY, 'auto');
-  const [layout, setLayout] = usePersistentState<'left' | 'bottom'>(LAYOUT_KEY, 'bottom');
+  const [layout, setLayout] = usePanelLayout();
+  /**
+   * v0.4.7 第 14 批（用户："给左侧面板和底部面板的切换做一个动画，两者菜单布局之间的切换
+   * 的动画都要做，不要只有单向有"）：两种布局的 grid 轨道条数不同，CSS 无法插值，
+   * 所以切换时给三块区域挂一个短命的进场类（淡入 + 轻微位移），双向共用同一段。
+   */
+  const [layoutAnim, setLayoutAnim] = useState(false);
+  const prevLayoutRef = useRef(layout);
+  useEffect(() => {
+    if (prevLayoutRef.current === layout) return;
+    prevLayoutRef.current = layout;
+    setLayoutAnim(true);
+    const t = window.setTimeout(() => setLayoutAnim(false), 300);
+    return () => window.clearTimeout(t);
+  }, [layout]);
   const [bottomHeight, setBottomHeight] = usePersistentState<number>(BOTTOM_HEIGHT_KEY, BOTTOM_HEIGHT_DEFAULT);
   const [rightWidth, setRightWidth] = usePersistentState<number>(RIGHT_WIDTH_KEY, RIGHT_WIDTH_DEFAULT);
   const [leftWidth, setLeftWidth] = usePersistentState<number>(LEFT_WIDTH_KEY, LEFT_WIDTH_DEFAULT);
   const [zoom, setZoom] = useState(1);
   /* v0.4.6 竖屏：画布触屏手势层 —— 长按选中 / 长按加选 / 单指平移 / 双指缩放。
-     只在 stack 形态挂上；宽屏一条老逻辑都不动（见 lib/useTouchCanvas.ts 顶部说明）。
+     v0.4.8 拆轴：挂载条件从"窗口窄"改成"窗口窄 **或** 这台机器有手指"，
+     并且宽屏档只接 touch/pen（`touchOnly`），鼠标事件原样放过 —— 见 lib/useTouchCanvas.ts 顶部。
      ⚠ v0.4.6 第 46 批改：Alt 模式**不再关掉**手势层。以前"开了 Alt 就整个让位给桌面逻辑"，
      可触摸屏没有 hover —— 元素既选不上也拖不动。现在手势层照常：长按=单选（altMode 档位
      不允许加选）、单指=平移、双指=缩放；"改位置 / 改宽高"由画布上的触摸手柄显式触发。 */
   const altOn = useAltMode();
   /**
-   * 切回宽屏（电脑窗口）时**自动关掉 Alt 模式**（v0.4.7，用户要求）：
-   * 桌面本来就靠键盘上的 Alt 键，开关留着只会让人以为"Alt 一直按着"。
+   * 触摸调整（= 触摸版 Alt）在宽屏下的自动收尾（v0.4.8，用户要求）：
+   * 桌面本来就靠键盘上的 Alt 键；用户切回鼠标操作时，按钮消失、这个模式也跟着关。
    */
   useEffect(() => {
-    if (shell.layout !== 'stack' && altOn) setAltMode(false);
-  }, [shell.layout, altOn]);
-  useTouchCanvas({ enabled: shell.layout === 'stack', zoom, onZoomChange: setZoom, altMode: altOn });
+    // 宽屏下只要切到鼠标操作，就关掉"触摸调整"（它是对标键盘 Alt 的触摸模式）。
+    // 竖屏仍保留原来的「更多 → Alt 模式」，不在这里收。
+    if (shell.layout === 'split' && activeInput === 'pointer' && altOn) setAltMode(false);
+  }, [shell.layout, activeInput, altOn]);
+  useTouchCanvas({
+    enabled: shell.layout === 'stack' || touchCap,
+    touchOnly: shell.layout !== 'stack',
+    zoom,
+    onZoomChange: setZoom,
+    altMode: altOn
+  });
   /**
    * v0.4.6 第 43 批：竖屏「情境栏」（第三层菜单）要显示哪些按钮。
    *
@@ -379,8 +438,86 @@ export default function App() {
     }
   }, [shell.layout]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  /**
+   * v0.4.7 第 9 批：**从会话页进入项目 = 放大进入**（用户："会话页面进入项目也要是放大进入"）。
+   *
+   * 走 View Transitions 的 root 快照做 scale + fade，而不是给 `.workspace` 挂 transform 动画：
+   * 后者会让整个编辑区在动画期间变成 fixed 定位的包含块（浮层/抽屉会整体错位一拍）。
+   * 标记 `html[data-vtzoom='in']` 只活 460ms —— 动画结束后必须摘掉，
+   * 否则后续任何一次整页切换都会被这条规则改写（包括设置页的右进右出）。
+   * 不支持 VT / 系统开了"减少动态效果"时由 CSS 侧降级（见 53-v047-pagecards.css）。
+   */
+  const enterEditorZoom = useCallback(() => {
+    const html = document.documentElement;
+    html.dataset.vtzoom = 'in';
+    switchView('editor');
+    window.setTimeout(() => { if (html.dataset.vtzoom === 'in') html.dataset.vtzoom = ''; }, 460);
+  }, [switchView]);
   const [showAbout, setShowAbout] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  /**
+   * 「网站结构」面板（v0.4.7 第 18 批）。
+   *
+   * 入口不挂在每个页面上（用户：「不要给每个多页面项目的标签页新增一些功能，这样配置很麻烦」）：
+   * 只有一处 —— 多页项目的卡片栏里那颗「网站结构」。它通过 `bc:open-sitemap`
+   * 事件把面板叫出来（与 `bc:new-page` / `bc:open-backup` 同一套跨组件通路）。
+   */
+  const [sitemapOpen, setSitemapOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setSitemapOpen(true);
+    window.addEventListener('bc:open-sitemap', onOpen);
+    return () => window.removeEventListener('bc:open-sitemap', onOpen);
+  }, []);
+  /** v0.4.7：「嵌入第三方应用」大弹窗，入口在 标题栏 → 功能 → 页面功能。
+   *  带 detail.id 时 = 双击画布上已有的嵌入块，进入"编辑这一块"；不带 = 全新插入。 */
+  const [embedOpen, setEmbedOpen] = useState(false);
+  const [embedEditId, setEmbedEditId] = useState<string | null>(null);
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id ?? null;
+      setEmbedEditId(id);
+      setEmbedOpen(true);
+    };
+    window.addEventListener('bc:open-embed', onOpen as EventListener);
+    return () => window.removeEventListener('bc:open-embed', onOpen as EventListener);
+  }, []);
+  /** v0.4.7 第 6 轮：「导入 HTML」弹窗，入口在 标题栏 → 功能。 */
+  const [importHtmlOpen, setImportHtmlOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setImportHtmlOpen(true);
+    window.addEventListener('bc:open-import-html', onOpen);
+    return () => window.removeEventListener('bc:open-import-html', onOpen);
+  }, []);
+  /**
+   * v0.4.7 第 6 轮：项目素材粘性 —— 画布上一旦引用过某个素材（或被 HTML 导入带进来），
+   * 就把它记进 scene.projectAssets；以后从画布删掉元素，项目素材栏里那张卡还在，直到用户手动移除。
+   */
+  useEffect(() => {
+    let timer = 0;
+    const sweep = () => {
+      try {
+        const sc = useScene.getState().scene;
+        // v0.4.7 第 23 批（方案 R）：把项目素材的源引用同步给主进程（file / html-inline / url / global）
+        try {
+          const regFn = (window.bc as unknown as { registerAssetSources?: (l: unknown) => Promise<unknown> })?.registerAssetSources;
+          if (typeof regFn === 'function' && sc.projectAssets?.length) void regFn(sc.projectAssets);
+        } catch { /* ignore */ }
+        const refs = scanAssetRefs(sc);
+        const cur = new Set((sc.projectAssets ?? []).map((x) => x.name));
+        for (const n of refs.keys()) {
+          if (!cur.has(n)) { cur.add(n); retainProjectAsset({ name: n }); }
+        }
+      } catch { /* 扫描失败不影响编辑 */ }
+    };
+    const unsub = useScene.subscribe((st, prev) => {
+      if (!prev || st.scene === prev.scene) return;
+      if (st.scene.root === prev.scene.root && st.scene.embeddedAssets === prev.scene.embeddedAssets && st.scene.projectAssets === prev.scene.projectAssets) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(sweep, 300);
+    });
+    sweep();
+    return () => { window.clearTimeout(timer); unsub(); };
+  }, []);
   const [pocketExpanded, setPocketExpanded] = useState(() => {
     try {
       return localStorage.getItem('bc-elem-tab') === 'templates' && localStorage.getItem('bc-pocket-expanded') === 'true';
@@ -710,13 +847,31 @@ export default function App() {
       if (!curTab) return;
       const curScene = useScene.getState().scene;
       const hist = useScene.getState().history;
-
+      /**
+       * v0.4.7 第 14 批（用户：「多页面项目……保存快捷键按了不知道有没有效果」）：
+       * 多页工程一次 Ctrl+S 保存的是**整个项目**（scene.pages 全部页会由主进程 toStoredScene
+       * 写进同一个文件），所以保存成功要明确回执，并把页数说出来。
+       */
+      const pn = pageCount(curScene);
+      const okTip = pn > 1 ? `已保存整个项目（共 ${pn} 页）` : '已保存工程文件';
       if (curTab.filePath) {
         const res = await window.bc.saveProject({ name: curTab.name, scene: curScene, history: { past: hist.past, future: hist.future } }, false, curTab.filePath);
-        if (res.ok) { useTabStore.getState().setTabSaved(curTab.id, curTab.filePath, curTab.name); autoSaveLastRef.current = Date.now(); }
+        if (res.ok) {
+          useTabStore.getState().setTabSaved(curTab.id, curTab.filePath, curTab.name);
+          autoSaveLastRef.current = Date.now();
+          showToast(okTip);
+        } else {
+          showToast('保存失败：' + (res.error || '未知原因'), 'err');
+        }
       } else {
         const res = await window.bc.saveProject({ name: curTab.name, scene: curScene, history: { past: hist.past, future: hist.future } }, true);
-        if (res.ok && res.path) { useTabStore.getState().setTabSaved(curTab.id, res.path, res.name); autoSaveLastRef.current = Date.now(); }
+        if (res.ok && res.path) {
+          useTabStore.getState().setTabSaved(curTab.id, res.path, res.name);
+          autoSaveLastRef.current = Date.now();
+          showToast(okTip);
+        } else if (!res.canceled) {
+          showToast('保存失败：' + (res.error || '未知原因'), 'err');
+        }
       }
     };
 
@@ -779,6 +934,15 @@ export default function App() {
     // 系统层要求打开某个 .bcproj（双击文件关联 / 第二个实例）
     const offOpenPath = window.bc.onOpenProjectPath((p) => { if (p) void openProjectAt(p); });
 
+    /**
+     * v0.4.7 第 13 批：启动那一刻"系统让我打开哪个文件"要**主动来取**一次。
+     * 只靠主进程 did-finish-load 推是不可靠的 —— 那个事件与 React 挂监听是竞速的，
+     * 晚一帧就永久丢（双击 .bcbak 没反应就是这么来的）。
+     */
+    void window.bc.takePendingOsOpen?.('project').then((pending) => {
+      if (pending?.project) void openProjectAt(pending.project);
+    }).catch(() => { /* 旧版宿主没有这个通道，忽略 */ });
+
     const onExportHtml = () => {
       window.dispatchEvent(new CustomEvent('bc:export-html'));
     };
@@ -796,6 +960,9 @@ export default function App() {
     window.addEventListener('bc:set-pocket', onSetPocket);
     window.addEventListener('bc:open-projects', openProjects);
     window.addEventListener('bc:open-settings', () => openSettings());
+    // v0.4.7 第 10 批：标签栏「返回首页」（会话全部保留，只是切到会话页）
+    const onGoHome = () => switchView('home');
+    window.addEventListener('bc:go-home', onGoHome);
     window.addEventListener('menu:layout-left', toLeft);
     window.addEventListener('menu:layout-bottom', toBottom);
     window.addEventListener('menu:ext', () => openSettings('extensions'));
@@ -859,6 +1026,7 @@ export default function App() {
       window.removeEventListener('bc:set-pocket', onSetPocket);
       window.removeEventListener('bc:open-projects', openProjects);
       window.removeEventListener('bc:open-settings', () => openSettings());
+    window.removeEventListener('bc:go-home', onGoHome);
       window.removeEventListener('menu:layout-left', toLeft);
       window.removeEventListener('menu:layout-bottom', toBottom);
       window.removeEventListener('menu:ext', () => openSettings('extensions'));
@@ -898,16 +1066,13 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-shell={shell.layout} data-input={inputMode} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined}>
+    <div className="app" data-shell={shell.layout} data-input={inputMode} data-input-now={activeInput} data-touch={touchCap ? '1' : undefined} data-drawer-side={drawerSide} data-newpage={pageAnim ?? undefined} data-ptabs={ptPrefs.panelSide}>
       {/* v0.4.6 竖屏重做：竖屏**顶部完全清空**（用户："把整个上方的所有东西全部删除"）。
           自绘标题栏（Logo / 菜单 / 三个窗口按钮）只在并排形态渲染，DOM 里也不留。 */}
       {shell.layout === 'split' && <TitleBar />}
       <div className="bc-win-ring" aria-hidden="true" />
       {view === 'sessions' ? (
-        <SessionsView
-          onBack={() => switchView('editor')}
-          onNewPage={() => { void requestNewPage().then(() => switchView('editor')); }}
-        />
+        <SessionsView onEnter={enterEditorZoom} />
       ) : view === 'table' && tableEditId ? (
         <TableEditor tableId={tableEditId} onBack={() => switchView('editor')} />
       ) : view === 'update' ? (
@@ -945,6 +1110,23 @@ export default function App() {
           canvasWidth={canvasWidth}
           onCanvasWidthChange={setCanvasWidth}
         />
+      ) : view === 'home' ? (
+        /* v0.4.7 第 11 批：真正的「首页」——像浏览器新标签页，标签都留在后台，不关闭任何会话。
+           之前那个小房子接到的是会话管理页，用户明确指出"那不是首页"。 */
+        <>
+          {/* 有未关闭的标签时，首页必须给一条"回去"的路，否则用户会被困在这里 */}
+          {tabCount > 0 && (
+            <button className="home-resume" onClick={() => switchView('editor')} title="回到刚才的编辑器（标签都还在）">
+              <Icon name="arrowLeft" size={13} />
+              <span>继续当前会话（{tabCount} 个标签）</span>
+            </button>
+          )}
+          <EmptyHome
+            onOpen={() => { window.dispatchEvent(new CustomEvent('menu:open-project')); switchView('editor'); }}
+            onNew={() => { useTabStore.getState().newTab(); switchView('editor'); }}
+            onProjects={() => switchView('projects')}
+          />
+        </>
       ) : (
         <>
           {tabCount === 0 ? (
@@ -972,20 +1154,24 @@ export default function App() {
                   onZoomChange={setZoom}
                 />
               )}
+              {/* v0.4.7 第 4 批：页面栏（多页工程）。
+                  两种外壳都渲染 —— 竖屏只是把高度从 32 收到 26px（见 44-v047-pages.css）。
+                  只读快照不渲染：快照是某一刻的内容副本，改页面结构没有意义。 */}
           {(() => {
             const effectiveBottomHeight = pocketExpanded
               ? Math.max(520, Math.round(window.innerHeight * 0.65))
               : bottomHeight;
             const effectiveLeftWidth = pocketExpanded
               ? Math.max(580, Math.round(window.innerWidth * 0.45))
-              : leftWidth;
+              // 老会话存下来的宽度可能小于新下限 → 读的时候兜一下，避免"一进来就溢出"
+              : Math.max(LEFT_WIDTH_MIN, leftWidth);
             // 只读快照：**不沿用用户拖过的面板宽度**（那是给编辑器的），
             // 固定一个够放卡片说明的宽度，退出预览后编辑器宽度原样恢复。
             const effectiveRightWidth = readonly ? SNAPSHOT_PANE_WIDTH : rightWidth;
 
             return (
               <div
-                className={"workspace" + (pocketExpanded ? " pocket-expanded" : "") + (readonly ? " is-readonly" : "")}
+                className={"workspace" + (pocketExpanded ? " pocket-expanded" : "") + (readonly ? " is-readonly" : "") + (layoutAnim ? " is-layout-switching" : "")}
                 data-layout={layout}
                 data-drawer={drawer ?? 'none'}
                 style={{
@@ -1026,7 +1212,7 @@ export default function App() {
                     {layout === 'left' && (
                       <div
                         className={"panel-resizer panel-resizer-left" + (pocketExpanded ? " is-disabled" : "")}
-                        onMouseDown={(e) => {
+                        onPointerDown={(e) => {
                           if (pocketExpanded) return;
                           startResize(e, 'left', setLeftWidth, LEFT_WIDTH_MIN, leftWidth);
                         }}
@@ -1038,6 +1224,19 @@ export default function App() {
                   </div>
                 )}
                 <div className="canvas-area">
+                  {/*
+                    v0.4.7 第 13 批（全量 UI 审计 · 手机端）：竖屏多页工程**没有切页入口**。
+                    宽屏的切页靠顶部页面卡片栏，竖屏不渲染标签条、也就没有卡片栏；
+                    以前 PageBar 被整条删掉后，手机上多页工程只能看第一页、切不过去。
+                    这里在画布上方补回那条 26px 细页栏（只竖屏渲染，宽屏仍由卡片栏接管）。
+                  */}
+                  {/*
+                    v0.4.7 第 17 批（用户：「把这类切换全部放到会话，保持画布的整洁统一」）：
+                    这条横条在竖屏改成**设置项**（默认关）。默认关掉之后画布上只有一个页面，
+                    多页工程的切页 / 改名 / 增删都在「会话」页里做 —— 那里一个多页项目是
+                    一张大卡片，里面每页一张小卡（当前页有明确的焦点标记）。
+                  */}
+                  {shell.layout === 'stack' && !readonly && ptPrefs.pageBar && <PageBar />}
                   <ErrorBoundary label="画布">
                     <Canvas
                       canvasWidth={canvasWidth}
@@ -1047,10 +1246,13 @@ export default function App() {
                     />
                   </ErrorBoundary>
                   <CanvasOverlays />
+                  {/* v0.4.8：触摸调整（触摸版 Alt）—— 只在宽屏 + 当前确实用手指操作时出现。
+                      位置跟着 .canvas-area：底部布局时在底部菜单上面；左侧布局时在右下（右菜单左侧）。 */}
+                  <TouchAdjustButton show={shell.layout === 'split' && !readonly && activeInput === 'touch'} />
                   {layout === 'bottom' && (
                     <div
                       className={"panel-resizer panel-resizer-horizontal" + (pocketExpanded ? " is-disabled" : "")}
-                      onMouseDown={(e) => {
+                      onPointerDown={(e) => {
                         if (pocketExpanded) return;
                         startResize(e, 'bottom', setBottomHeight, BOTTOM_HEIGHT_MIN, bottomHeight);
                       }}
@@ -1065,7 +1267,7 @@ export default function App() {
                   {!readonly && (
                     <div
                       className="panel-resizer panel-resizer-vertical"
-                      onMouseDown={(e) => startResize(e, 'right', setRightWidth, RIGHT_WIDTH_MIN, rightWidth)}
+                      onPointerDown={(e) => startResize(e, 'right', setRightWidth, RIGHT_WIDTH_MIN, rightWidth)}
                     >
                       <div className="panel-resizer-handle" />
                     </div>
@@ -1081,6 +1283,12 @@ export default function App() {
                             点它 = 收起右抽屉 + 打开下方面板；「属性」= 反过来。
                             两个面板位置不同、没法共用同一个 body，做页签会自相矛盾。 */}
                         <div className="tab-bar">
+                          {/* v0.4.7 第 14 批：图层/属性 切换也有滑动指示条（以前只有文字变色） */}
+                          <span
+                            className="pane-tab-ind"
+                            aria-hidden="true"
+                            style={{ transform: `translateX(${rightTab === 'layers' ? 0 : 100}%)` }}
+                          />
                           <button
                             className={"tab-btn" + (
                               shell.layout === 'stack'
@@ -1104,7 +1312,7 @@ export default function App() {
                             }}
                           >属性</button>
                         </div>
-                        <div className="tab-body" key={rightTab}>
+                        <div className="tab-body" key={rightTab} data-dir={rightDir > 0 ? 'right' : 'left'}>
                           <ErrorBoundary label="右侧面板">
                             {rightTab === 'layers' && shell.layout !== 'stack' ? <LayerTree /> : <Inspector />}
                           </ErrorBoundary>
@@ -1144,6 +1352,10 @@ export default function App() {
               switchView('editor');
             }}
             onOpenSessions={() => switchView('sessions')}
+            /* v0.4.7 第 17 批（用户：「手机端在会话页面的时候，底部多加一个按钮：返回首页」）：
+               小房子 = 电脑端标签栏那颗「返回首页」。只在会话页出现 ——
+               其它页面左端已经有「返回」，再多一颗只会挤窄工具栏。 */
+            onGoHome={view === 'sessions' ? () => switchView('home') : undefined}
             onOpenSettings={() => window.dispatchEvent(new CustomEvent('menu:settings'))}
             onOpenHelp={() => window.dispatchEvent(new CustomEvent('menu:help'))}
             onOpenPlugins={() => window.dispatchEvent(new CustomEvent('menu:settings'))}
@@ -1167,6 +1379,18 @@ export default function App() {
       <UpdateBusyOverlay />
       {/* v0.4.6：关闭标签的统一闸门（未保存 → 保存 / 不保存 / 取消） */}
       <TabCloseGuard />
+      {/* v0.4.7 第 4 批：程序内确认框宿主。以前这个组件根本不存在，
+          `appConfirm()` 一直兜底成系统原生 confirm（详见 ConfirmHost.tsx 文件头）。 */}
+      {/* v0.4.7 第 10 批：全局遮罩单例（永远挂着，只用 opacity 过渡）→ 连续弹窗之间不再闪黑 */}
+      <OverlayScrim />
+      <ConfirmHost />
+      {/* v0.4.7 第 13 批：导入 .bcbak 改成全局弹窗（设置页 / 菜单 / 双击文件都走它） */}
+      <BackupModal />
+      {/* v0.4.7 第 20 批：网站结构从「弹窗」升级成**全屏文件管理器页**（左结构 / 右预览） */}
+      <SiteExplorer open={sitemapOpen} onClose={() => setSitemapOpen(false)} />
+      <EmbedDialog open={embedOpen} editId={embedEditId} onClose={() => { setEmbedOpen(false); setEmbedEditId(null); }} />
+      <ImportHtmlDialog open={importHtmlOpen} onClose={() => setImportHtmlOpen(false)} onOpened={() => switchView('editor')} />
+      <ExportProgressOverlay />
       <AppToasts />
       {/* v0.4.5：打开工程 / 恢复会话期间的加载页（在主界面之后挂载 → 盖在最上层） */}
       <LoadingScreen />
@@ -1301,7 +1525,7 @@ function useUpdateTaskBridge() {
 }
 
 function startResize(
-  e: React.MouseEvent,
+  e: React.PointerEvent,
   dir: 'bottom' | 'right' | 'left',
   setter: (v: number) => void,
   min: number,
@@ -1314,7 +1538,10 @@ function startResize(
   const wsEl = (e.currentTarget as HTMLElement).closest('.workspace') as HTMLElement | null;
   const bottomMax = wsEl ? Math.max(min, wsEl.clientHeight - 60) : Infinity;
   document.body.classList.add(vertical ? 'bc-resizing-ns' : 'bc-resizing-col');
-  const onMove = (ev: MouseEvent) => {
+  // v0.4.7 打磨批：改听 pointermove —— 触摸（pointerType='touch'）和鼠标共用同一段逻辑。
+  // 只挂 mousemove 的话，触屏笔记本上"按住小横条拖"根本不触发（React 的 onMouseDown 收不到
+  // touch 序列，Chrome 在 touch-action:none 下也不再补 compat mouse）。
+  const onMove = (ev: PointerEvent) => {
     if (dir === 'bottom') {
       setter(Math.min(bottomMax, Math.max(min, initial + (startY - ev.clientY))));
     } else if (dir === 'right') {
@@ -1324,7 +1551,7 @@ function startResize(
     }
   };
   const onUp = () => {
-    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('pointermove', onMove);
     window.removeEventListener('mouseup', onUp);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
@@ -1332,7 +1559,7 @@ function startResize(
     document.body.classList.remove('bc-resizing-ns');
     document.body.classList.remove('bc-resizing-col');
   };
-  window.addEventListener('mousemove', onMove);
+  window.addEventListener('pointermove', onMove);
   window.addEventListener('mouseup', onUp);
   /**
    * v0.4.7：收尾要"多路兜底"。

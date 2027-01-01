@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.7 · 定位助手在 relative / sticky 下"偏移量"要真的显示出来
 //
 // 用户原话：`「position: relative; 的时候定位助手里面的偏移量全部不显示了」`

@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { usePresence } from '@lib/motion';
+import { usePanelLayout } from '@lib/panelLayout';
+import { useShellLayout } from '@lib/shellMode';
+import { PanelRailSlot, RailPortal } from '@lib/panelRail';
 import { useScene, findNode } from '@store/sceneStore';
 import type { ElementType } from '@lib/types';
 import { exportHTML } from '@lib/exporter';
@@ -8,7 +13,7 @@ import { Collapse } from './Collapse';
 import { getPluginElements } from '@lib/pluginHost';
 import { TABLE_STYLE_PRESETS, applyTableStylePreset } from '@lib/tablePresets';
 import { uniqueTableClassName } from '@lib/tableOps';
-import { HOVER_OPEN_MS } from '@lib/hoverPop';
+
 import { appAlert } from '@lib/appConfirm';
 import { Icon } from './Icon';
 
@@ -137,16 +142,79 @@ export function ElementPanel() {
   const [tab, setTab] = useState<'element' | 'templates' | 'assets'>(() => {
     try { return (localStorage.getItem('bc-elem-tab') as any) || 'element'; } catch { return 'element'; }
   });
+  /**
+   * v0.4.7 第 13 批（用户确认口径）：底部布局改成「左侧统一按钮列 + 右侧纯内容」。
+   * 左列 = 三个页签 + **当前板块的操作按钮**（元素：展示模式 / 同级继承；
+   * 模板：搜索 / 收藏；素材：多选 / 导入）。子面板把这些按钮 portal 进 `.elem-rail-actions`，
+   * 所以按钮只有一个实例，状态与事件都不变（见 lib/panelRail.ts）。
+   */
+  const [panelLayout] = usePanelLayout();
+  const isBottom = panelLayout === 'bottom';
+  /**
+   * v0.4.7 第 17 批（用户：「手机端的左侧菜单是重灾区…把左侧三个按钮全部放到下方」）：
+   * 竖屏里这三个按钮是**一条横排的切换栏**（贴在面板下方/上方，见 lib/portraitPrefs 的 panelSide），
+   * 不再是 58px 竖条 —— 那条竖条既占内容宽、又让"目标"被压成竖排。
+   * 所以"竖排页签"只在**宽屏 + 底部布局**成立：`tabsVertical` 决定指示条方向与图标尺寸。
+   */
+  const shell = useShellLayout();
+  const tabsVertical = isBottom && shell.layout !== 'stack';
+  const [railActionsEl, setRailActionsEl] = useState<HTMLElement | null>(null);
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [busy, setBusy] = useState(false);
   // hover 元素讲解卡：1s 延迟缓入
   const [tip, setTip] = useState<{ def: ElementDef; x: number; y: number; below: boolean } | null>(null);
   const hoverTimer = useRef<number>(0);
+  /** v0.4.7 第 14 批：关掉的宽限 + 出场动画（与素材信息卡同一类卡片、同一套节奏） */
+  const hoverCloseTimer = useRef<number>(0);
+  const tipPresence = usePresence(Boolean(tip));
+  const tipLastRef = useRef<typeof tip>(null);
+  if (tip) tipLastRef.current = tip;
+  const tipView = tip ?? tipLastRef.current;
   const clearHoverTimer = () => {
     if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = 0; }
   };
+  const clearHoverClose = () => {
+    if (hoverCloseTimer.current) { clearTimeout(hoverCloseTimer.current); hoverCloseTimer.current = 0; }
+  };
+
+  /**
+   * 悬停讲解卡。
+   * 用户要求：「已经触发了一个卡片，再次移到别的卡片上也要对应显示那个卡片的信息；
+   * 快速移动如果只差一点点就不显示 → 阈值放宽」。
+   * v0.4.7 第 19 批（用户真机反馈）：「鼠标应该放在插入元素的这个按钮上 0.5 秒后才显示那个提示，
+   * 现在是放上去就显示了」→ 首次出现的延迟改回 **500ms**（第 14 批为了"顺手"压到 260ms，
+   * 但真机上鼠标扫过一排按钮会一直弹卡，反而更烦）。
+   * 卡已经开着时移到别的按钮上：**立即**换内容（这是第 14 批明确要的手感，保留）。
+   */
+  const showElemTip = (def: ElementDef, el: HTMLElement) => {
+    clearHoverClose();
+    clearHoverTimer();
+    const open = (d: ElementDef) => {
+      const r = el.getBoundingClientRect();
+      setTip({
+        def: d,
+        x: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - 288)),
+        y: r.top,
+        below: r.top < 190
+      });
+    };
+    if (tipView) { open(def); return; }
+    hoverTimer.current = window.setTimeout(() => open(def), 500);
+  };
+  const hideElemTip = () => {
+    clearHoverTimer();
+    clearHoverClose();
+    hoverCloseTimer.current = window.setTimeout(() => setTip(null), 180);
+  };
+
+  /** v0.4.7 第 14 批：板块切换方向（和右侧 Inspector 同一套"旧内容先走、新内容晚 80ms"） */
+  const [tabDir, setTabDir] = useState<1 | -1>(1);
+  const TAB_SEQ = ['element', 'templates', 'assets'] as const;
 
   const changeTab = (nextTab: 'element' | 'templates' | 'assets') => {
+    if (nextTab !== tab) {
+      setTabDir(TAB_SEQ.indexOf(nextTab) > TAB_SEQ.indexOf(tab) ? 1 : -1);
+    }
     setTab(nextTab);
     try { localStorage.setItem('bc-elem-tab', nextTab); } catch {}
   };
@@ -246,25 +314,73 @@ export function ElementPanel() {
     : '画布根（最外层）';
 
   return (
-    <div className={"panel element-panel" + (tab === 'templates' ? ' tpl-mode' : '')}>
-      <div className="inspector-tabs">
-        <button
-          className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
-          onClick={() => changeTab('element')}
-          title="可插入的 HTML 元素"
-        >元素</button>
-        <button
-          className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
-          onClick={() => changeTab('templates')}
-          title="预设组件模板库"
-        >模板</button>
-        {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
-        <button
-          className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
-          onClick={() => changeTab('assets')}
-          title="素材库：工程里用过的图片、视频、音频"
-        >素材</button>
+    <div
+      className={"panel element-panel"
+        + (tab === 'templates' ? ' tpl-mode' : '')
+        + (isBottom ? ' is-bottom' : ' is-left')}
+    >
+      {/*
+        v0.4.7 第 16 批（用户重规划底部/左侧布局）：底部布局 = **最左**三个大页签（竖排、永不滚动）
+        + 右侧内容列顶部一条**常驻胶囊操作条**（目标信息 + 本区操作按钮都在里面），内容在下面自己滚，
+        按钮再也不会被滚出视野；左侧布局 = 页签横排在上、操作按钮紧接其下一行（可换行、不做胶囊），
+        内容在下方随面板滚动。两种布局共用同一份 DOM，差别只在 CSS 的排布方向。
+        第 15 批那版是「132px 竖列里塞页签 + 操作按钮」，又窄又挤、还吃掉了右侧内容宽度。
+      */}
+      <div className="elem-tabs">
+        <div className="inspector-tabs">
+          {/* v0.4.7 第 14 批（用户："左侧菜单顶部三个板块的切换按钮也要有类似右侧菜单的切换动画"）：
+              和 Inspector 同一条滑动指示条；底部布局里页签是竖排的，所以按 Y 滑。 */}
+          <span
+            className="elem-tab-ind"
+            aria-hidden="true"
+            data-vertical={tabsVertical ? '1' : undefined}
+            style={tabsVertical
+              ? { height: '33.333%', transform: `translateY(${TAB_SEQ.indexOf(tab) * 100}%)` }
+              : { width: '33.333%', transform: `translateX(${TAB_SEQ.indexOf(tab) * 100}%)` }}
+          />
+          <button
+            className={"inspector-tab" + (tab === 'element' ? ' active' : '')}
+            onClick={() => changeTab('element')}
+            title="可插入的 HTML 元素"
+          >
+            <Icon name="grid" size={tabsVertical ? 17 : 14} /><span>元素</span>
+          </button>
+          <button
+            className={"inspector-tab" + (tab === 'templates' ? ' active' : '')}
+            onClick={() => changeTab('templates')}
+            title="预设组件模板库"
+          >
+            <Icon name="layers" size={tabsVertical ? 17 : 14} /><span>模板</span>
+          </button>
+          {/* v0.4.5：素材库 —— 工程里用过的图片/视频/音频，点一下就插到画布 */}
+          <button
+            className={"inspector-tab" + (tab === 'assets' ? ' active' : '')}
+            onClick={() => changeTab('assets')}
+            title="素材库：工程里用过的图片、视频、音频"
+          >
+            <Icon name="image" size={tabsVertical ? 17 : 14} /><span>素材</span>
+          </button>
+        </div>
       </div>
+
+      <div className="elem-col">
+        {/*
+          操作条：底部布局 = 常驻浮条（内容在它下面滚，永不滚出视野）；左侧布局 = 普通一行按钮。
+          子面板（元素 / 模板 / 素材）把各自的操作按钮 RailPortal 到这里 —— 全程序只有一份实例。
+          「目标」也在这一条里，改成胶囊（用户："这么长一个横条，右侧其实很多区域都是空的"）。
+        */}
+        <div className="elem-actionbar" ref={setRailActionsEl}>
+          {tab === 'element' && (
+            <span className="elem-pill-target" title="当前选中的元素（新建元素会放进它里面）">
+              <Icon name="pin" size={12} />
+              <span className="elem-pill-label">目标</span>
+              <b>{targetLabel}</b>
+            </span>
+          )}
+        </div>
+
+        {/* 子面板把"本区操作按钮"portal 到上面那条操作条（单实例，状态不变） */}
+        <PanelRailSlot.Provider value={railActionsEl}>
 
       {/*
         v0.4.5 第十六批（用户反馈「下方元素插入栏没有切换板块的动画」）：
@@ -272,14 +388,11 @@ export function ElementPanel() {
         现在外面套一层 `.elem-tab-anim` 并用 `key={tab}` 强制重建，
         每次切换都会播一次进场动画（与右侧属性面板的 `.insp-tab-anim` 用同一套 bcSwapIn）。
       */}
-      <div className="elem-tab-anim" key={tab}>
+      <div className="elem-tab-anim" key={tab} data-dir={tabDir > 0 ? 'right' : 'left'}>
       {tab === 'element' && (
         <div className="elem-main-wrap">
-          <div className="elem-top-bar">
-            <div className="elem-target-hint">
-              <span><Icon name="pin" size={13} /> 目标:</span>
-              <b>{targetLabel}</b>
-            </div>
+          {/* 元素区的操作按钮（展示模式 / 同级继承 / 帮助）—— 它们最终都落在上面的操作条里 */}
+          <RailPortal>
             <div className="elem-inherit-wrap">
               <button
                 className="elem-mode-btn"
@@ -302,7 +415,7 @@ export function ElementPanel() {
                 content={'开启（推荐）：在已有子元素的容器内插入同类型子元素时，新元素自动套用同级已有的选择器与样式。\n\n关闭：新插入的元素保持默认纯净样式。\n\n画布最外层不受影响，永远独立新建。'}
               />
             </div>
-          </div>
+          </RailPortal>
           <div className="element-body">
             {GROUPS.map((g) => (
               <div key={g.title} className="element-group">
@@ -316,23 +429,8 @@ export function ElementPanel() {
                         key={it.type}
                         className={"element-btn" + (showTag ? " has-tag" : "")}
                         onClick={() => insertElement(it.type)}
-                        onMouseEnter={(e) => {
-                          clearHoverTimer();
-                          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          const vw = window.innerWidth;
-                          hoverTimer.current = window.setTimeout(() => {
-                            setTip({
-                              def: it,
-                              x: Math.min(Math.max(8, r.left), Math.max(8, vw - 288)),
-                              y: r.top,
-                              below: r.top < 190
-                            });
-                          }, HOVER_OPEN_MS); // 悬停 0.5 秒（统一走 lib/hoverPop，与「?」气泡一致）
-                        }}
-                        onMouseLeave={() => {
-                          clearHoverTimer();
-                          setTip(null);
-                        }}
+                        onMouseEnter={(e) => showElemTip(it, e.currentTarget as HTMLElement)}
+                        onMouseLeave={hideElemTip}
                       >
                         <span className="elem-btn-name">{text}</span>
                         {showTag && <span className="elem-btn-tag">&lt;{it.help.tag}&gt;</span>}
@@ -347,15 +445,8 @@ export function ElementPanel() {
                         key={it.type}
                         className="element-btn has-tag"
                         onClick={() => insertElement(it.type as ElementType)}
-                        onMouseEnter={(e) => {
-                          clearHoverTimer();
-                          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          const vw = window.innerWidth;
-                          hoverTimer.current = window.setTimeout(() => {
-                            setTip({ def: it as any, x: Math.min(Math.max(8, r.left), Math.max(8, vw - 288)), y: r.top, below: r.top < 190 });
-                          }, HOVER_OPEN_MS); // 悬停 0.5 秒（同上，统一走 lib/hoverPop）
-                        }}
-                        onMouseLeave={() => { clearHoverTimer(); setTip(null); }}
+                        onMouseEnter={(e) => showElemTip(it as unknown as ElementDef, e.currentTarget as HTMLElement)}
+                        onMouseLeave={hideElemTip}
                       >
                         <span className="elem-btn-name">{it.label}</span>
                         <span className="elem-btn-tag">&lt;{it.help.tag}&gt;</span>
@@ -369,18 +460,23 @@ export function ElementPanel() {
         </div>
       )}
 
-      {/* hover 元素讲解卡（fixed，不挤布局；离开按钮即消失） */}
-      {tab === 'element' && tip && (
+      {/* hover 元素讲解卡（fixed，不挤布局）—— v0.4.7 第 14 批与素材信息卡统一成同一类卡片。
+          ⚠ 第 19 批：**不能再挂 `.bc-mx-pop`** —— 那套关键帧动的是 transform（scale + 位移），
+          会把这里内联的 `translateY(-100%)`（"卡片挂在鼠标上方"）在动画期间覆盖掉，
+          于是卡片先画在下面、动画结束又跳回上面 = 用户说的"闪一下到别的位置、有点瞬移"。
+          现在进出场走 `.ele-tip` 自己的**只动 opacity** 的规则（见 09 号分片）。 */}
+      {tab === 'element' && tipPresence.mounted && tipView && (
         <div
-          className="ele-tip"
+          className="ele-tip bc-info-card"
+          data-state={tipPresence.state}
           style={{
-            left: tip.x,
-            ...(tip.below ? { top: tip.y + 34 } : { top: tip.y, transform: 'translateY(-100%)' })
+            left: tipView.x,
+            ...(tipView.below ? { top: tipView.y + 34 } : { top: tipView.y, transform: 'translateY(-100%)' })
           }}
         >
-          <div className="ele-tip-tag">&lt;{tip.def.help.tag}&gt; · {tip.def.label}</div>
-          <div className="ele-tip-row"><b>作用</b>{tip.def.help.what}</div>
-          <div className="ele-tip-row"><b>放哪</b>{tip.def.help.where}</div>
+          <div className="ele-tip-tag bc-info-card-title">&lt;{tipView.def.help.tag}&gt; · {tipView.def.label}</div>
+          <div className="ele-tip-row bc-info-card-row"><b>作用</b>{tipView.def.help.what}</div>
+          <div className="ele-tip-row bc-info-card-row"><b>放哪</b>{tipView.def.help.where}</div>
         </div>
       )}
 
@@ -396,6 +492,8 @@ export function ElementPanel() {
 
       {/* v0.4.5：素材库 */}
       {tab === 'assets' && <AssetGallery />}
+      </div>
+      </PanelRailSlot.Provider>
       </div>
     </div>
   );
@@ -479,30 +577,36 @@ function TemplateLibrary(props: {
           模板库
           <span className="group-sub">{scan ? `共 ${total} 个` : '扫描中…'}</span>
         </div>
-        <button
-          className={"tpl-pocket-btn" + (pocketExpanded ? " active" : "")}
-          onClick={togglePocket}
-          title={pocketExpanded ? "收拢面板（恢复默认尺寸）" : "撑开口袋：展开面板，一次浏览全部模板"}
-        >
-          {pocketExpanded
-            ? <><Icon name="package" size={13} /> 收拢口袋</>
-            : <><Icon name="package" size={13} /> 撑开口袋</>}
-        </button>
-      </div>
-      <div className="tpl-search-row">
-        <input
-          className="tpl-search-input"
-          placeholder="搜索模板名称/描述/资源包/分类…"
-          value={search}
-          spellCheck={false}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {search !== '' && (
-          <button className="tpl-search-clear" title="清空搜索" onClick={() => setSearch('')}>
-            <Icon name="close" size={12} />
+        {/* 底部布局：搜索与"撑开口袋"都归左列的本区操作 */}
+        <RailPortal>
+          <button
+            className={"tpl-pocket-btn" + (pocketExpanded ? " active" : "")}
+            onClick={togglePocket}
+            title={pocketExpanded ? "收拢面板（恢复默认尺寸）" : "撑开口袋：展开面板，一次浏览全部模板"}
+          >
+            {pocketExpanded
+              ? <><Icon name="package" size={13} /> 收拢口袋</>
+              : <><Icon name="package" size={13} /> 撑开口袋</>}
           </button>
-        )}
+        </RailPortal>
       </div>
+      <RailPortal>
+        <div className="tpl-search-row">
+          <input
+            className="tpl-search-input"
+            placeholder="搜索模板…"
+            title="按模板名称 / 描述 / 资源包 / 分类搜索"
+            value={search}
+            spellCheck={false}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search !== '' && (
+            <button className="tpl-search-clear" title="清空搜索" onClick={() => setSearch('')}>
+              <Icon name="close" size={12} />
+            </button>
+          )}
+        </div>
+      </RailPortal>
       {!scan && <div className="hint">正在扫描扩展目录…</div>}
       {scan && scan.resources.length === 0 && (
         <div className="hint">
@@ -647,18 +751,50 @@ function TemplateCard(props: {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  /** 进退场（Portal 到 body 后由 .bc-mx-pop + data-state 驱动，不再条件渲染） */
+  const tplMenuPresence = usePresence(Boolean(menu));
+  const tplMenuLast = useRef<{ x: number; y: number } | null>(null);
+  if (menu) tplMenuLast.current = menu;
+  const tplMenuView = menu ?? tplMenuLast.current;
+  const tplMenuRef = useRef<HTMLDivElement | null>(null);
+  /** 挂载后按真实尺寸夹进视口（不写死宽高，菜单文案变长也不会溢出） */
+  const [tplMenuFix, setTplMenuFix] = useState<{ x: number; y: number } | null>(null);
 
-  // 关闭右键菜单：点别处 / 滚轮 / Esc
+  useLayoutEffect(() => {
+    if (!tplMenuPresence.mounted) { setTplMenuFix(null); return; }
+    const el = tplMenuRef.current;
+    const src = tplMenuLast.current;
+    if (!el || !src) return;
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    const x = Math.max(pad, Math.min(src.x, window.innerWidth - r.width - pad));
+    const y = Math.max(pad, Math.min(src.y, window.innerHeight - r.height - pad));
+    setTplMenuFix((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  }, [tplMenuPresence.mounted]);
+
+  // 关闭右键菜单：点别处 / 滚动 / Esc
+  // ⚠ 滚动关闭必须带"刚打开 250ms 内不关"的宽限：菜单是 Portal 到 body 的 fixed 元素，
+  //    插入瞬间会让底下的滚动容器触发一次**滚动锚定**（scroll 事件），
+  //    不留宽限的话菜单刚开就被自己关掉（表现为"右键没反应"）。
   useEffect(() => {
     if (!menu) return;
-    const close = () => setMenu(null);
+    const t0 = Date.now();
+    const close = (e?: Event) => {
+      if (e && tplMenuRef.current?.contains(e.target as Node)) return;
+      setMenu(null);
+    };
+    const onScroll = (e: Event) => {
+      if (Date.now() - t0 < 250) return;
+      if (tplMenuRef.current?.contains(e.target as Node)) return;
+      setMenu(null);
+    };
     window.addEventListener('click', close);
-    window.addEventListener('scroll', close, true);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('scroll', onScroll, true);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('click', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [menu]);
@@ -754,15 +890,31 @@ function TemplateCard(props: {
       </div>
       <div className="tpl-card-name">{tpl.name}</div>
       <div className="tpl-card-desc">{tpl.description || '点击插入画布'}</div>
-      {menu && (
-        <div className="tpl-context-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+      {/*
+        模板卡的右键菜单（v0.4.7 第 13 批 · 全量 UI 审计）：
+        以前它直接渲染在卡片里、left/top 用光标坐标 —— 三个后果：
+          ① 卡片在滚动容器里，fixed 会退化成"相对容器"，滚一下菜单就跟着跑；
+          ② 没做边界夹取，在屏幕右/下边缘右键会把菜单顶出视口；
+          ③ 只有进场没有退场（`{menu && …}` 一关就"啪一下没了"）。
+        改成 Portal 到 body + 挂载后按真实尺寸夹取 + 统一 .bc-mx-pop 进退场。
+      */}
+      {tplMenuPresence.mounted && tplMenuView && createPortal(
+        <div
+          ref={tplMenuRef}
+          className="tpl-context-menu bc-mx-pop"
+          data-state={tplMenuPresence.state}
+          style={{ left: (tplMenuFix ?? tplMenuView).x, top: (tplMenuFix ?? tplMenuView).y }}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <button onClick={() => { onPreview(); setMenu(null); }}>
             <span className="tpl-ctx-icon"><Icon name="zoomIn" size={13} /></span> 预览模板
           </button>
           <button onClick={() => { if (!disabled) onInsert(); setMenu(null); }}>
             <span className="tpl-ctx-icon"><Icon name="plus" size={13} /></span> 插入到画布
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

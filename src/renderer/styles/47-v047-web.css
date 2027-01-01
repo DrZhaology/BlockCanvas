@@ -1,0 +1,290 @@
+/* ============================================================================
+   v0.4.7 · 网页版外壳（菜单弹层 + 网页版数据面板）
+   ----------------------------------------------------------------------------
+   历史：第 5 批曾经额外画过一条 `.web-menubar`（品牌 + 菜单），结果网页版顶部
+   出现两行 —— 用户原话「还多增的一条，看桌面版的重做，要求一模一样」。
+   第 6 批改成**没有独立菜单条**：菜单直接并入桌面版那条 `.bc-titlebar`
+   （见 components/TitleBar.tsx），这里只保留"网页版弹层"和"网页版数据面板"的样子。
+   ========================================================================== */
+
+/* ── 网页版菜单弹层（桌面端走原生菜单，不渲染这个） ───────────────────────── */
+@keyframes webMenuPop {
+  from { opacity: 0; transform: translateY(-4px) scale(.99); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.web-menu-pop {
+  position: fixed;
+  z-index: 9995;
+  /* 宽度按"最长的标签 + 最长的快捷键"留够：原生菜单会自适应，DOM 菜单只能给个下限，
+     给窄了「底部布局（元素面板在下方）」+「Ctrl+Shift+S」这种组合会换行。 */
+  min-width: 268px;
+  padding: 6px;
+  border-radius: var(--r-3, 14px);
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--bg-panel, #ffffff);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08);
+}
+/*
+  条目 = 左标签 + 右快捷键（v0.4.7 第 13 批）。
+  为什么用 flex 而不是绝对定位：没有 keys 的条目（分隔后的少数几条）必须
+  **不占位**——绝对定位会留下一条看得见的空列，和桌面端原生菜单对不上。
+*/
+.web-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  min-height: 31px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-2, 10px);
+  background: transparent;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.web-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-menu-keys {
+  flex: 0 0 auto;
+  /* 右侧对齐靠 margin-left:auto，条目之间不需要占位元素 */
+  margin-left: auto;
+  padding-left: 4px;
+  color: var(--text-muted, #64748b);
+  /* 等宽感：快捷键是一串按键，等宽字体让 Ctrl+Shift+S 与 Ctrl+S 的宽度差看起来是"字"的差，
+     而不是比例字体那种随机的松紧（和桌面端原生菜单观感一致） */
+  font-family: 'Cascadia Mono', 'Consolas', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.web-menu-item:hover,
+/* v0.4.7 第 14 批：键盘 ↑/↓ 走查时的高亮（自绘菜单后桌面端也走这套） */
+.web-menu-item.is-active { background: var(--hover-accent, rgba(30, 136, 229, .10)); }
+/* 弹层本身收键盘焦点（↑/↓ 在条目间走），不要画焦点环 */
+.web-menu-pop:focus { outline: none; }
+/* 置灰项：网页版做不到的条目（鼠标悬停看 title 里的原因），点了也不动 */
+.web-menu-item.is-disabled {
+  color: var(--text-muted, #94a3b8);
+  cursor: default;
+}
+.web-menu-item.is-disabled:hover { background: transparent; }
+.web-menu-item.is-disabled .web-menu-keys { opacity: .75; }
+.web-menu-sep { height: 1px; margin: 5px 8px; background: var(--border, #e5e7eb); }
+/* v0.4.8「功能」菜单：两个小节（页面功能 / 高级功能）+ 无可进入入口时的灰字提示 */
+.web-menu-heading {
+  padding: 5px 12px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--text-muted, #64748b);
+  user-select: none;
+}
+.web-menu-note {
+  padding: 4px 12px 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted, #94a3b8);
+  cursor: default;
+}
+
+html[data-bc-dark] .web-menu-pop { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .web-menu-item { color: #e8edf6; }
+html[data-bc-dark] .web-menu-keys { color: #9b9da3; }
+html[data-bc-dark] .web-menu-item.is-disabled { color: #6f7787; }
+html[data-bc-dark] .web-menu-sep { background: #2a3444; }
+html[data-bc-dark] .web-menu-heading,
+html[data-bc-dark] .web-menu-note { color: #8792a5; }
+
+/* ── 网页版数据面板（设置页里那一节） ─────────────────────────────────────── */
+.webdata-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.webdata-stat {
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-panel, #fff);
+}
+.webdata-stat b {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  line-height: 1.3;
+}
+.webdata-stat span { font-size: 11.5px; color: var(--text-muted, #64748b); }
+.webdata-danger {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 45%, var(--border, #ddd));
+}
+html[data-bc-dark] .webdata-stat { background: #1b2231; border-color: #2a3444; }
+html[data-bc-dark] .webdata-stat b { color: #e8edf6; }
+
+/* ============================================================================
+   v0.4.7 · 「嵌入第三方应用」大弹窗
+   ----------------------------------------------------------------------------
+   大弹窗（左侧设置 + 右侧实时预览 + 底部预设/说明），进出场复用统一动效类
+   `.bc-mx-scrim` / `.bc-mx-dialog`（见 52 号分片），这里只管布局与长相。
+   ========================================================================== */
+.embed-dlg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 9300;
+  background: rgba(12, 18, 28, 0.42);
+  backdrop-filter: blur(2px);
+}
+.embed-dlg {
+  position: fixed;
+  z-index: 9310;
+  /* v0.4.7 第 5 轮：不要再用 left/top:50% + translate(-50%,-50%) 来居中。
+     统一动效 `.bc-mx-dialog` 的进场/出场关键帧会改 transform（translateY / scale），
+     一旦盖在 translate(-50%,-50%) 上，动画期间就没有居中偏移 —— 弹窗先画在
+     右下角、动画结束再跳到正中（用户报的"先出现在右下角然后闪到正中间"）。
+     改用 inset:0 + margin:auto 居中，完全不碰 transform，动画怎么改都稳。 */
+  inset: 0;
+  margin: auto;
+  width: min(1280px, 95vw);
+  height: min(880px, 92vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel, #fff);
+  border: 1px solid var(--border, #e3e8ef);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(8, 12, 20, 0.28), 0 4px 12px rgba(8, 12, 20, 0.1);
+  overflow: hidden;
+}
+.embed-dlg-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border, #eef2f7);
+  background: var(--bg-panel, #fff);
+}
+.embed-dlg-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+.embed-dlg-x {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.embed-dlg-x:hover { background: var(--hover, rgba(15, 23, 42, .06)); color: var(--text); }
+.embed-dlg-nodoc { flex: 1; display: grid; place-items: center; color: var(--text-muted); font-size: 13px; }
+.embed-dlg-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.embed-dlg-form { min-height: 0; overflow-y: auto; padding: 14px 16px 18px; border-right: 1px solid var(--border, #eef2f7); }
+.embed-dlg-tabs { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--border, #e6ecf3); border-radius: 10px; background: var(--panel-tint, #f7f9fc); margin-bottom: 12px; }
+.embed-tab { flex: 1 1 auto; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.embed-tab:hover { color: var(--text); }
+.embed-tab.is-on { background: var(--bg-panel, #fff); color: var(--accent, #1e88e5); font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+.embed-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.embed-preset {
+  display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 9px 11px; border: 1px solid var(--border, #e3e8ef); border-radius: 10px;
+  background: var(--bg-panel, #fff); cursor: pointer; font: inherit;
+}
+.embed-preset b { font-size: 12.5px; color: var(--text); }
+.embed-preset span { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; }
+.embed-preset:hover { border-color: color-mix(in srgb, var(--accent, #1e88e5) 45%, var(--border, #e3e8ef)); }
+.embed-preset.is-on { border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #1e88e5) 16%, transparent); }
+.embed-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; min-width: 0; }
+.embed-field > span { font-size: 12px; color: var(--text-muted); }
+.embed-field input[type='url'], .embed-field input[type='text'], .embed-field input:not([type]), .embed-field input[type='number'], .embed-field select, .embed-field textarea {
+  width: 100%; min-width: 0; box-sizing: border-box;
+  min-height: 32px; padding: 0 10px;
+  border: 1px solid var(--border, #d9dfe7); border-radius: 9px;
+  background: var(--bg-panel, #fff); color: var(--text); font: inherit; font-size: 12.5px;
+}
+.embed-field select { height: 32px; }
+.embed-field textarea { padding: 8px 10px; line-height: 1.5; resize: vertical; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 11.5px; }
+.embed-field input:focus, .embed-field select:focus, .embed-field textarea:focus { outline: none; border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #1e88e5) 14%, transparent); }
+.embed-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.embed-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 12px; color: var(--text); }
+.embed-checks label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.embed-file-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.embed-file-hint { font-size: 11.5px; color: var(--text-muted); }
+.embed-note { margin: 2px 0 10px; padding: 8px 10px; border-radius: 9px; background: var(--panel-tint, #f7f9fc); border: 1px solid var(--border, #eef2f7); }
+.embed-note p { margin: 0 0 4px; font-size: 11.5px; line-height: 1.55; color: var(--text-muted); }
+.embed-note p:last-child { margin-bottom: 0; }
+.embed-note p.is-warn { color: #b45309; }
+.embed-dlg-preview { min-height: 0; display: flex; flex-direction: column; background: var(--panel-tint, #f7f9fc); }
+.embed-preview-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.embed-preview-hint { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.embed-preview-stage { flex: 1 1 auto; min-height: 0; margin: 0 14px 14px; border-radius: 12px; overflow: hidden; background: #fff; border: 1px solid var(--border, #e3e8ef); }
+.embed-preview-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
+.embed-preview-empty { height: 100%; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--text-muted); font-size: 12.5px; }
+.embed-dlg-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border, #eef2f7); background: var(--bg-panel, #fff); }
+.embed-foot-note { font-size: 11px; color: var(--text-muted); max-width: 62%; line-height: 1.45; }
+.embed-foot-fill { flex: 1 1 auto; }
+.embed-dlg-foot .btn-mini { height: 32px; padding: 0 14px; border-radius: 9px; }
+.embed-dlg-foot .btn-mini.is-primary { background: var(--accent, #1e88e5); border-color: var(--accent, #1e88e5); color: #fff; }
+.embed-dlg-foot .btn-mini.is-primary:disabled { opacity: .5; cursor: default; }
+html[data-bc-dark] .embed-dlg { background: #161e2c; border-color: #263244; }
+html[data-bc-dark] .embed-dlg-head, html[data-bc-dark] .embed-dlg-foot { background: #161e2c; border-color: #263244; }
+html[data-bc-dark] .embed-dlg-form { border-color: #263244; }
+html[data-bc-dark] .embed-dlg-preview { background: #121a28; }
+html[data-bc-dark] .embed-field input, html[data-bc-dark] .embed-field select, html[data-bc-dark] .embed-field textarea,
+html[data-bc-dark] .embed-cat, html[data-bc-dark] .embed-plat,
+html[data-bc-dark] .embed-preset, html[data-bc-dark] .embed-tab.is-on { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
+
+/* ---------- v0.4.7 第 5 轮：分层平台目录（分类列表 / 平台列表 / 配置区） ---------- */
+.embed-cat-list { display: flex; flex-direction: column; gap: 8px; }
+.embed-cat {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 13px; text-align: left; border: 1px solid var(--border, #e3e8ef);
+  border-radius: 11px; background: var(--bg-panel, #fff); cursor: pointer; font: inherit;
+  transition: border-color .12s, background .12s;
+}
+.embed-cat:hover { border-color: color-mix(in srgb, var(--accent, #1e88e5) 45%, var(--border, #e3e8ef)); background: color-mix(in srgb, var(--accent, #1e88e5) 5%, var(--bg-panel, #fff)); }
+.embed-cat-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.embed-cat-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.embed-cat-desc { font-size: 11.5px; color: var(--text-muted); line-height: 1.4; }
+.embed-cat-count { flex: none; font-size: 11.5px; color: var(--accent, #1e88e5); white-space: nowrap; }
+
+.embed-crumb { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.embed-crumb-back { border: 0; background: transparent; color: var(--accent, #1e88e5); font: inherit; font-size: 12.5px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.embed-crumb-back:hover { background: color-mix(in srgb, var(--accent, #1e88e5) 12%, transparent); }
+.embed-crumb-cur { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.embed-plat-list { display: flex; flex-direction: column; gap: 8px; }
+.embed-plat {
+  display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--border, #e3e8ef); border-radius: 10px;
+  background: var(--bg-panel, #fff); cursor: pointer; font: inherit;
+  transition: border-color .12s;
+}
+.embed-plat b { font-size: 12.5px; color: var(--text); }
+.embed-plat span { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; }
+.embed-plat:hover { border-color: color-mix(in srgb, var(--accent, #1e88e5) 45%, var(--border, #e3e8ef)); }
+.embed-plat.is-on { border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #1e88e5) 16%, transparent); }
+
+.embed-plat-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 12px; }
+.embed-field-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.embed-req { color: #dc2626; font-weight: 700; }
+.embed-adv-sec { margin: 14px 0 10px; padding-top: 12px; border-top: 1px dashed var(--border, #e6ecf3); font-size: 12.5px; font-weight: 600; color: var(--text); }
+.embed-preview-foot { flex: 0 0 auto; padding: 0 14px 12px; font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+@media (max-width: 900px) {
+  .embed-dlg { height: min(860px, 94vh); }
+  .embed-dlg-body { grid-template-columns: 1fr; }
+  .embed-dlg-form { border-right: 0; }
+  .embed-dlg-preview { display: none; }
+}

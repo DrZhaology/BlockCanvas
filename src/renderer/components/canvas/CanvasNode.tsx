@@ -11,7 +11,9 @@ import { useShowBr } from '@lib/showBr';
 import { useVideoCodecGate, CodecBlockedNotice } from './videoCodecGate';
 import { Icon } from '../Icon';
 import { toRenderableSrc } from './mediaSrc';
-import { buildMediaPlayProps } from './mediaPlayProps';
+import { buildMediaPlayProps, shouldMountVideo, VideoPosterPlaceholder } from './mediaPlayProps';
+import { EmbedSlot } from './EmbedSlot';
+import { useAssetSrc, useResolvedAssetRefs } from '@lib/webAssets';
 import { useFixedLayer } from './fixedLayer';
 import { useTextTapMenu } from './useTextTapMenu';
 import type { TextMenuPayload } from '../CanvasTextMenu';
@@ -242,6 +244,17 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
       : 'inset 0 0 0 1.5px #ffffff';
   }
 
+  /**
+   * v0.4.7 第 8 批：元素背景图里的容器内引用。
+   *
+   * 网页端场景存的是 `bc-img://asset/<sha1>.<ext>`（与桌面端同构），可浏览器不认识这个
+   * scheme，`background-image: url(bc-img://…)` 只会发一个必然失败的请求。这里渲染前换成
+   * objectURL（解析中先换 data: 占位，不破排版也不发坏请求）。
+   */
+  const bgRaw = baseStyle.backgroundImage as string | undefined;
+  const bgResolved = useResolvedAssetRefs(bgRaw);
+  if (bgRaw && bgResolved) baseStyle.backgroundImage = bgResolved;
+
   /** 就地编辑时的"文字观感"：把元素生效的排版样式套到编辑框（含叠加层）上，
    *  让编辑框里的预览与画布一致 —— 字号 / 粗细 / 斜体 / 颜色直接生效；
    *  下划线 / 删除线由叠加层用"透明文字 + 显式 decoration-color"画出（textarea 自身不支持）。 */
@@ -266,10 +279,35 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
   const codecGate = useVideoCodecGate(node.type, node.attrs?.srcAbs, node.attrs?.src);
   const codecBlocked = codecGate.blocked;
 
+  /**
+   * v0.4.7 第 8 批：img / video / audio 的 src 若为容器内引用，网页端要换成 objectURL。
+   *
+   * 解析中返回 undefined —— 这三种元素此时**不挂 src**（`<img src="">` 会去请求当前页面，
+   * 比不挂还糟）。桌面端 assetSrc 原样返回引用，所以行为与以前完全一致。
+   */
+  const assetRenderSrc = useAssetSrc(
+    node.attrs?.src ? toRenderableSrc(node.attrs.src, node.attrs.srcAbs) : ''
+  );
+
   // 媒体元素（video / audio）的播放属性：细节全在 mediaPlayProps.tsx（带三条踩坑结论）
   const mediaProps = buildMediaPlayProps({ node, isSelected, codecBlocked, onSelect });
+  /**
+   * src 统一换成上面解析过的地址。
+   * ⚠ mediaProps 会被铺进 commonProps（对 img 也一样），而它内部的 src 是原样引用 ——
+   * 必须在**这里**覆盖掉，否则 `<img>` 拿到的还是网页端加载不了的 bc-img://…
+   * （v0.4.7 第 8 批踩到：画布上的图片 src 一直是 bc-img://，naturalWidth = 0）。
+   */
+  if (node.attrs?.src) {
+    (mediaProps as Record<string, unknown>).src = assetRenderSrc;
+  }
 
-  const commonProps = {
+  /**
+   * 「盒子」属性：只和"这个元素在画布上的身份"有关（选中 / 拖动 / 类名 / 表格跨度）。
+   * 单独抽出来是因为视频占位块也要用它 —— 但**绝不能带媒体播放属性**
+   * （src / controls / autoPlay 铺到 div 上既有 React 告警，也等于把"这里曾是媒体"
+   *   这条线索留给浏览器去猜；占位块的要点正是"一个媒体元素都没有"）。
+   */
+  const boxProps = {
     'data-bc-id': node.id,
     'data-bc-locked': node.locked ? '1' : '0',
     // v0.4.6：fixed 元素钉在「画布内浏览器视口」上（见 lib/fixedViewport.ts）
@@ -298,9 +336,10 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
           rowSpan: Math.max(1, Number(node.attrs?.rowspan) || 1)
         }
       : {}),
-    ...(node.type === 'th' && node.attrs?.scope ? { scope: node.attrs.scope } : {}),
-    ...mediaProps
+    ...(node.type === 'th' && node.attrs?.scope ? { scope: node.attrs.scope } : {})
   } as const;
+
+  const commonProps = { ...boxProps, ...mediaProps } as const;
 
   // 统一点击逻辑：Ctrl=多选切换；Alt=选中父级；否则选中自己；locked 不可选
   const handleClick = (e: React.MouseEvent) => {
@@ -319,7 +358,8 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
     if (node.type === 'img') {
       selfProps.alt = (node.attrs?.alt ?? '') || node.text || '';
       const rawSrc = node.attrs?.src;
-      if (rawSrc) selfProps.src = toRenderableSrc(rawSrc, node.attrs?.srcAbs);
+      // 容器内引用 → 已解析的地址；解析中先不挂 src（空 src 会请求当前页面）
+      if (rawSrc && assetRenderSrc) selfProps.src = assetRenderSrc;
       // v0.4.5 性能：4K 图按原分辨率解码，每张约 33MB RGBA —— 50 张就是 1.6GB。
       // lazy 让浏览器只解码视口附近的；async 让解码不阻塞主线程（滚动更顺）。
       selfProps.loading = 'lazy';
@@ -410,6 +450,18 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
    * ⚠ 位置很关键：`audio` **不在** `SELF_CLOSING_TAGS`（那里只有 img/input/hr/br），
    * 所以这个分支必须放在"容器型 return"之前，否则永远不会执行（第一版就踩了这个坑）。
    */
+  // v0.4.7：嵌入第三方应用（外壳见 canvas/EmbedSlot.tsx，见那里关于 pointer-events 的说明）
+  if (node.type === 'iframe') {
+    return (
+      <EmbedSlot
+        node={node}
+        style={baseStyle}
+        commonProps={commonProps as React.HTMLAttributes<HTMLElement> & { className?: string }}
+        onClick={handleClick}
+      />
+    );
+  }
+
   if (node.type === 'audio') {
     const showReal = isSelected && node.attrs?.controls !== '0';
     const userCls = (commonProps as { className?: string }).className;
@@ -420,15 +472,35 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
         style={baseStyle}
         onClick={handleClick}
       >
-        {showReal ? (
-          <audio
-            {...(mediaProps as Record<string, unknown>)}
-            style={{ display: 'block', width: '100%' }}
-          />
-        ) : (
-          <span className="bc-audio-ph" aria-hidden="true">♪ 音频</span>
-        )}
+        {/*
+          v0.4.7 第 14 批（用户："音频能播放，但是放着放着就从头开始了"）：
+          真正的 <audio> **永远挂着**，选中与否只切外壳外观。
+          以前是 `showReal ? <audio/> : <占位>` —— 选中别的元素时这个 <audio> 被卸载，
+          再点回来就是新元素、playback 从 0 开始，看起来就是"无故从头播"。
+          display:none 不会停止音频播放，所以未选中时用 CSS 藏起来即可。
+        */}
+        <audio
+          {...(mediaProps as Record<string, unknown>)}
+          className="bc-audio-real"
+          style={showReal ? { display: 'block', width: '100%' } : undefined}
+        />
+        {!showReal && <span className="bc-audio-ph" aria-hidden="true">♪ 音频</span>}
       </span>
+    );
+  }
+
+  /* 非选中视频不挂 <video>，只画静态占位（见 mediaPlayProps.tsx 的 shouldMountVideo）。
+     ⚠ 必须排在"容器型 return"和 codecBlocked 之前。 */
+  if (node.type === 'video' && !shouldMountVideo(node, isSelected)) {
+    return (
+      <VideoPosterPlaceholder
+        nodeId={node.id}
+        commonProps={boxProps}
+        className={(boxProps as { className?: string }).className}
+        style={baseStyle}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+      />
     );
   }
 
@@ -446,6 +518,7 @@ const CanvasNodeBody = React.memo(function CanvasNodeBody(props: CanvasNodeProps
         className={userCls}
         style={baseStyle}
         onClick={handleClick}
+        src={(node.attrs?.srcAbs || node.attrs?.src) || undefined}
       />
     );
   }

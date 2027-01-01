@@ -10,9 +10,9 @@
 //   2. **删除工程只删数据不动备份**（备份另有清理入口，用户可能想抢救）；
 //   3. **改名只改文件名，不改容器里的项目名** —— 项目名（标签页标题）与文件名是两件事；
 //   4. **会话写入要轻**：它每几秒就可能写一次，不能走工程那套重流程。
-import { app, ipcMain } from 'electron';
-import { join } from 'node:path';
-import { existsSync, unlinkSync, statSync, renameSync, readdirSync } from 'node:fs';
+import { ipcMain, nativeImage } from 'electron';
+import { join, dirname } from 'node:path';
+import { existsSync, unlinkSync, statSync, renameSync, readdirSync, writeFileSync } from 'node:fs';
 import {
   dataRoot, listProjects, listProjectBackups, saveProjectSnapshotFile, deleteProjectBackupFolder,
   forgetExternalProject, readAppConfig, registerExternalProject
@@ -20,9 +20,10 @@ import {
 import { readSession, writeSession } from '../session';
 import { readProject, writeProject, readManifestOnly } from '../projectFile';
 import * as projectFileApi from '../projectFile';
-import { collectSceneAssets, extractProjectAssets, listAssetCache, importAssetToCache } from '../assets';
-import { probeCodec, codecAdvice } from '../codecProbe';
-import { isAbsolutePathAny } from '../paths';
+import { extractProjectAssets, listAssetCache, importAssetToCache, deleteCachedAsset, assetCacheDir, inheritOriginalName, resolveCachedAsset } from '../assets';
+import { packProjectAssets } from '../projectPack';
+import { registerGlobalGeneratedFile, getGlobalAssetRecord } from '../globalAssets';
+import { registerAssetSources } from '../assetRegistry';
 import { showOpenDialog, showSaveDialog } from './context';
 import { emitLoad } from '../main';
 
@@ -65,31 +66,61 @@ export function registerProjectIpc(): void {
   ipcMain.handle('assets:list', () => listAssetCache());
 
   /**
-   * v0.4.6（R6-18）：媒体编码探测 —— 挂载 `<video>` **之前**先问一句"这个编码现在能解吗"。
-   *
-   * 为什么需要：Chromium 遇到不带的编码（HEVC / 杜比视界 / 10bit H.264）会打
-   * `ffmpeg_common.cc Unsupported pixel format: -1` 并白屏。那条日志来自**原生解码器**，
-   * JS 侧屏蔽不了 —— 唯一能"根治"的办法就是别让它有机会尝试：先读容器头，
-   * 确定解不了就根本不挂 <video>。
-   *
-   * 返回 result = 'unknown' 时（读不出来 / 不是 MP4/WebM）调用方应当**照常尝试播放**，
-   * 绝不能因为探测失败就误杀一个正常视频。
+   * v0.4.7 第 8 批：素材面板右键删除。
+   * 引用它的元素由渲染层先清空（可撤销），这里只负责把文件与缩略图从库里删掉。
    */
-  ipcMain.handle('media:probe-codec', (_evt, filePath: string) => {
+  ipcMain.handle('assets:delete', (_evt, name: string) => deleteCachedAsset(String(name ?? '')));
+
+  /**
+   * v0.4.7 第 9 批：把一张大图压小（嵌进工程前用）。
+   *
+   * 规则（用户口述）：
+   *   · 质量 85% 的 JPG；
+   *   · 若任一边 > 4000px，把**最长边**压到 4000px 以内并保持宽高比；
+   *   · 两条可同时触发，也可只触发前者。
+   * 用 Electron 的 nativeImage（编码走 Chromium 自带的编解码器），不引第三方库；
+   * 压缩结果作为**新素材**入库（`原hash-c85.jpg`），不动原文件 —— 用户还能反悔。
+   */
+  ipcMain.handle('assets:compress', (_evt, name: string, opts?: { quality?: number; maxSide?: number }) => {
+    const clean = String(name ?? '').replace(/^\/+/, '').trim();
+    if (!clean || clean.includes('..') || /[\\/]/.test(clean)) return { ok: false, error: '素材名不合法' };
+    const src = resolveCachedAsset(clean);
+    if (!src || !existsSync(src)) return { ok: false, error: '这个素材不在库里了' };
     try {
-      const raw = decodeURIComponent(String(filePath ?? '')).replace(/^bc-img:\/\/file\//i, '');
-      let p = raw;
-      if (!isAbsolutePathAny(p)) {
-        const clean = p.replace(/^\.?\/+/, '');
-        const cands = [join(dataRoot(), 'projects', clean), join(dataRoot(), clean), join(app.getAppPath(), clean)];
-        for (const c of cands) if (existsSync(c)) { p = c; break; }
-      }
-      const ext = (p.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
-      const r = probeCodec(p, ext);
-      return { ok: true, ...r, advice: r.result === 'unsupported' ? codecAdvice(r.codecs) : '' };
+      const before = statSync(src).size;
+      const img = nativeImage.createFromPath(src);
+      if (img.isEmpty()) return { ok: false, error: '这个文件不是图片，没法压缩' };
+      const q = Math.min(95, Math.max(40, Math.round(Number(opts?.quality) || 85)));
+      const maxSide = Math.max(320, Math.round(Number(opts?.maxSide) || 4000));
+      const s0 = img.getSize();
+      const ratio = Math.min(1, maxSide / Math.max(s0.width || 1, s0.height || 1));
+      const out = ratio < 1
+        ? img.resize({
+          width: Math.max(1, Math.round((s0.width || 1) * ratio)),
+          height: Math.max(1, Math.round((s0.height || 1) * ratio)),
+          quality: 'good'
+        })
+        : img;
+      const buf = out.toJPEG(q);
+      if (!buf || buf.length === 0) return { ok: false, error: '压缩失败（编码器没给出结果）' };
+      const outName = `${clean.replace(/\.[^.]+$/, '')}-c${q}.jpg`;
+      writeFileSync(join(assetCacheDir(), outName), buf);
+      registerGlobalGeneratedFile(join(assetCacheDir(), outName), getGlobalAssetRecord(clean)?.originalName || clean);
+      // v0.4.7 第 15 批：压缩副本继承原始文件名，卡片上不该突然变成哈希名
+      inheritOriginalName(clean, outName);
+      const s1 = out.getSize();
+      return {
+        ok: true,
+        name: outName,
+        bytes: buf.length,
+        before,
+        width: s1.width,
+        height: s1.height,
+        quality: q,
+        downscaled: ratio < 1
+      };
     } catch (e) {
-      // 探测本身失败永远不该阻塞播放
-      return { ok: false, result: 'unknown', codecs: [], advice: '', error: String(e) };
+      return { ok: false, error: String((e as Error)?.message ?? e) };
     }
   });
 
@@ -106,6 +137,19 @@ export function registerProjectIpc(): void {
     if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
     const items = res.filePaths.map((p) => importAssetToCache(p)).filter(Boolean);
     return { ok: true, items };
+  });
+
+  /**
+   * v0.4.7 第 21 批：把**已知路径**的文件收进素材库（不弹框）。
+   *
+   * 场景：首页背景 / 媒体属性选完文件后，以前直接把本机绝对路径写进偏好或元素，
+   * 换台机器、搬到网页端就全变空白（用户："背景壁纸还是无法加载"）。
+   * 现在选完先收进素材库 → 拿到 `bc-img://asset/<hash>.<ext>` 这种与机器无关的引用。
+   */
+  ipcMain.handle('assets:import-path', (_evt, filePath: string) => {
+    const item = importAssetToCache(String(filePath ?? ''));
+    if (!item) return { ok: false, error: '文件读不出来（可能已被移动或删除）' };
+    return { ok: true, item };
   });
 
   ipcMain.handle('project:salvage', (_evt, filePath: string) => projectFileApi.salvageProject(filePath));
@@ -180,20 +224,17 @@ export function registerProjectIpc(): void {
           };
         }
       } catch { /* 历史保存失败不影响工程保存 */ }
-
-      // v0.4.5：素材打包 —— 把场景里 bc-img://file/<本地路径> 引用的文件读进容器
-      // （assets/<sha1>.<ext>），并把引用改写成 bc-img://asset/<hash>.<ext>。
-      // 这样工程换机器/换目录打开也不会丢图。
       let sceneToSave = projectData.scene;
       let collectedAssets: { name: string; data: Buffer; mime?: string }[] = [];
       let missingAssets: string[] = [];
+      // v0.4.7 第 23 批收尾：素材打包拆到 projectPack.ts —— ref 模式只打包用户显式冻结的素材，
+      // 旧 / 普通工程仍走 collectSceneAssets 内嵌（行为不变）。
       try {
-        const collected = collectSceneAssets(projectData.scene);
-        sceneToSave = collected.scene;
-        collectedAssets = collected.assets;
-        missingAssets = collected.missing;
+        const packed = await packProjectAssets(projectData.scene, dirname(targetPath));
+        sceneToSave = packed.scene;
+        collectedAssets = packed.assets;
+        missingAssets = packed.missing;
       } catch { /* 收集失败就按原样保存，至少不丢工程 */ }
-
       // v2：写 ZIP 容器（manifest.json + scene.json + assets/），原子替换、自动继承 createdAt
       const w = writeProject(targetPath, {
         name: pName,
@@ -206,6 +247,13 @@ export function registerProjectIpc(): void {
         sections
       });
       if (!w.ok) return { ok: false, error: w.error || '写入工程文件失败' };
+      try {
+        const sc = projectData.scene as any;
+        if (sc?.assetMode === 'ref') {
+          const frozen = [...(sc.projectAssets ?? []), ...(sc.embeddedAssets ?? [])].filter((e: any) => e?.frozen);
+          if (frozen.length) registerAssetSources(frozen, { projectDir: dirname(targetPath), exportDir: String(sc.site?.lastExportDir || ''), projectPath: targetPath });
+        }
+      } catch { /* ignore */ }
       return {
         ok: true,
         path: targetPath,
@@ -217,7 +265,6 @@ export function registerProjectIpc(): void {
       return { ok: false, error: (e as Error).message };
     }
   });
-
   ipcMain.handle('project:open-file', async (_evt, customPath?: string) => {
     const loadId = 'open-' + Date.now().toString(36);
     try {
@@ -242,13 +289,24 @@ export function registerProjectIpc(): void {
       // v0.4.5：把容器里的 assets/ 解到缓存目录，`bc-img://asset/...` 才有东西可服务
       let extracted = 0;
       try {
-        const assetCount = (r.payload as unknown as { assets?: unknown[] }).assets?.length ?? 0;
-        extracted = extractProjectAssets(targetPath, r.payload, (done, total) => {
-          // 素材解包占 34% → 92% 这一段
-          const span = total > 0 ? done / total : 1;
-          emitLoad(loadId, `正在准备素材 ${done}/${total || assetCount}…`, 34 + span * 58);
-        });
+        const scOpen = (r.payload as { scene?: { assetMode?: string } }).scene;
+        if (scOpen?.assetMode !== 'ref') {
+          const assetCount = (r.payload as unknown as { assets?: unknown[] }).assets?.length ?? 0;
+          extracted = extractProjectAssets(targetPath, r.payload, (done, total) => {
+            // 素材解包占 34% → 92% 这一段
+            const span = total > 0 ? done / total : 1;
+            emitLoad(loadId, `正在准备素材 ${done}/${total || assetCount}…`, 34 + span * 58);
+          });
+        }
       } catch { /* 解包失败不阻断打开 */ }
+      try {
+        const scRef = (r.payload as any)?.scene;
+        // v0.4.7 第 23 批收尾：把工程目录 / 上次导出目录作为上下文交给自愈搜索；
+        // ref 模式的冻结素材直接读容器（不解包到缓存），旧工程仍按内嵌模式解包。
+        const ctx = { projectDir: dirname(targetPath), exportDir: String(scRef?.site?.lastExportDir || ''), projectPath: targetPath };
+        registerAssetSources(scRef?.projectAssets, ctx);
+        registerAssetSources(scRef?.embeddedAssets, ctx);
+      } catch { /* ignore */ }
       emitLoad(loadId, '正在登记到项目列表…', 95);
       // v0.4.5：从 data/projects 以外打开的工程登记进项目列表（否则用户在列表里找不到它）
       try { registerExternalProject(targetPath, r.payload.name); } catch { /* 登记失败不影响打开 */ }

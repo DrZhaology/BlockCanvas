@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 打开生成的宣传页工程并截图（整页 + 手机断点）
 import { createRequire } from 'module';
 import { resolve } from 'path';

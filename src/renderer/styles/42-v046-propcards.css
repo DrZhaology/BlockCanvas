@@ -273,3 +273,81 @@ html[data-bc-dark] .ghost-prop-card {
     animation-duration: 0.01ms;
   }
 }
+
+/* ============================================================================
+   v0.4.7 第 13 批：右侧面板「页签焦点条」+「内容左右换页」
+   ----------------------------------------------------------------------------
+   用户原话：「顶部蓝色焦点做滑动切换动画；内容改为非线性左右飞出/进入
+   （右切时旧内容左飞出、新内容右进，左切反之），去掉刷新式动画。」
+
+   ① 焦点条：四颗页签等宽，所以指示条按 25% 步长用 transform 平移（不量 DOM，
+      窗口缩放也不会错位）。页签自己的 border-bottom 同步变透明，避免"两条线"。
+   ② 内容：旧内容不重新渲染，而是切换前克隆一份 DOM 当"会动的截图"滑出去
+      （见 Inspector.tsx 的 setInspectorTab），新内容按方向滑进来。
+   ========================================================================== */
+.insp-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  transition: transform 260ms cubic-bezier(.2, .9, .25, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.insp-tab-body { position: relative; }
+/*
+ * v0.4.7 第 16 批（用户："切换的时候文字还是会出现一点点轻微的重叠。飞出的文字不要再减速了，
+ * 让它直接快速飞出；新进来的内容用缓入 —— 快速进来，最后缓慢停下来"）：
+ *   · 出场：140ms + `cubic-bezier(.4, 0, 1, 1)`（末段速度最大 = 不减速，直接飞出去）；
+ *   · 进场：等出场**播完**（延迟 140ms）再开始，220ms + `cubic-bezier(.05, .65, .05, 1)`
+ *     （一上来就是高速，末端才慢慢收住）。
+ * 两层不再同时可见 → 那一点点"文字叠字"消失。以前是"出场 220ms 还在跑，进场 80ms 就开了"。
+ */
+.insp-tab-body[data-dir='right'] .insp-tab-anim { animation: bcInspInFromRight 220ms cubic-bezier(.05, .65, .05, 1) 140ms both; }
+.insp-tab-body[data-dir='left'] .insp-tab-anim { animation: bcInspInFromLeft 220ms cubic-bezier(.05, .65, .05, 1) 140ms both; }
+@keyframes bcInspInFromRight {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcInspInFromLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: none; }
+}
+
+.insp-tab-ghost-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.insp-tab-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+/* 出场：140ms、末段最快（不减速）——"直接飞出去" */
+.insp-tab-ghost.is-out-left { animation: bcInspOutLeft 140ms cubic-bezier(.4, 0, 1, 1) forwards; }
+.insp-tab-ghost.is-out-right { animation: bcInspOutRight 140ms cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes bcInspOutLeft {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(-28px); }
+}
+@keyframes bcInspOutRight {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(28px); }
+}
+
+html[data-bc-anim='off'] .insp-tab-ind { transition: none; }
+html[data-bc-anim='off'] .insp-tab-anim { animation: none; }
+html[data-bc-anim='off'] .insp-tab-ghost { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .insp-tab-ind { transition: none; }
+  .insp-tab-anim { animation: none; }
+  .insp-tab-ghost { display: none; }
+}

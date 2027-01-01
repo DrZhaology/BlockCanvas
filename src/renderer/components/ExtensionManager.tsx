@@ -10,9 +10,16 @@ import { Icon } from './Icon';
 //  - 导入：资源包文件夹 / 单个模板 JSON / zip 资源包
 //  - 生成资源包结构：输入元信息 → 生成 manifest + templates 目录骨架
 // 禁用 = 隐藏（文件保留）；删除 = 移入回收站
+//
+// v0.4.7 第 13 批：导入区拆成「模板 / 插件」两块、zip 放第一位；
+// 网页版只有内置资源，导入按钮不渲染（否则点了才知道"网页版不可用"）。
+
+/** 网页版（单文件产物）只有内置模板与插件，没有扩展目录可写 */
+const IS_WEB = typeof document !== 'undefined' && document.documentElement.getAttribute('data-bc-host') === 'browser';
 
 export function ExtensionManager(props: { onBack: () => void }) {
   const { onBack } = props;
+  const isWeb = IS_WEB;
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'plugins' | 'resources'; id: string; name: string } | null>(null);
@@ -113,9 +120,11 @@ export function ExtensionManager(props: { onBack: () => void }) {
         <button className="extm-btn" onClick={() => rescan()} disabled={busy}>
           <Icon name="refresh" size={14} /> 重新扫描
         </button>
-        <button className="extm-btn" onClick={onOpenDir}>
-          <Icon name="folderOpen" size={14} /> 打开扩展文件夹
-        </button>
+        {!isWeb && (
+          <button className="extm-btn" onClick={onOpenDir}>
+            <Icon name="folderOpen" size={14} /> 打开扩展文件夹
+          </button>
+        )}
       </div>
 
       <div className="extm-scroll">
@@ -126,26 +135,55 @@ export function ExtensionManager(props: { onBack: () => void }) {
         </div>
       )}
 
-      {/* 导入与生成 */}
-      <div className="extm-actions">
-        <div className="extm-action-group">
-          <span className="extm-action-label">资源</span>
-          <button className="extm-btn" onClick={onImportFolder} disabled={busy}>导入资源包文件夹</button>
-          <button className="extm-btn" onClick={onImportZip} disabled={busy}>导入 zip 资源包</button>
-          <button className="extm-btn" onClick={onImportJson} disabled={busy}>导入模板 JSON</button>
+      {/*
+        导入区（v0.4.7 第 13 批按用户要求重排）：
+        「模板」与「插件」拆成两块，各自把 **zip 导入放第一位**（最常用），
+        不再把六颗按钮挤成三排小字。网页版只有内置资源，导入按钮直接不渲染，
+        改成一句话说明（点了才报"网页版不可用"比没有按钮更糟）。
+      */}
+      {isWeb ? (
+        <div className="extm-import-note">
+          网页版内置了我们自己的模板与插件，暂不支持导入第三方资源包或插件。
+          需要用第三方资源时请用桌面版；桌面版导入的扩展可以随工程一起备份带走。
         </div>
-        <div className="extm-action-group">
-          <span className="extm-action-label">插件</span>
-          <button className="extm-btn" onClick={onImportPluginFolder} disabled={busy}>导入插件文件夹</button>
-          <button className="extm-btn" onClick={onImportPluginZip} disabled={busy}>导入插件 zip</button>
+      ) : (
+        <div className="extm-import">
+          <section className="extm-import-block">
+            <div className="extm-import-head">
+              <span className="extm-import-title">导入模板</span>
+              <span className="extm-import-sub">模板 = 页面片段，导入后出现在模板库里</span>
+            </div>
+            <div className="extm-import-actions">
+              <button className="extm-btn extm-btn-primary" onClick={onImportZip} disabled={busy}>导入 zip 模板包</button>
+              <button className="extm-btn" onClick={onImportFolder} disabled={busy}>导入模板文件夹</button>
+              <button className="extm-btn" onClick={onImportJson} disabled={busy}>导入单个模板 JSON</button>
+            </div>
+          </section>
+
+          <section className="extm-import-block">
+            <div className="extm-import-head">
+              <span className="extm-import-title">导入插件</span>
+              <span className="extm-import-sub">插件会给编辑器加命令与样式，启用后立即生效</span>
+            </div>
+            <div className="extm-import-actions">
+              <button className="extm-btn extm-btn-primary" onClick={onImportPluginZip} disabled={busy}>导入 zip 插件包</button>
+              <button className="extm-btn" onClick={onImportPluginFolder} disabled={busy}>导入插件文件夹</button>
+            </div>
+          </section>
+
+          <section className="extm-import-block">
+            <div className="extm-import-head">
+              <span className="extm-import-title">自己做一个</span>
+              <span className="extm-import-sub">生成一个空的资源包结构，再往里放模板 JSON</span>
+            </div>
+            <div className="extm-import-actions">
+              <button className="extm-btn" onClick={() => setCreating(!creating)}>
+                {creating ? '收起' : '生成资源包结构'}
+              </button>
+            </div>
+          </section>
         </div>
-        <div className="extm-action-group">
-          <span className="extm-action-label">生成</span>
-          <button className="extm-btn" onClick={() => setCreating(!creating)}>
-            {creating ? '收起' : <><Icon name="plus" size={14} /> 生成资源包结构</>}
-          </button>
-        </div>
-      </div>
+      )}
 
       {creating && (
         <div className="extm-maker">
@@ -200,15 +238,22 @@ export function ExtensionManager(props: { onBack: () => void }) {
             <span className="extm-card-meta">{r.templates.length} 个模板</span>
             <span className="spacer" />
             <div className="extm-card-actions">
-              <button className="extm-btn" onClick={() => onExportResource(r.id, 'zip')} disabled={busy}>导出 zip</button>
-              <button className="extm-btn" onClick={() => onExportResource(r.id, 'folder')} disabled={busy}>导出文件夹</button>
+              {/* 网页版的内置资源不能导出、也不该被删（删了刷新也回不来） */}
+              {!isWeb && (
+                <>
+                  <button className="extm-btn" onClick={() => onExportResource(r.id, 'zip')} disabled={busy}>导出 zip</button>
+                  <button className="extm-btn" onClick={() => onExportResource(r.id, 'folder')} disabled={busy}>导出文件夹</button>
+                </>
+              )}
               <button
                 className="extm-btn"
                 onClick={() => onToggleEnabled('resources', r.id, !r.enabled)}
                 disabled={busy}
                 title="禁用后此资源包在模板库隐藏，文件保留"
               >{r.enabled ? '禁用' : '启用'}</button>
-              <button className="extm-btn extm-btn-danger" onClick={() => setConfirmDelete({ kind: 'resources', id: r.id, name: r.name })} disabled={busy}>删除</button>
+              {!isWeb && (
+                <button className="extm-btn extm-btn-danger" onClick={() => setConfirmDelete({ kind: 'resources', id: r.id, name: r.name })} disabled={busy}>删除</button>
+              )}
             </div>
           </div>
           {r.description && <div className="extm-desc">{r.description}</div>}
@@ -243,7 +288,9 @@ export function ExtensionManager(props: { onBack: () => void }) {
               <button className="extm-btn" onClick={() => onToggleEnabled('plugins', p.id, !p.enabled)} disabled={busy}>
                 {p.enabled ? '禁用' : '启用'}
               </button>
-              <button className="extm-btn extm-btn-danger" onClick={() => setConfirmDelete({ kind: 'plugins', id: p.id, name: p.name })} disabled={busy}>删除</button>
+              {!isWeb && (
+                <button className="extm-btn extm-btn-danger" onClick={() => setConfirmDelete({ kind: 'plugins', id: p.id, name: p.name })} disabled={busy}>删除</button>
+              )}
             </div>
           </div>
           {(p.description || p.id) && <div className="extm-desc">{p.description || p.id}</div>}

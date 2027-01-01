@@ -11,15 +11,23 @@
 //     `showInactive()` 是系统级"显示但不抢前台焦点"，窗口照常渲染、照常能截图、任务栏有图标。
 //   · 脚本侧：本文件再兜一层（万一某些路径的窗口还是拿到了焦点），并统一提供 env。
 //
-// 用法（所有探针/截图脚本都走这两个）：
-//   import { QUIET_ENV, quietWindow } from './quiet-window.mjs';
-//   const env = { ...process.env, BC_DATA_DIR: DATA_DIR, ...QUIET_ENV };
-//   const app = await electron.launch({ ..., env });
-//   const win = await app.firstWindow();
-//   await quietWindow(app);
+// v0.4.7 第 21 批（用户："现在还是有抢我焦点的脚本。想办法让后续脚本全部都不要抢我焦点，
+// 同时不要增加重复代码"）：
+//   **本文件是整个 tests/e2e 唯一的安静开关**。每个脚本第一行写
+//     import './quiet-window.mjs';
+//   就够了 —— 模块在 import 的那一刻把 BC_NO_FOCUS=1 写进 process.env，
+//   之后任何 electron.launch / spawn 的子进程（只要 env 里有 ...process.env）都自动继承。
+//   以前 118 个脚本各自写 `BC_NO_FOCUS: '1'`，漏了 11 个（web-shell 还在 show:true）→ 就是它们在抢焦点。
+//   新写脚本**不要再抄 env 开关**，import 这一行即可；确实要改行为只改这里。
 // ============================================================================
 
-/** 加进 electron.launch 的 env：让主进程用 showInactive 显示窗口 */
+/**
+ * 模块被 import 时立刻生效：本进程 + 以后它启动的所有子进程都处于安静模式。
+ * （ESM 的 import 先于脚本正文执行，所以脚本正文里怎么拼 env 都赶得上。）
+ */
+if (process.env.BC_NO_FOCUS !== '1') process.env.BC_NO_FOCUS = '1';
+
+/** 给"不继承 process.env 的显式 env"用（几乎用不着，保留兼容旧脚本） */
 export const QUIET_ENV = { BC_NO_FOCUS: '1' };
 
 /**

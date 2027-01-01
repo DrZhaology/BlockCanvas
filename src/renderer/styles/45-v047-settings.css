@@ -1,0 +1,184 @@
+/* ============================================================================
+   v0.4.7 第 5 批 · 设置页（Windows 11 设置手感）
+   ----------------------------------------------------------------------------
+   用户反馈四条：
+     ① 左侧导航卡片**宽度不一致**（内容长的更宽，看着像没对齐）；
+     ② 竖屏进入具体设置页会**闪两下**（第一下对、第二下多余）；
+     ③ 设置页进入动画别用"板块"那套，现在是右侧内容闪一下，
+        要**像 Windows 设置那样内容从右侧轻微划上来**；
+     ④ 选项框是原生 select，没有动画、UI 不统一（另见 46-v047-select.css）。
+
+   ②的真因与改法写在 36-v046-portrait.css 末尾（能力判定取代运行期打补丁），
+   这里只负责 ① 与 ③。
+   ========================================================================== */
+
+/* ── ① 导航卡片等宽 ────────────────────────────────────────────────────────
+   根因：`.fluent-nav-item` 是 <button>，宽度由内容撑开（"个性化与外观/深浅主题、白边重置…"
+   这类说明长的就宽）——实测同一条列表里出现过 202 / 232 / 223 / 181 四种宽度。
+   统一成容器宽（flex 列里显式 100%，不靠 stretch —— 按钮的 auto 宽度不会自动铺满）。 */
+.fluent-nav-item {
+  width: 100%;
+  box-sizing: border-box;
+}
+/* 竖屏那条横滑索引是反过来要"按内容宽"的，别被上面带跑（原来就有这条，这里显式写清） */
+.app[data-shell='stack'] .fluent-settings-page .fluent-nav-item {
+  width: auto;
+}
+
+/* ── ② 进入设置页：内容从右侧轻微划上来 ──────────────────────────────────
+   为什么位移给**内容层**而不是页面根：
+     页面根带 opacity 位移时，前 100ms 底下是"上一页已经撤掉"的空场 → 用户看到的就是
+     "右侧内容闪一下"。页面底色先落地、只有侧栏和正文滑入，视觉上才是 Windows 设置那种
+     "整块内容抬起来"的感觉，不会闪。
+   两段错开 40ms：先侧栏后正文，读起来像"框架先到、内容跟上"。 */
+@keyframes bcSetRiseIn {
+  from { opacity: 0; transform: translate3d(22px, 12px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.fluent-settings-page .fluent-sidebar {
+  animation: bcSetRiseIn 280ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+.fluent-settings-page .fluent-main {
+  animation: bcSetRiseIn 320ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) 40ms both;
+}
+/* 竖屏两级：一级列表 / 二级详情的"落地"也走同一套呼吸，不要另起一套 */
+.app[data-shell='stack'] .fluent-settings-page .set-list,
+.app[data-shell='stack'] .fluent-settings-page .set-detail {
+  animation: bcSetRiseIn 280ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+
+/* 整页转场（VT 接管时）不要再叠：那段是给"别的整页视图"用的 */
+html[data-vtslide] .fluent-settings-page .fluent-sidebar,
+html[data-vtslide] .fluent-settings-page .fluent-main,
+html[data-vtslide] .fluent-settings-page .set-list,
+html[data-vtslide] .fluent-settings-page .set-detail {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fluent-settings-page .fluent-sidebar,
+  .fluent-settings-page .fluent-main,
+  .fluent-settings-page .set-list,
+  .fluent-settings-page .set-detail {
+    animation: none;
+  }
+}
+
+/* ── 左侧栏：卡片等宽之后，说明文字的单行省略才有意义（否则会被撑开） ──────── */
+.fluent-nav-item .fluent-nav-meta { flex: 1 1 auto; }
+.fluent-nav-desc { max-width: 100%; }
+
+/* ── 「画布默认」一节用到的小件：说明条 + 卡片里的动作按钮 ─────────────────────
+   说明条刻意做成"很轻"的一条（浅底 + 左侧竖线），它只是解释语义，
+   不能长得像一张卡片 —— 否则和真正的开关混在一起，用户会以为它也是可点的。 */
+.fluent-hint {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--accent, #1e88e5) 55%, transparent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 6%, transparent);
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.fluent-action-btn {
+  min-height: 34px;
+  padding: 0 15px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--bg-panel, #fff);
+  color: var(--accent, #1e88e5);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out, ease), border-color 140ms var(--ease-out, ease);
+}
+.fluent-action-btn:hover:not(:disabled) {
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+  border-color: var(--accent, #1e88e5);
+}
+.fluent-action-btn:disabled { opacity: .5; cursor: default; }
+html[data-bc-dark] .fluent-hint { color: #a8b4c6; }
+html[data-bc-dark] .fluent-action-btn { background: #1b2231; border-color: #2a3444; color: #4c9ff0; }
+
+/* ============================================================================
+   v0.4.7 第 14 批 · 设置页里"通用小按钮"的统一外观
+   ----------------------------------------------------------------------------
+   用户原话：「设置中这个设置项还是很原始的，没有像别的按钮一样的样式。」
+   （配图 = 竖屏验收那颗卡片里四个按钮）
+   根因：`.fluent-btn` 这个类**从来没有基础样式** —— 只有竖屏验收那条
+   `.portrait-accept-ctrl .fluent-btn` 改了高度和字号，底色/边框/悬停全是浏览器 UA 默认，
+   所以夹在一堆 Fluent 卡片里像"上个世纪的按钮"。
+   这里补上基线，与 `.fluent-action-btn` 同一套语言（白底、8/10px 圆角、悬停主题色描边）。
+   ============================================================================ */
+/* v0.4.7 第 16 批⑦：用户「大屏下这些小按钮还是太小」——32→34px、字号 12.5→13px。
+   只抬高度不拉宽：这些是"点一下就好"的动作，宽度跟字走，撑满反而更难看。 */
+.fluent-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--border, #dfe4ec);
+  border-radius: 10px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #1f2937);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out, ease),
+              border-color 140ms var(--ease-out, ease),
+              color 140ms var(--ease-out, ease),
+              transform 140ms var(--ease-out, ease);
+}
+.fluent-btn:hover:not(:disabled) {
+  border-color: var(--accent, #1e88e5);
+  color: var(--accent, #1e88e5);
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+}
+.fluent-btn:active:not(:disabled) { transform: translateY(1px); }
+.fluent-btn:focus-visible { outline: 2px solid var(--accent, #1e88e5); outline-offset: 2px; }
+.fluent-btn:disabled { opacity: .5; cursor: default; }
+/* 次要动作（恢复默认 / 取消）：虚线边，不跟主按钮抢注意力 */
+.fluent-btn.is-ghost {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  font-weight: 500;
+}
+.fluent-btn.is-ghost:hover:not(:disabled) {
+  color: var(--accent, #1e88e5);
+  border-color: var(--accent, #1e88e5);
+  background: transparent;
+}
+
+/* 竖屏验收：三个真机尺寸排一行、恢复单独一行靠右（以前堆成一坨像没排版） */
+.portrait-accept-ctrl {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 6px 8px;
+  align-items: center;
+  justify-content: end;
+  max-width: 380px;
+}
+.portrait-accept-ctrl .fluent-btn {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+.portrait-accept-ctrl .fluent-btn.is-ghost {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+html[data-bc-dark] .fluent-btn { background: #1b2231; border-color: #2a3444; color: #e8edf6; }
+html[data-bc-dark] .fluent-btn:hover:not(:disabled) { background: rgba(76, 159, 240, .14); border-color: #4c9ff0; color: #4c9ff0; }
+html[data-bc-dark] .fluent-btn.is-ghost { background: transparent; color: #9fb0c4; }

@@ -580,8 +580,8 @@ function syncExtensionsOverwrite(srcExt: string, destExt: string) {
 
 // ============ 自动更新系统 ============
 // v0.4.3 起，整套自动更新逻辑搬到了独立模块 src/main/updater.ts：
-//   · 发行版读取（多镜像回退：NexaCode → gh-proxy(v4) → GitHub 直连）
+//   · 发行版读取（多镜像回退：gh-proxy(v4) → GitHub 直连；NexaCode 镜像已坏，已移除）
 //   · 版本列表构建（当前 + 往前 5 个只读 + 当前及往后全部可更新）
-//   · 多镜像下载（gh-proxy(v4) → NexaCode → GitHub 直连）+ zip 完整性校验
+//   · 多镜像下载（gh-proxy(v4) → GitHub 直连）+ zip 完整性校验
 //   · 跨平台替换（Windows robocopy / macOS·Linux rsync），始终排除 data/ 用户数据
 // 这里不再保留任何更新相关代码，避免两份实现漂移。

@@ -3,6 +3,7 @@ import type { SceneGraph } from '@lib/types';
 import { useScene } from './sceneStore';
 import { nextFrame } from '@lib/nextFrame';
 import { setProjectFilePath } from '@lib/projectDir';
+import { applyCanvasDefaults } from '@lib/canvasDefaults';
 
 // BlockCanvas · Windows Notepad 风格多工程标签页状态机 (TabStore)
 // - 管理多个同时打开的网页工程标签
@@ -72,8 +73,16 @@ export function isSnapshotTab(tab: ProjectTab | null | undefined): boolean {
   return !!tab && tab.kind === 'snapshot';
 }
 
+/**
+ * 新建场景 = 空白画布 + **全局画布默认**
+ *
+ * v0.4.7 第 5 批：设置页新增「画布默认」一节（去掉默认白边 / 重置标题段距）。
+ * 那两个开关是"这台编辑器的偏好"，存在 localStorage（见 lib/canvasDefaults.ts），
+ * 在这里同步读出来铺到新场景的 quickCss 上 —— 老工程打开时**不走这条路**，
+ * 工程里存的值永远优先。
+ */
 export function createEmptyScene(): SceneGraph {
-  return {
+  return applyCanvasDefaults({
     root: {
       id: 'root',
       type: 'div',
@@ -86,7 +95,7 @@ export function createEmptyScene(): SceneGraph {
     // 以前每个新工程都自带同样的 15 个变量，看起来像"变量在项目之间共享"（用户反馈）。
     // 变量现在严格跟着工程走：空工程就是空的，需要默认集时到变量面板点「载入默认集」。
     tokens: []
-  };
+  });
 }
 
 let nextId = 1;
@@ -167,6 +176,11 @@ interface TabState {
   newTab: (name?: string, scene?: SceneGraph, filePath?: string | null, history?: { past?: SceneGraph[]; future?: SceneGraph[] }, kind?: TabKind, snapshot?: SnapshotRef) => string;
   closeTab: (tabId: string) => boolean;
   switchTab: (tabId: string) => void;
+  /**
+   * 拖动排序（v0.4.7 第 12 批）：把某个标签移到指定下标。
+   * 只重排数组、不切标签、不动场景 —— 拖动过程中会高频调用，必须是纯重排。
+   */
+  reorderTab: (tabId: string, toIndex: number) => void;
   updateActiveTabScene: (scene: SceneGraph, markDirty?: boolean) => void;
   onSceneChange: (scene: SceneGraph, isContentModified: boolean) => void;
   markActiveTabDirty: (isDirty?: boolean) => void;
@@ -176,6 +190,16 @@ interface TabState {
   /** 快照覆盖回项目后：把已经打开的那个工程标签同步成新场景（并清掉未保存点） */
   applyRestoredScene: (filePath: string, scene: SceneGraph) => void;
   initFromSession: (session: { activeTabId: string | null; tabs: any[] }) => void;
+  /**
+   * v0.4.7 第 21 批（用户：「备份 .bcbak 的时候，导入不会有会话保持」）：
+   * 把刚恢复出来的会话**并进当前标签栏**，让导入立刻可见。
+   *
+   * 以前只写 `data/session.json` 等下次启动 —— 但渲染层每次改标签都会把当前标签表
+   * 写回去（debouncePersistSession），于是"导入的会话"在下一次任何操作或退出时就被覆盖，
+   * 重启后自然一个也不剩。现在导入完直接并进来，之后的持久化就是合并后的状态。
+   * 绝不关掉用户正开着的标签：按 filePath / 名字去重，只补没有的。
+   */
+  mergeSession: (session: { activeTabId: string | null; tabs: any[] }) => number;
 }
 
 export const useTabStore = create<TabState>((set, get) => ({
@@ -300,6 +324,23 @@ export const useTabStore = create<TabState>((set, get) => ({
     debouncePersistSession(get);
   },
 
+  /**
+   * 拖动排序（v0.4.7 第 12 批）：把标签移到指定下标。
+   * 拖动过程中会高频调用 → 只做数组重排 + 持久化会话，不碰场景/激活标签。
+   */
+  reorderTab: (tabId: string, toIndex: number) => {
+    const st = get();
+    const from = st.tabs.findIndex((t) => t.id === tabId);
+    if (from < 0) return;
+    const to = Math.max(0, Math.min(st.tabs.length - 1, toIndex));
+    if (to === from) return;
+    const next = st.tabs.slice();
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    set({ tabs: next });
+    debouncePersistSession(get);
+  },
+
   updateActiveTabScene: (scene: SceneGraph, markDirty = false) => {
     set((st) => {
       const tabs = st.tabs.map((t) =>
@@ -420,6 +461,44 @@ export const useTabStore = create<TabState>((set, get) => ({
     // 这正是用户说的「说了保存最近的 100 个 Ctrl+Z / Ctrl+Y，但重新打开完全无法执行」——
     // 历史其实写进了 history.json（工程容器）与会话，只是一直没有人在"载入场景之后"把它装回去。
     restoreHistory(activeTab.history);
+  },
+
+  mergeSession: (session) => {
+    if (!session || !Array.isArray(session.tabs) || session.tabs.length === 0) return 0;
+    const keyOf = (t: { filePath?: string | null; name?: string }) =>
+      (t.filePath
+        ? String(t.filePath).replace(/^.*[\\/]/, '').toLowerCase()
+        : `name:${String(t.name ?? '').toLowerCase()}`);
+    const seen = new Set(get().tabs.map((t) => keyOf(t)));
+    let added = 0;
+    for (const t of session.tabs) {
+      if (!t || typeof t !== 'object') continue;
+      const k = keyOf(t);
+      if (k === 'name:' || seen.has(k)) continue;
+      const scene = t.scene && typeof t.scene === 'object' && (t.scene as { root?: unknown }).root
+        ? ({ tokens: [], globalCss: '', ...(t.scene as Record<string, unknown>) } as unknown as SceneGraph)
+        : null;
+      if (!scene) continue;   // 没有场景数据的索引条目（桌面端轻量索引）跳过
+      seen.add(k);
+      try {
+        get().newTab(
+          String(t.name || '未命名网页'),
+          scene,
+          typeof t.filePath === 'string' && t.filePath ? t.filePath : null,
+          t.history && Array.isArray(t.history.past) ? t.history : undefined
+        );
+        added += 1;
+      } catch {
+        /* 单条会话坏了不该让整次导入炸掉界面 */
+      }
+    }
+    // 尽量切到备份里"当时激活"的那个（newTab 生成新 id，只能按名字对）
+    const wantName = session.tabs.find((t) => t.id === session.activeTabId)?.name;
+    if (wantName) {
+      const hit = get().tabs.find((x) => x.name === wantName);
+      if (hit) get().switchTab(hit.id);
+    }
+    return added;
   }
 }));
 
@@ -431,4 +510,3 @@ if (typeof window !== 'undefined') {
     configurable: true
   });
 }
-

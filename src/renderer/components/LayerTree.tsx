@@ -23,7 +23,8 @@ const TYPE_LABELS: Record<string, string> = {
   table: 'table 表格', tr: 'tr 表格行', th: 'th 表头格', td: 'td 单元格',
   figcaption: 'figcaption 图注',
   button: 'button 按钮', input: 'input 输入', textarea: 'textarea 文本域',
-  form: 'form 表单', img: 'img 图片', hr: 'hr 分割线', br: 'br 换行'
+  form: 'form 表单', img: 'img 图片', hr: 'hr 分割线', br: 'br 换行',
+  iframe: 'iframe 嵌入', video: 'video 视频', audio: 'audio 音频'
 };
 
 /**
@@ -453,7 +454,8 @@ function typeIcon(t: string): IconName {
     table: 'grid', tr: 'rows', th: 'columns', td: 'square',
     figcaption: 'comment',
     button: 'radio', input: 'keyboard', textarea: 'note', form: 'rect',
-    img: 'image', hr: 'minus', br: 'enter'
+    img: 'image', hr: 'minus', br: 'enter',
+    iframe: 'layout', video: 'video', audio: 'play'
   };
   return m[t] ?? 'square';
 }

@@ -17,6 +17,23 @@ export function useInlineSel(
   useEffect(() => {
     if (selectedIds.length === 0) { setInlineSel([]); return; }
     let alive = true;
+    let followRaf = 0;
+    let mo: MutationObserver | null = null;
+    const isAnimating = (): boolean => {
+      for (const id of selectedIds) {
+        const el = document.querySelector<HTMLElement>(`.canvas [data-bc-id="${CSS.escape(id)}"]`);
+        if (!el) continue;
+        if (el.getAttribute('data-bc-new') === '1') return true;
+        try {
+          for (const a of (el.getAnimations?.() || [])) {
+            if (a.playState !== 'running') continue;
+            const end = Number((a.effect as KeyframeEffect | null)?.getComputedTiming?.().endTime);
+            if (Number.isFinite(end) && end < 5000) return true;
+          }
+        } catch { /* ignore */ }
+      }
+      return false;
+    };
     const measure = () => {
       if (!alive) return;
       const out: InlineSelRect[] = [];
@@ -35,12 +52,30 @@ export function useInlineSel(
     measure();
     // 类名样式（display 可能来自自动类规则）落地后再量一次
     const raf = requestAnimationFrame(measure);
+    // 新插入的行内元素也有 translate/scale 入场动画 → 动画期间逐帧跟量矩形
+    const follow = () => {
+      followRaf = 0;
+      if (!alive) return;
+      measure();
+      if (isAnimating()) followRaf = requestAnimationFrame(follow);
+    };
+    const startFollow = () => { if (!alive || followRaf) return; followRaf = requestAnimationFrame(follow); };
+    followRaf = requestAnimationFrame(follow);
+    try {
+      mo = new MutationObserver(startFollow);
+      for (const id of selectedIds) {
+        const el = document.querySelector<HTMLElement>(`.canvas [data-bc-id="${CSS.escape(id)}"]`);
+        if (el) mo.observe(el, { attributes: true, attributeFilter: ['data-bc-new'] });
+      }
+    } catch { /* ignore */ }
     const onScrollOrResize = () => measure();
     window.addEventListener('scroll', onScrollOrResize, true);
     window.addEventListener('resize', onScrollOrResize);
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(followRaf);
+      mo?.disconnect();
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
     };

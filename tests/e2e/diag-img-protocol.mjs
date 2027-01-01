@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 临时诊断：bc-img 协议在 Windows 绝对路径下还能不能加载
 import { createRequire } from 'module';
 import { resolve, join } from 'path';

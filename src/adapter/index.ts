@@ -31,6 +31,16 @@ export function installHost(version: string, stage: string): HostKind {
   (window as unknown as Record<string, unknown>).bc = bc;
   // 给界面一个明确标记（CSS / 探针 / "网页版"提示都要用）
   document.documentElement.setAttribute('data-bc-host', 'browser');
+  /**
+   * v0.4.7 第 6 批：网页版的**版本标识**放在浏览器标签页标题上。
+   *
+   * 用户要求「网页版要求也有具体版本的表示，像 zip 一样」。桌面版版本号在 About 页与
+   * 窗口标题里；网页版没有窗口标题，最自然的位置就是 `document.title`
+   * （用户切标签页/收藏时都能看到），而且不用在顶部栏里再加一块 UI。
+   */
+  try {
+    document.title = `BlockCanvas v${version} · 网页版`;
+  } catch { /* 忽略 */ }
   console.info('[BlockCanvas] 浏览器宿主已就绪：工程存在 IndexedDB，导出走下载。');
   return 'browser';
 }

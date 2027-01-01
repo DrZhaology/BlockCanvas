@@ -804,3 +804,21 @@ html[data-bc-dark] .ghost-prop-card-head { color: #b39bfb; }
   }
 }
 
+/* ============================================================================
+   v0.4.7 第 13 批：设置里「页面文字不可被选中」
+   ----------------------------------------------------------------------------
+   纯 CSS 拦不住所有情况（画布上不少规则显式写了 user-select: text），
+   真正生效的是 lib/uiPrefs.ts 里捕获阶段的 selectstart 拦截；这里只负责
+   让光标与拖影的表现一致（不出现「I 形文本光标 + 拖不出选区」的违和感）。
+   输入类元素例外，否则改名 / 改数值都没法选字。
+   ========================================================================== */
+html[data-bc-nosel='1'] * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-bc-nosel='1'] :is(input, textarea, select),
+html[data-bc-nosel='1'] :is([contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+

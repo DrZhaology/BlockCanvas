@@ -298,6 +298,31 @@ def measure(png: pathlib.Path) -> None:
 # ---------------------------------------------------------------------------
 # 预览导出（肉眼验收）
 # ---------------------------------------------------------------------------
+# 三、.bcbak 整站备份图标（v0.4.7 第 13 批）
+# ---------------------------------------------------------------------------
+def _solid_silhouette(im: Image.Image, rgb) -> Image.Image:
+    """把一张图标压成同形状的纯色剪影（备份图标"后面那页"用）。"""
+    out = Image.new("RGBA", im.size, rgb + (0,))
+    out.putalpha(im.getchannel("A"))
+    return out
+
+
+def bcbak_image(size: int) -> Image.Image:
+    """`.bcbak` 整站备份图标：两页叠在一起（后面那页在左上露出一圈）。
+
+    为什么是"参考 .bcproj 再做一份"而不是另设计一套：这两个扩展名会并排出现在
+    同一个文件夹里，用户要的是"一眼看出是亲戚、但不是同一个东西"。
+    所以纸面形状、折角、三色方块、配色全部沿用，只多一页 —— 叠页是"里面装了
+    多个工程 / 整站"的通用语义，16px 下也还能看出是两张。
+    """
+    front = max(8, round(size * 0.82))
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.alpha_composite(_solid_silhouette(bcproj_image(front), PAPER_EDGE), (0, 0))
+    canvas.alpha_composite(bcproj_image(front), (size - front, size - front))
+    return canvas
+
+
+# ---------------------------------------------------------------------------
 def dump(dirpath: pathlib.Path) -> None:
     dirpath.mkdir(parents=True, exist_ok=True)
     ico = Image.open(BUILD / "icon.ico")
@@ -368,6 +393,17 @@ def main() -> int:
     for s in (32, 128):
         p = ASSETS / f"bcproj-{s}.png"
         bcproj_image(s).save(p)
+        written.append(p)
+
+    # 3b) .bcbak 整站备份图标（参考 .bcproj，多一页；v0.4.7 第 13 批）
+    bk = bcbak_image(256)
+    bk.save(BUILD / "bcbak.png")
+    written.append(BUILD / "bcbak.png")
+    save_ico(BUILD / "bcbak.ico", {s: bcbak_image(s) for s in ICO_SIZES})
+    written.append(BUILD / "bcbak.ico")
+    for s in (32, 128):
+        p = ASSETS / f"bcbak-{s}.png"
+        bcbak_image(s).save(p)
         written.append(p)
 
     # 4) 读回自检

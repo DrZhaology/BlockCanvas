@@ -7,18 +7,25 @@ import * as pathUtils from './paths';
 import { dataRoot, initDataDirectories, readAppConfig } from './userData';
 import { runStartupCleanup } from './storage';
 import { migrateAllProjectFilesAsync } from './projectFile';
+import { rememberOsOpen } from './osOpen';
 import * as projectFileApi from './projectFile';
 // v0.4.6（R6-4）：IPC 按域拆到 ipc/* —— 这里只留注册调用
 import { registerExportIpc } from './ipc/export';
 import { registerExtensionIpc, extRoot } from './ipc/extensions';
 import { registerProjectIpc } from './ipc/project';
+import { registerAssetSourceIpc } from './ipc/assetSources';
+import { registerProjectThumbsIpc } from './ipc/projectThumbs';
+import { registerHtmlImportIpc } from './ipc/htmlImport';
 import { registerUpdateIpc } from './ipc/update';
 import { registerDataIpc } from './ipc/data';
+import { registerBackupArchiveIpc } from './ipc/backup';
 import { registerSystemIpc } from './ipc/system';
+import { registerMediaIpc } from './ipc/media';
 // v0.4.6（R6-18）：媒体编码探测 —— 挂 <video> 之前先读容器头，避开原生解码器报错
 import { probeCodec, codecAdvice } from './codecProbe';
 // v0.4.5：工程素材（保存时收集本地图片/视频进容器，打开时解包到缓存）
 import { resolveCachedAsset, resolveThumbPath } from './assets';
+import { registeredAssetResponse } from './assetRegistry';
 import { getLocalVersion, getAppStage, ulog } from './updater';
 import { flushTasksOnQuit } from './tasks';
 // v0.4.6：窗口改为无系统标题栏，菜单模板搬到 ./menu.ts（标题栏自绘，这里只负责快捷键）
@@ -90,7 +97,8 @@ function appIconPath(): string | null {
 
 // ============ 本地图片协议 ============
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'bc-img', privileges: { standard: true, secure: true } }
+  // supportFetchAPI/corsEnabled：v0.4.7 第 23 批 JS 资源桥要能在 iframe 里 fetch('bc-img://asset/…json')
+  { scheme: 'bc-img', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
 ]);
 
 // ============ 「双击 .bcproj 直接用 BlockCanvas 打开」 ============
@@ -104,25 +112,53 @@ protocol.registerSchemesAsPrivileged([
 //
 // 现在：单实例锁 + 三种入口（首次启动的 argv / 第二个实例的 argv / macOS 的 open-file）
 // 统一走 openProjectFromOs()，最终给渲染进程发 `bc:open-project-path`。
-let pendingOsOpenPath: string | null = null;
+/** 系统让本程序打开的目标：要么是工程，要么是整站备份 */
+type OsOpenTarget = { kind: 'project' | 'backup'; path: string };
 
-/** 从命令行里挑出 .bcproj 路径（跳过 - 开头的开关；不认其它扩展名，避免误开无关文件） */
-function extractProjectPathFromArgv(argv: string[]): string | null {
+/**
+ * 有待打开目标时记一下。
+ * 槽位在 main/osOpen.ts 里（渲染进程挂载好后会主动来取，见那边的注释）。
+ */
+function rememberPending(target: OsOpenTarget): void {
+  rememberOsOpen(target);
+}
+
+/**
+ * 从命令行里挑出 .bcproj / .bcbak 路径（跳过 - 开头的开关；不认其它扩展名，
+ * 避免误开无关文件）。
+ *
+ * v0.4.7 第 13 批：`.bcbak` 也注册了文件关联（双击备份包 → 直接进全局导入弹窗），
+ * 所以这里不再只认 .bcproj。
+ */
+function extractOsOpenFromArgv(argv: string[]): OsOpenTarget | null {
   for (const a of argv.slice(1)) {
     if (!a || a.startsWith('-')) continue;
     const p = a.replace(/^"|"$/g, '');
-    if (!/\.bcproj$/i.test(p)) continue;
-    if (existsSync(p)) return p;
+    if (/\.bcproj$/i.test(p)) {
+      if (existsSync(p)) return { kind: 'project', path: p };
+      continue;
+    }
+    if (/\.bcbak$/i.test(p)) {
+      if (existsSync(p)) return { kind: 'backup', path: p };
+    }
   }
   return null;
 }
 
+/** 按扩展名判断一个路径该怎么开（macOS 的 open-file 只有路径，没有 argv） */
+function targetOfPath(p: string): OsOpenTarget | null {
+  if (!p) return null;
+  if (/\.bcproj$/i.test(p)) return { kind: 'project', path: p };
+  if (/\.bcbak$/i.test(p)) return { kind: 'backup', path: p };
+  return null;
+}
+
 /** 把"要打开哪个工程"这件事交给渲染进程；窗口还没建好就先记下来，等它加载完再发 */
-function openProjectFromOs(p: string | null) {
-  if (!p) return;
+function openProjectFromOs(target: OsOpenTarget | null) {
+  if (!target) return;
   const win = BrowserWindow.getAllWindows()[0];
   if (!win || win.webContents.isLoading()) {
-    pendingOsOpenPath = p;
+    rememberPending(target);
     return;
   }
   // v0.4.5：自动化模式下**不要** restore/focus —— 那两步正是"突然弹到最前面"的来源
@@ -130,29 +166,29 @@ function openProjectFromOs(p: string | null) {
     if (win.isMinimized()) win.restore();
     win.focus();
   }
-  win.webContents.send('bc:open-project-path', p);
+  if (target.kind === 'backup') win.webContents.send('bc:open-backup-path', target.path);
+  else win.webContents.send('bc:open-project-path', target.path);
 }
 
-/** 窗口加载完成时把"启动时攒下的待打开工程"发出去 */
-function flushPendingOsOpen() {
-  if (!pendingOsOpenPath) return;
-  const p = pendingOsOpenPath;
-  pendingOsOpenPath = null;
-  const win = BrowserWindow.getAllWindows()[0];
-  if (win && !win.isDestroyed()) win.webContents.send('bc:open-project-path', p);
-}
+/**
+ * 启动时的待打开目标**只走"拉"**（渲染进程挂载好后调 os:take-pending-open）。
+ *
+ * 以前这里在 did-finish-load 里推一次，但那个事件与 React 挂监听是竞速的：
+ * 主进程先发、渲染进程还没注册监听 → 消息永久丢失（双击 .bcbak 没反应就是这么来的）。
+ * 应用已经开着时再双击文件走的是 second-instance 的实时推送，那条路监听一定在。
+ */
 
 // 单实例：拿不到锁说明已经有一个在跑 → 把参数交给那个实例，自己退出
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (_e, argv) => {
-    openProjectFromOs(extractProjectPathFromArgv(argv));
+    openProjectFromOs(extractOsOpenFromArgv(argv));
   });
   // macOS：Finder 里双击文档走的是 open-file 事件（不是 argv）
   app.on('open-file', (e, p) => {
     e.preventDefault();
-    openProjectFromOs(p);
+    openProjectFromOs(targetOfPath(p));
   });
 }
 
@@ -281,9 +317,10 @@ async function createWindow() {
     nativeTheme.themeSource = source === 'dark' || source === 'light' ? source : 'system';
   });
 
-  // v0.4.5：加载完成后把"启动时攒下的待打开工程"（双击 .bcproj 启动的那条路径）发给渲染进程。
-  // 放在 did-finish-load 而不是 loadURL 之后立刻发：渲染进程的监听器要等 React 挂载才有。
-  win.webContents.on('did-finish-load', () => { flushPendingOsOpen(); });
+  // v0.4.7 第 13 批：启动时的「要打开哪个文件」不再在这里推 —— did-finish-load 与
+  // React 挂监听是竞速的，推早了消息就永久丢。改成渲染进程挂载后主动调
+  // `os:take-pending-open` 来取（见 main/osOpen.ts 与 App.tsx）。
+  // 应用已经开着时再双击文件走 second-instance 的实时推送，那条路监听一定在。
 
   // 自动化模式：**不激活地显示，并移到屏幕外**（屏幕上什么都不出现，但渲染照常）。
   //
@@ -295,7 +332,11 @@ async function createWindow() {
       try {
         if (!win.isVisible()) win.showInactive();
         win.setPosition(-32000, -32000, false);
-        win.setSkipTaskbar(false);   // 保住任务栏图标
+        // v0.4.7 第 20 批（用户原话）：「后续的脚本不要占了前台的焦点……让脚本只有任务栏有，
+        // 不抢焦点，或者完全隐藏在后台，只有任务管理器能看到。」
+        // 所以自动化模式下**连任务栏图标都不要**：脚本跑起来时，用户屏幕上、任务栏里都看不见它。
+        // ⚠ 只影响 BC_NO_FOCUS=1 的自动化进程；用户双击启动（没有这个变量）时任务栏图标照旧。
+        win.setSkipTaskbar(true);
       } catch { /* 忽略 */ }
     };
     win.once('ready-to-show', park);
@@ -315,6 +356,8 @@ async function createWindow() {
 // ============ 数据区与存储统计（data:*） ============
 // v0.4.6（R6-4）：整块搬到 ipc/data.ts（它要用 extRoot，所以放在扩展模块之后）
 registerDataIpc();
+  // v0.4.7 第 7 批：整站备份 .bcbak（与网页版同格式）
+  registerBackupArchiveIpc();
 
 // 「打开 zip 所在的文件夹」用：给一个文件路径就定位到它，给目录就打开目录。
 // 帮助中心里的外链（GitHub / 文档站）用系统默认浏览器打开。
@@ -336,16 +379,24 @@ ipcMain.handle('data:open-path', async (_evt, target: string) => {
 // ============ 系统集成（shell:* · help:* · cfg:* · preview:* · pick-src） ============
 // v0.4.6（R6-4）：整块搬到 ipc/system.ts
 registerUpdateIpc();
-registerProjectIpc();
+  registerProjectIpc();
+  registerAssetSourceIpc();
+  registerProjectThumbsIpc();
+  registerHtmlImportIpc();
 registerExportIpc();
 registerExtensionIpc();
 registerSystemIpc();
+registerMediaIpc();
 
-/** bc-img 协议要按扩展名给 Content-Type（视频缺它会被 Chromium 当二进制拒绝播放） */
+/** bc-img 协议要按扩展名给 Content-Type（媒体缺它会被 Chromium 当二进制拒绝播放） */
 const MEDIA_MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
   webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
-  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', ogg: 'video/ogg', mov: 'video/quicktime'
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', ogg: 'video/ogg', mov: 'video/quicktime',
+  // v0.4.7 第 14 批：音频以前全落在 application/octet-stream → <audio> 直接拒绝加载
+  // （用户报"预览里完全无法播放、时长显示 0"）。浏览器只认 audio/* 这几个类型。
+  mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4',
+  aac: 'audio/aac', opus: 'audio/ogg', weba: 'audio/webm'
 };
 function mediaMimeOf(p: string): string {
   const ext = (p.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1]) ?? '';
@@ -393,19 +444,54 @@ app.whenReady().then(() => {
             });
           }
         }
-        const cached = resolveCachedAsset(decodeURIComponent(url.pathname));
+        const assetName = decodeURIComponent(url.pathname);
+        const cached = resolveCachedAsset(assetName);
+        if (!cached) {
+          // v0.4.7 第 23 批（方案 R）：html-inline / url 源按需读原文件或原地址（不复制进缓存）
+          const regResp = await registeredAssetResponse(assetName, request);
+          if (regResp) return regResp;
+        }
         if (!cached) return new Response(null, { status: 404 });
+        const mime = mediaMimeOf(cached);
+        const cors = {
+          'Content-Type': mime,
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'public, max-age=31536000, immutable'
+        };
+        /**
+         * v0.4.7 第 14 批：**容器内素材也要支持 Range**。
+         *
+         * 以前这里无论有没有 Range 都返回 200 + 整份字节，却声明了 `Accept-Ranges: bytes`。
+         * 图片不在乎；但 `<video>` / `<audio>` 的播放器会先发 `Range: bytes=0-` 等 206，
+         * 拿不到 206 就认为"服务器不支持分段" → 视频黑屏/空、音频时长 0 —— 用户报的
+         * 「素材库插入视频是空的」「音频预览完全无法播放、时间显示 0」都是这一条。
+         */
+        const range = request.headers.get('Range');
+        if (range) {
+          const st = statSync(cached);
+          const m = /bytes=(\d*)-(\d*)/.exec(range);
+          let start = m && m[1] ? parseInt(m[1], 10) : 0;
+          let end = m && m[2] ? parseInt(m[2], 10) : st.size - 1;
+          if (!Number.isFinite(start) || start < 0) start = 0;
+          if (!Number.isFinite(end) || end >= st.size) end = st.size - 1;
+          if (start > end) {
+            return new Response(null, { status: 416, headers: { ...cors, 'Content-Range': `bytes */${st.size}` } });
+          }
+          const len = end - start + 1;
+          const part = Buffer.alloc(len);
+          const fd = openSync(cached, 'r');
+          try { readSync(fd, part, 0, len, start); } finally { closeSync(fd); }
+          return new Response(part as any, {
+            status: 206,
+            headers: { ...cors, 'Content-Length': String(len), 'Content-Range': `bytes ${start}-${end}/${st.size}` }
+          });
+        }
         const buf = readFileSync(cached);
         return new Response(buf, {
           status: 200,
-          headers: {
-            'Content-Type': mediaMimeOf(cached),
-            'Content-Length': String(buf.length),
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
-            'Accept-Ranges': 'bytes',
-            'Cache-Control': 'public, max-age=31536000, immutable'
-          }
+          headers: { ...cors, 'Content-Length': String(buf.length) }
         });
       }
       let rawPath = decodeURIComponent(url.pathname.replace(/^\/file\//i, '').replace(/^\//, ''));
@@ -483,10 +569,10 @@ app.whenReady().then(() => {
   // 首次启动时若命令行里带了 .bcproj（双击文件启动），窗口还没加载完 → 先记下，
   // did-finish-load 时再发给渲染进程。
   {
-    const fromArgv = extractProjectPathFromArgv(process.argv);
+    const fromArgv = extractOsOpenFromArgv(process.argv);
     if (fromArgv) {
-      pendingOsOpenPath = fromArgv;
-      ulog(`启动参数里带工程文件：${fromArgv}`);
+      rememberPending(fromArgv);
+      ulog(`启动参数里带${fromArgv.kind === 'backup' ? '整站备份' : '工程文件'}：${fromArgv.path}`);
     }
   }
 

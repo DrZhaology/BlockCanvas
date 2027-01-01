@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useScene, findNode, getEffectiveStyle } from '@store/sceneStore';
 import { FontPickerModal } from './FontPickerModal';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 字体族选择器（v0.4.5 重构）
 // - 预设下拉：常用中英文字体组合一键应用
@@ -66,7 +67,7 @@ export function FontFamilyInput(props: Props) {
   return (
     <div className="font-family-box">
       <div className="font-row">
-        <select
+        <Select
           className="font-preset-select"
           value={selectValue}
           onChange={(e) => {
@@ -82,7 +83,7 @@ export function FontFamilyInput(props: Props) {
             <option key={p.value} value={p.value}>{p.label}</option>
           ))}
           {selectValue === '__custom__' && <option value="__custom__">自定义：{textVal.slice(0, 24)}…</option>}
-        </select>
+        </Select>
         <button
           className="btn-mini font-lib-btn"
           onClick={() => setPickerOpen(true)}

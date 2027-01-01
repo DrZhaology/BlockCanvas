@@ -187,26 +187,6 @@
 .tb-task-applying { font-size: 10.5px; color: var(--accent); }
 .tb-task-more { font-size: 10.5px; color: var(--text-muted); text-align: center; }
 
-/* ==================== ④ 标签栏右端「?」帮助入口 ==================== */
-
-.tabbar-help-btn {
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  margin-right: 6px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--panel-soft);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.tabbar-help-btn:hover { background: var(--hover-accent); color: var(--accent); border-color: var(--accent); }
-
 /* ==================== ② 帮助中心 ==================== */
 
 .help-page {
@@ -261,17 +241,6 @@
 .help-search-count { flex: 0 0 auto; font-size: 10.5px; color: var(--text-muted); }
 .help-search-count.is-empty { color: var(--danger); }
 
-.help-src {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
 .help-body { display: flex; flex: 1 1 auto; min-height: 0; }
 
 /* —— 左侧目录 —— */
@@ -325,7 +294,30 @@
   scrollbar-gutter: stable;
   padding: 22px 28px 60px;
 }
+/* v0.4.7 第 16 批④：网页产物不再内联三份文档，全走 jsDelivr；取不到时用这张卡片顶替正文。 */
+.help-doc-fail {
+  max-width: 440px; margin: 46px auto 0; padding: 24px 20px; text-align: center;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--bg-panel);
+}
+.help-doc-fail-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.help-doc-fail-body { margin-top: 8px; font-size: 12.5px; line-height: 1.7; color: var(--text-muted); }
+.help-doc-fail-retry {
+  margin-top: 14px; height: 30px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--hover-accent); color: var(--accent);
+  font-size: 12.5px; font-weight: 600;
+}
+.help-doc-fail-retry:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.help-doc-fail-retry:disabled { opacity: 0.55; cursor: default; }
 .help-doc { max-width: 900px; margin: 0 auto; color: var(--text); font-size: 13.5px; line-height: 1.78; }
+/* v0.4.7 第 13 批：切换文章时给内容一个短入场（用户："切换文章时卡一下，需补过渡动画"）。
+   配合 HelpCenter 里 <div key={docKey}> 的重挂载：换文章才播，滚动内部更新不播。
+   时长压在 200ms 以内 —— 它只是遮住 Markdown 重排那一瞬，不该让人等。 */
+.help-doc { animation: bcHelpDocIn 190ms cubic-bezier(.2, .9, .25, 1) both; }
+@keyframes bcHelpDocIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-bc-anim='off'] .help-doc { animation: none; }
 
 .help-doc h1,
 .help-doc h2,
@@ -439,22 +431,6 @@
   color: var(--text);
   font-size: 12px;
   animation: bcPopIn var(--dur-pop) var(--ease-standard);
-}
-
-.help-foot {
-  max-width: 900px;
-  margin: 32px auto 0;
-  padding-top: 14px;
-  border-top: 1px dashed var(--border);
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
-.help-foot code {
-  padding: 1px 5px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-cloud);
-  font-family: ui-monospace, Consolas, monospace;
 }
 
 /* ==================== ③ 更新页：任务总览与操作条 ==================== */

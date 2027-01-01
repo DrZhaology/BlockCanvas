@@ -16,20 +16,39 @@ export interface ConfirmOptions {
   body: string;
   okText?: string;
   cancelText?: string;
+  /**
+   * 可选的**第三颗**按钮（v0.4.7 第 18 批）。
+   *
+   * 为什么需要：导出网站的"要不要带素材文件"是一个三选一
+   * （导出素材 / 不导出（内联） / 取消导出）。用 boolean 的 appConfirm 只能塞两种，
+   * 把"取消"和"不导出"合在一起会让用户没法中途放弃。
+   * 只有 `appChoose()` 会用到它；`appConfirm()` 仍然是两选一。
+   */
+  altText?: string;
   /** 危险动作（删除 / 放弃修改）：确认键红色 */
   danger?: boolean;
 }
 
-type ResolveFn = (v: boolean) => void;
+export type ConfirmChoice = 'ok' | 'cancel' | 'alt';
+
+type ResolveFn = (v: ConfirmChoice) => void;
 
 let seq = 0;
 const listeners = new Set<(req: ConfirmOptions & { id: number }, resolve: ResolveFn) => void>();
 
 export function appConfirm(opts: ConfirmOptions): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+  return appChoose(opts).then((v) => v === 'ok');
+}
+
+/**
+ * 三选一确认框（v0.4.7 第 18 批）：返回 'ok' | 'cancel' | 'alt'。
+ * 没传 `altText` 时永远只会得到 'ok' / 'cancel'（等价于 appConfirm）。
+ */
+export function appChoose(opts: ConfirmOptions): Promise<ConfirmChoice> {
+  return new Promise<ConfirmChoice>((resolve) => {
     const id = ++seq;
     let settled = false;
-    const done = (v: boolean) => {
+    const done = (v: ConfirmChoice) => {
       if (settled) return;
       settled = true;
       resolve(v);
@@ -37,7 +56,7 @@ export function appConfirm(opts: ConfirmOptions): Promise<boolean> {
     for (const l of listeners) l({ ...opts, id }, done);
     // 没有任何 Host 挂载（理论上不会发生）→ 兜底走原生，保证功能不丢
     if (listeners.size === 0 && typeof window !== 'undefined') {
-      done(window.confirm(`${opts.title}\n\n${opts.body}`));
+      done(window.confirm(`${opts.title}\n\n${opts.body}`) ? 'ok' : 'cancel');
     }
   });
 }

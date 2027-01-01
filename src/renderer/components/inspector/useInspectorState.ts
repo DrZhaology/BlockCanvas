@@ -15,11 +15,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useScene } from '@store/sceneStore';
 import type { SceneElement } from '@lib/types';
 import { HELPER_IN_CSS_KEY } from './shared';
+import { readInspectorPrefs, elementHasSelector } from '@lib/inspectorPrefs';
 
 export type SecKey = 'identity' | 'layout' | 'css' | 'pseudo';
 export type SecOpen = Record<SecKey, boolean>;
 
-const DEFAULT_SEC: SecOpen = { identity: true, layout: false, css: false, pseudo: false };
+export const DEFAULT_SEC: SecOpen = { identity: true, layout: false, css: false, pseudo: false };
 
 const normalizeSec = (p: Record<string, unknown> | null | undefined): SecOpen => ({
   identity: (p?.identity as boolean | undefined) ?? true,
@@ -43,21 +44,32 @@ export function secStorageKeyOf(selected: SceneElement): string {
 export function useInspectorSectionOpen(selected: SceneElement): { secOpen: SecOpen; setSecOpen: React.Dispatch<React.SetStateAction<SecOpen>> } {
   const elementId = selected.id;
   const secStorageKey = secStorageKeyOf(selected);
+  const prefs = readInspectorPrefs();
+  const hasSel = elementHasSelector(selected);
+  const withPrefs = (base: SecOpen): SecOpen => {
+    const nx: SecOpen = { ...base };
+    if (prefs.alwaysOpenIdentity && !hasSel) nx.identity = true;
+    return nx;
+  };
 
   const [secOpen, setSecOpen] = useState<SecOpen>(() => {
     const fromScene = useScene.getState().scene.uiState?.inspectorSec?.[secStorageKey];
-    if (fromScene) return normalizeSec(fromScene as Record<string, unknown>);
+    if (fromScene) return withPrefs(normalizeSec(fromScene as Record<string, unknown>));
     for (const k of [secStorageKey, 'bc-inspector-sec-id-' + elementId, 'bc-inspector-sec-' + elementId]) {
       try {
         const saved = localStorage.getItem(k);
         if (saved) {
           const v = normalizeSec(JSON.parse(saved) as Record<string, unknown>);
-          queueMicrotask(() => useScene.getState().setInspectorSec(secStorageKey, v));
-          return v;
+          if (prefs.noRecord) {
+            // 读完即舍弃：旧元素第一次进入仍按旧状态展示，之后不再保留
+            try { localStorage.removeItem(k); } catch { /* ignore */ }
+            queueMicrotask(() => { try { useScene.getState().setInspectorSec(secStorageKey, undefined as never); } catch { /* ignore */ } });
+          }
+          return withPrefs(v);
         }
       } catch { /* 忽略 */ }
     }
-    return DEFAULT_SEC;
+    return withPrefs({ ...prefs.open });
   });
 
   // 折叠状态变更 → 写进工程文件（scene.uiState）
@@ -68,6 +80,7 @@ export function useInspectorSectionOpen(selected: SceneElement): { secOpen: SecO
   const loadedSecKey = useRef(secStorageKey);
   useEffect(() => {
     if (loadedSecKey.current !== secStorageKey) return;
+    if (prefs.noRecord) return; // 不记录各元素各板块的开关状态（默认）
     useScene.getState().setInspectorSec(secStorageKey, secOpen);
   }, [secOpen, secStorageKey]);
 
@@ -92,7 +105,20 @@ export function useInspectorSectionOpen(selected: SceneElement): { secOpen: SecO
         if (old) { v = old; break; }
       }
     }
-    setSecOpen(v ?? DEFAULT_SEC);
+    if (v) {
+      if (prefs.noRecord) {
+        // 旧记录读完即舍弃（场景记忆 + 本地记忆都清）：下一次进来就用全局默认
+        try {
+          localStorage.removeItem(secStorageKey);
+          localStorage.removeItem('bc-inspector-sec-id-' + elementId);
+          localStorage.removeItem('bc-inspector-sec-' + elementId);
+        } catch { /* ignore */ }
+        queueMicrotask(() => { try { useScene.getState().setInspectorSec(secStorageKey, undefined as never); } catch { /* ignore */ } });
+      }
+      setSecOpen(withPrefs(v));
+    } else {
+      setSecOpen(withPrefs({ ...prefs.open }));
+    }
     loadedSecKey.current = secStorageKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secStorageKey, elementId]);

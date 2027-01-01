@@ -21,6 +21,7 @@
 //     清掉才关；2 秒还没清就当失败，把菜单留住让人自己决定，不悄悄关。
 // ============================================================================
 import { useEffect, useRef, useState } from 'react';
+import { useOverlayScrim } from '@lib/overlay';
 import { useTabStore } from '@store/tabStore';
 import { useScene } from '@store/sceneStore';
 
@@ -74,6 +75,8 @@ export function TabCloseGuard() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const pendingRef = useRef<Pending | null>(null);
+  // 全局遮罩单例：这个弹窗和 appConfirm 紧接着出现时，遮罩不会消失（lib/overlay.ts）
+  useOverlayScrim(Boolean(pending));
   pendingRef.current = pending;
 
   useEffect(() => {

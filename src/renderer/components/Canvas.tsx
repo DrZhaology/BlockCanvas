@@ -17,25 +17,19 @@ import { useFixedFrame } from './canvas/useFixedFrame';
 import { FixedLayerContext } from './canvas/fixedLayer';
 import { useEnterAnim } from './canvas/useEnterAnim';
 import { useCanvasSizeBroadcast } from '@lib/useCanvasSizeBroadcast';
-import { useInlineSel } from './canvas/useInlineSel';
+import { useResolvedAssetRefs } from '@lib/webAssets';
+import { CanvasSelFrames } from './canvas/CanvasSelFrames';
+import { ImportedRuntime } from './canvas/ImportedRuntime';
 
 // BlockCanvas · 画布（组装层）
 //
 // 这一层只做四件事：① 注入样式（与导出同源同序）② 递归渲染 scene graph
-// ③ 挂事件（Alt 交互 / 框选 / 滚轮）④ 画覆盖层。
-// 具体机制分别落在：
-//   canvas/CanvasNode.tsx   单节点渲染（含 img/video/audio 分支）
-//   canvas/useAltDrag.ts    Alt 拖动 / 缩放 / 改字号 + Alt/Ctrl 滚轮
-//   canvas/useMarquee.ts    拖框多选（含自动滚动、内容坐标系）
-//   canvas/geometry.ts      包含块 / 热区 / 盒模型读数（纯函数）
-//   canvas/walls.ts         墙与吸附计算（纯函数）
-//
-// 历史沿革（结论都还成立，别推翻）：
-//   · 阶段3：样式走"类"体系，画布注入与导出同一份 <style> → 画布 = 浏览器 = 导出
-//   · 阶段4：选择器类名优先 → ID → 行内样式；DOM 同步挂 id/class 与导出一致
-//   · 阶段4：hidden 不渲染、locked 显示锁标记且不可点选、自闭合单独渲染
-//   · 阶段4：Alt+点击 = 选中父级；Ctrl+点击 = 加/减选中；空白拖框 = 框选
-//   · v0.4.5：fixed 的包含块是 .canvas（模拟浏览器视口）；Alt 手势全部 ÷ zoom
+// ③ 挂事件（Alt 交互 / 框选 / 滚轮）④ 画覆盖层。机制分别落在：
+//   canvas/CanvasNode.tsx 单节点渲染 · canvas/useAltDrag.ts Alt 拖动/缩放/字号
+//   canvas/useMarquee.ts 拖框多选 · canvas/geometry.ts 包含块/热区 · canvas/walls.ts 墙与吸附
+// 沿革（结论都还成立，别推翻）：样式走"类"体系、画布注入与导出共用同一份 <style>；
+// 选择器类名优先 → ID → 行内样式；hidden 不渲染、locked 显示锁且不可点选；
+// Alt+点击选父级、Ctrl+点击加减选中、空白拖框框选；v0.4.5 起 fixed 的包含块是 .canvas。
 
 export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserResize }: {
   canvasWidth?: string;
@@ -45,6 +39,8 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
   onUserResize?: (px: number) => void;
 }) {
   const root = useScene((s) => s.scene.root);
+  // v0.4.7 第 6 轮：导入的 HTML 项目用 iframe 运行时保真渲染（原 CSS/脚本/SVG/Canvas/WebGL 都能跑）
+  const importedDoc = useScene((s) => s.scene.importedDoc);
   const globalCss = useScene((s) => s.scene.globalCss);
   const quickCss = useScene((s) => s.scene.quickCss);
   const bodyExtra = useScene((s) => s.scene.bodyExtra);
@@ -111,6 +107,17 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
     }
     return parts.join('\n');
   }, [styleSet, activeBreakpoint]);
+
+  /**
+   * v0.4.7 第 8 批：注入画布的 CSS 里可能带 `bc-img://asset/<sha1>.<ext>`（元素类规则上的
+   * 背景图、body 背景图、用户全局 CSS）。浏览器不认识这个 scheme，url() 只会静默失败 →
+   * 网页端先把引用换成 objectURL 再注入。解析中返回 undefined，这一帧继续用原文本。
+   * 桌面端 assetSrc 原样返回引用，所以这里的几个值与原字符串完全相同。
+   */
+  const autoCssResolved = useResolvedAssetRefs(autoCssBlock);
+  const quickCssResolved = useResolvedAssetRefs(quickCssBlock);
+  const globalCssResolved = useResolvedAssetRefs(globalCss);
+  const responsiveCssResolved = useResolvedAssetRefs(canvasResponsiveCss);
 
   const toggleSelect = useScene((s) => s.toggleSelect);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -189,15 +196,6 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
    * 一眼可见。idle（没写 top/bottom）= 永远不会吸附，是最常见的错，必须显性提示。
    */
   useStickyMarks(root, [root, selectedIds, zoom, canvasWidth, activeBreakpoint]);
-
-  /**
-   * 行内选中元素的「合并外框」测量。
-   *
-   * display:inline 的元素（span/a/strong…）跨行时，CSS outline 会围着**每个行盒**各画一个框，
-   * 看起来像"选中了多个"。这里改成画一个并集大框（getBoundingClientRect 天然返回并集）。
-   */
-  // 行内选中元素的合并外框（实现见 canvas/useInlineSel.ts）
-  const inlineSel = useInlineSel(selectedIds, { root, zoom, canvasWidth });
 
   // 松开 Alt / 组件卸载 → 清掉 Alt 悬停高亮与光标标记
   useEffect(() => {
@@ -289,7 +287,7 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
 
   return (
     <div
-      className={'canvas-wrap' + (alt.altHover ? ' is-alt-mode' : '')}
+      className={'canvas-wrap' + (alt.altHover ? ' is-alt-mode' : '') + (importedDoc ? ' is-imported-wrap' : '')}
       style={wDrag ? { justifyContent: 'flex-start', paddingLeft: wDrag.padLeft, paddingRight: 0, paddingBottom: 24, paddingTop: 24 } : undefined}
       title="提示：Ctrl+点击 多选；空白/条纹处拖框批量选中（可拖出画布，靠边自动滚动）；Alt+点击 选中父级；Alt+贴边拖 改大小；Alt+按住文字左右拖 改字号；Alt+按住元素中间拖 移动；Ctrl+滚轮 缩放画布"
       onPointerDown={mq.onCanvasPointerDown}
@@ -300,14 +298,14 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
       onClick={onCanvasClick}
     >
       {/* 画布样式注入（与导出同源同序）：① 自动样式类 ② 快速设置 ③ 用户全局 CSS ④ 同类同色（编辑器可视化） */}
-      <style className="bc-auto-css">{autoCssBlock}</style>
-      {quickCssBlock && <style className="bc-quick-css">{quickCssBlock}</style>}
-      {globalCss && globalCss.trim() !== '' && <style className="bc-global-css">{globalCss}</style>}
+      <style className="bc-auto-css">{autoCssResolved ?? autoCssBlock}</style>
+      {quickCssBlock && <style className="bc-quick-css">{quickCssResolved ?? quickCssBlock}</style>}
+      {globalCss && globalCss.trim() !== '' && <style className="bc-global-css">{globalCssResolved ?? globalCss}</style>}
       {classColorCss && <style className="bc-class-colors">{classColorCss}</style>}
-      {canvasResponsiveCss && <style className="bc-canvas-responsive-css">{canvasResponsiveCss}</style>}
+      {canvasResponsiveCss && <style className="bc-canvas-responsive-css">{responsiveCssResolved ?? canvasResponsiveCss}</style>}
       <div
         ref={canvasRef}
-        className="canvas"
+        className={'canvas' + (importedDoc ? ' is-imported' : '')}
         style={{
           ...(canvasWidth === 'auto' ? undefined : { width: canvasWidth }),
           // transform 让 .canvas 成为 fixed 的包含块（fixed 元素被关在画布内）；
@@ -317,7 +315,8 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
           // v0.4.6（R6-16）：画布至少撑到基准视口高度 ——
           // 短页面下 fixed 的 bottom:0 才有落点，也才看得见"整屏大概多长"。
           // CSS 里还有 min-height: 600px 兜底（viewportHeight 通常 900 会覆盖它）。
-          minHeight: viewportHeight,
+          // v0.4.7 第 23 批：HTML 导入项目的 iframe 视口 = 画布可用区（底部菜单栏之上），不再按内容/固定 900 长一截
+          ...(importedDoc ? { minHeight: 0, height: '100%' } : { minHeight: viewportHeight }),
           // 拖拽调宽时关掉过渡（否则 1:1 跟手会变成"追不上"）
           ...(wDrag ? { transition: 'none' } : undefined),
           // Alt 拖动时临时加长画布（松手归零）
@@ -326,9 +325,13 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
         onWheel={alt.onCanvasWheel}
       >
         <FixedLayerContext.Provider value={fixedLayerEl}>
-          {root.children.map((c) => (
-            <CanvasNode key={c.id} node={c} depth={0} selectedIds={selectedIds} onSelect={select} onSelectParent={selectParent} onToggleSelect={toggleSelect} onTextMenu={openTextMenu} />
-          ))}
+          {importedDoc ? (
+            <ImportedRuntime />
+          ) : (
+            root.children.map((c) => (
+              <CanvasNode key={c.id} node={c} depth={0} selectedIds={selectedIds} onSelect={select} onSelectParent={selectParent} onToggleSelect={toggleSelect} onTextMenu={openTextMenu} />
+            ))
+          )}
         </FixedLayerContext.Provider>
         {root.children.length === 0 && (
           <div className="canvas-empty">从下方元素面板点一个元素，就能插入到画布</div>
@@ -360,16 +363,8 @@ export function Canvas({ canvasWidth = 'auto', zoom = 1, onZoomChange, onUserRes
           style={{ position: 'fixed', left: mq.marquee.x, top: mq.marquee.y, width: mq.marquee.w, height: mq.marquee.h, zIndex: 90 }}
         />
       )}
-      {/* 行内选中元素的合并外框（fixed 定位 + client 坐标） */}
-      {inlineSel.map((r) => (
-        <div
-          key={r.key}
-          className="canvas-inline-sel"
-          /* 和普通选中框同一档位（v0.4.7）：≤5 个元素时一起呼吸，多了只描边 */
-          data-bc-seln={selectedIds.length <= 5 ? '1' : '0'}
-          style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-        />
-      ))}
+      {/* 选中框覆盖层：行内合并框 + 橙框呼吸（见 canvas/CanvasSelFrames.tsx） */}
+      {!importedDoc && <CanvasSelFrames selectedIds={selectedIds} root={root} zoom={zoom} canvasWidth={canvasWidth} />}
       {/* Alt 覆盖层：高亮框 / 盒模型 / 气泡 / 墙提示 / 吸附线 / 放入目标 */}
       <AltOverlays
         api={{

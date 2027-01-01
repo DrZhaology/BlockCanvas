@@ -53,8 +53,13 @@
   to   { opacity: 1; }
 }
 
-/* ---------- 顶部提示条（toast，从上往下落） ---------- */
-@keyframes bcToastIn {
+/* ---------- 顶部提示条（从上往下落） ----------
+   ⚠ 名字必须和 26-empty-home.css 里 .bc-toast 用的 `bcToastIn` **区分开**：
+   animations.css 在 main.tsx 里是第 47 行导入的，晚于 26-empty-home.css，
+   同名 keyframes 会让后者被整个覆盖 —— 结果底部 toast 同时被 flex 居中**和**
+   translateX(-50%) 拉左半个自身宽度（用户报的"提示偏离视觉中心"就是这么来的）。
+   这里这份是给 .export-tips（left:50% 定位）用的，改名成 bcToastDropIn。 */
+@keyframes bcToastDropIn {
   from { opacity: 0; transform: translate(-50%, -10px); }
   to   { opacity: 1; transform: translate(-50%, 0); }
 }
@@ -117,6 +122,17 @@
   60%  { background-color: transparent; }
   80%  { background-color: rgba(30, 136, 229, 0.12); }
   100% { background-color: transparent; }
+}
+
+/* ---------- 新页签弹出（v0.4.7 第 17 批） ----------
+   用户：「多页面项目新增页面也要有新增项目那个一样的动画，不然交互不明显」。
+   会话页新建项目是"卡片弹出来 + 放大进入"，这里只借它的前半段：
+   新页签从略小、略低一点点弹到正常位置，一眼能看出"刚多了一个"。
+   只挂在 `.page-chip.is-arrived` 这个短命类上（页面 360ms 后自己摘掉标记）。 */
+@keyframes bcPageChipIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.82); }
+  60%  { opacity: 1; transform: translateY(0) scale(1.04); }
+  to   { opacity: 1; transform: none; }
 }
 
 /* ---------- 放入预览脉冲（Alt 拿着元素悬停目标 1 秒后，目标橙色呼吸提示） ---------- */

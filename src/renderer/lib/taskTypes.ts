@@ -1,7 +1,7 @@
 // BlockCanvas · 后台任务的类型定义（主进程 tasks.ts 与渲染层共用的一份描述）
 // 主进程是唯一"真相来源"，渲染层只负责展示与下发操作（暂停/继续/取消）。
 
-export type TaskKind = 'download' | 'update';
+export type TaskKind = 'download' | 'update' | 'export';
 
 export type TaskStatus =
   | 'running'      // 正在跑（下载中）

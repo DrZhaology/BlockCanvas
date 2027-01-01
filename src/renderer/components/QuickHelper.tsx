@@ -15,6 +15,7 @@ import {
   GRADIENT_PRESETS,
   textGradientPatch
 } from '@lib/gradient';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 快捷助手（原「布局助手」，v0.4.1 扩容）
 // 定位：把「一组 CSS 属性配合才能做出来的常用效果」打包成一句话就能用的开关。
@@ -365,7 +366,8 @@ export function QuickHelper(props: Props) {
   };
 
   // —— 文字渐变 ——
-  const textGradCss = isGradient(eff.backgroundImage) && eff.WebkitTextFillColor === 'transparent'
+  // v0.4.7 第 23 批：除了 -webkit-text-fill-color: transparent，也认标准写法 color: transparent
+  const textGradCss = isGradient(eff.backgroundImage) && (eff.WebkitTextFillColor === 'transparent' || eff.color === 'transparent')
     ? (eff.backgroundImage as string)
     : '';
   const hasTextGrad = Boolean(textGradCss);
@@ -398,7 +400,7 @@ export function QuickHelper(props: Props) {
             '· 文字渐变 = background-image + background-clip: text + -webkit-text-fill-color: transparent\n\n' +
             '开启本开关：这些属性会同步出现在下方「CSS 样式属性」列表，方便你逐条查看与微调。\n\n' +
             '关闭本开关（默认）：下方列表不再显示它们，面板更清爽；样式本身完全不受影响，随时可在快捷助手里改。\n' +
-            '关掉之后如果想临时改其中某一条，在画布上对该元素按**鼠标中键**搜这条属性即可。'
+            '关掉之后如果想临时改其中某一条，在画布上对该元素按鼠标中键搜这条属性即可。'
           }
         />
       </div>
@@ -463,27 +465,27 @@ export function QuickHelper(props: Props) {
 
                   <div className="flex-helper-row">
                     <label>主轴对齐 (justify-content)</label>
-                    <select value={eff.justifyContent ?? ''} onChange={(e) => updateStyle(elementId, { justifyContent: e.target.value })}>
+                    <Select value={eff.justifyContent ?? ''} onChange={(e) => updateStyle(elementId, { justifyContent: e.target.value })}>
                       <option value="">— 默认 (开头靠拢) —</option>
                       {JUSTIFY_OPTIONS.map(([v, label]) => (<option key={v} value={v}>{label}</option>))}
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="flex-helper-row">
                     <label>交叉轴对齐 (align-items)</label>
-                    <select value={eff.alignItems ?? ''} onChange={(e) => updateStyle(elementId, { alignItems: e.target.value })}>
+                    <Select value={eff.alignItems ?? ''} onChange={(e) => updateStyle(elementId, { alignItems: e.target.value })}>
                       <option value="">— 默认 (拉伸占满) —</option>
                       {ALIGN_OPTIONS.map(([v, label]) => (<option key={v} value={v}>{label}</option>))}
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="flex-helper-row">
                     <label>自动换行 (flex-wrap)</label>
-                    <select value={eff.flexWrap ?? ''} onChange={(e) => updateStyle(elementId, { flexWrap: e.target.value })}>
+                    <Select value={eff.flexWrap ?? ''} onChange={(e) => updateStyle(elementId, { flexWrap: e.target.value })}>
                       <option value="">不换行 (nowrap) · 单行挤压</option>
                       <option value="wrap">wrap · 自动折行（多卡片推荐）</option>
                       <option value="wrap-reverse">wrap-reverse · 反向折行</option>
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="flex-helper-row">
@@ -535,12 +537,12 @@ export function QuickHelper(props: Props) {
 
                   <div className="flex-helper-row">
                     <label>单元格对齐 (justify-items)</label>
-                    <select value={eff.justifyItems ?? ''} onChange={(e) => updateStyle(elementId, { justifyItems: e.target.value })}>
+                    <Select value={eff.justifyItems ?? ''} onChange={(e) => updateStyle(elementId, { justifyItems: e.target.value })}>
                       <option value="">拉伸铺满 (stretch)</option>
                       <option value="start">靠左对齐 (start)</option>
                       <option value="center">水平居中 (center)</option>
                       <option value="end">靠右对齐 (end)</option>
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="flex-helper-row flex-helper-exit">
@@ -602,7 +604,7 @@ export function QuickHelper(props: Props) {
           <div className="pos-helper">
             <div className="flex-helper-row">
               <label>定位方式 (position)</label>
-              <select
+              <Select
                 value={eff.position ?? 'static'}
                 onChange={(e) => changePosition(e.target.value as PosKind)}
               >
@@ -611,7 +613,7 @@ export function QuickHelper(props: Props) {
                 <option value="absolute">绝对定位 (absolute)</option>
                 <option value="fixed">固定定位 (fixed · 悬浮在窗口)</option>
                 <option value="sticky">粘性定位 (sticky)</option>
-              </select>
+              </Select>
             </div>
 
             {/*

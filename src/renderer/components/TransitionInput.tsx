@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useScene, findNode } from '@store/sceneStore';
 import { Icon } from './Icon';
+import { Select } from '@comp/ui/Select';
 
 // BlockCanvas · 平滑过渡动画可视化组件 (TransitionInput)
 // - 胶囊预设：0.3s 舒适、0.15s 快闪、0.5s 柔和、单属性过渡等
@@ -164,7 +165,7 @@ export function TransitionInput({ elementId }: Props) {
         {/* 过渡对象 */}
         <div className="vis-control-row">
           <span className="vis-label">作用范围</span>
-          <select
+          <Select
             className="prop-select"
             value={property}
             onChange={(e) => {
@@ -177,13 +178,13 @@ export function TransitionInput({ elementId }: Props) {
             <option value="transform">变换动效 (transform)</option>
             <option value="box-shadow">阴影 (box-shadow)</option>
             <option value="opacity">不透明度 (opacity)</option>
-          </select>
+          </Select>
         </div>
 
         {/* 缓动曲线 */}
         <div className="vis-control-row">
           <span className="vis-label">缓动曲线</span>
-          <select
+          <Select
             className="prop-select"
             value={timing}
             onChange={(e) => {
@@ -196,7 +197,7 @@ export function TransitionInput({ elementId }: Props) {
             <option value="ease-in">慢入快出 (ease-in)</option>
             <option value="ease-out">快入慢出 (ease-out)</option>
             <option value="ease-in-out">慢入慢出 (ease-in-out)</option>
-          </select>
+          </Select>
         </div>
       </div>
     </div>

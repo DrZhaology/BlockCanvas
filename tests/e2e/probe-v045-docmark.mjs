@@ -1,5 +1,14 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.5 第十批探针：文档搜索落点（黄色荧光笔 + 定位不偏）
 // 用法：node tests/e2e/probe-v045-docmark.mjs
+//
+// ⚠ 一条必须知道的"假红"：
+//   `lib/docSearch.ts` 的检索索引来自 `?raw` 导入的**构建期**文档副本，
+//   而帮助中心正文是 `bc.getDoc()` 读**磁盘**最新版。只要在最后一次 `pnpm build`
+//   之后改过 `README.md` / `docs/使用手册.md` / `docs/开发历程.md`，
+//   标题序号（hc-<doc>-<n>-<slug>）就会错位 → 点搜索结果找不到落点 → 本探针红一片。
+//   实测症状：`.help-doc` 在、`.bc-doc-hit` 为 0、页面停在文档顶部。
+//   遇到这种红先 `pnpm build` 再跑，不要按红去改产品。
 import { createRequire } from 'module';
 import { resolve } from 'path';
 import { tmpdir } from 'os';
@@ -24,11 +33,11 @@ async function main() {
   mkdirSync(DATA_DIR, { recursive: true });
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   const errs = [];
   win.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   await win.waitForSelector('.empty-home, .toolbar', { timeout: 20000 });
@@ -50,6 +59,43 @@ async function main() {
   }, q);
   check('首页搜索能点开一条文档结果', !!anyHit, anyHit || `docHits=${docHitCount}`);
   await sleep(1600);
+
+  /**
+   * ⚠ v0.4.7 修的真实测试缺陷（这条在全量跑里时红时绿）：
+   *   文档页的"滚到落点"是**平滑滚动**，1600ms 不一定滚完 ——
+   *   实测 flashTop=856 / scrollerH=819：只差 37px 还没进视口，
+   *   于是 inView=false，看起来像"落点没滚到可视区"。
+   *   这里改成轮询到位置稳定（连续两帧不动）再量，最多等 3 秒。
+   */
+  // 2027-01-01：滚动目标是 8 万 px 以下的长文档，原生平滑滚动起步要 1 秒多、全程 >2.5s；
+  // 只等“连续两帧不动”会在还没起步时误判已结束。改成等「落点真的进入可视区 + 滚动位置稳定」。
+  const waitDocSettled = async () => {
+    let stable = 0;
+    for (let i = 0; i < 160; i += 1) {
+      const s = await win.evaluate(async () => {
+        const scroller = document.querySelector('.help-doc-scroll, .help-content, .help-scroll');
+        const flash = document.querySelector('.help-doc .bc-doc-hit');
+        if (!scroller || !flash) return null;
+        const fr = flash.getBoundingClientRect();
+        const sr = scroller.getBoundingClientRect();
+        const before = scroller.scrollTop;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return {
+          inView: fr.top >= sr.top - 2 && fr.bottom <= sr.bottom + 2,
+          moved: Math.abs(scroller.scrollTop - before) > 0.5
+        };
+      });
+      if (!s) return;
+      if (s.inView && !s.moved) {
+        stable += 1;
+        if (stable >= 3) return;
+      } else {
+        stable = 0;
+      }
+      await sleep(80);
+    }
+  };
+  await waitDocSettled();
 
   const landed = await win.evaluate(() => {
     const page = document.querySelector('.help-page, .help-center');

@@ -145,3 +145,91 @@ body.bc-alttouch-on .bc-boxm-pos.is-touch {
    所以触摸档位把它们统一挪到盒子外侧 1~2px 处（不影响命中，只是让开视觉）。 */
 body.bc-alttouch-on .bc-boxm-num,
 body.bc-alttouch-on .bc-boxm-inset { pointer-events: none; }
+
+/* ============================================================================
+   v0.4.8 · 「触摸调整」按钮（components/canvas/TouchAdjustButton.tsx）
+   ----------------------------------------------------------------------------
+   用户原话：
+     「电脑端把工具栏的触摸调整删掉，换一个位置放，放到底部菜单的上面（如果是左侧菜单
+       那么放在底部右边，也就是右侧菜单左侧）。只有检测到现在是触屏操作才显示这个按钮，
+       没有就不显示（有进入退出动画），点一下开启，开启关闭的状态要区分。如果切换到鼠标
+       操作了，按钮直接消失，同时关闭这个模式。这个触摸调整本质上是对标键鼠的 Alt 模式的。」
+   位置：绝对定位在 `.canvas-area` 右下角（它本来就是 position:relative）。
+     · 底部菜单布局：canvas-area 的底边 = 底部菜单上沿 → 按钮在底部菜单上面；
+     · 左侧菜单布局：canvas-area 的右边 = 右侧菜单左边 → 按钮在底部右边 / 右菜单左侧。
+   显隐由 App 的 useActiveInput() 控制；出场时组件多挂 160ms（.is-leaving 播完才卸载）。
+   ============================================================================ */
+.bc-touchadj {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: var(--z-popover, 750);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px 0 12px;
+  border: 1px solid var(--border, #d5dbe3);
+  border-radius: 999px;
+  background: var(--bg-panel, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 4px 14px rgba(20, 40, 80, 0.14);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  animation: bcTouchAdjIn 180ms var(--ease-out, cubic-bezier(.2, .9, .25, 1)) both;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.bc-touchadj:hover { border-color: var(--accent, #3884ff); color: var(--accent, #3884ff); }
+.bc-touchadj.is-on {
+  background: var(--accent, #3884ff);
+  border-color: var(--accent, #3884ff);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(56, 132, 255, 0.36);
+}
+.bc-touchadj.is-on:hover { color: #fff; }
+.bc-touchadj.is-leaving {
+  animation: bcTouchAdjOut 160ms var(--ease-in, ease-in) forwards;
+  pointer-events: none;
+}
+.bc-touchadj-ico { display: inline-flex; align-items: center; justify-content: center; }
+.bc-touchadj-text { white-space: nowrap; font-weight: 600; }
+/* 开关小轨：关 = 左侧灰圆点；开 = accent 底 + 圆点滑到右侧（颜色对比一眼可辨） */
+.bc-touchadj-switch {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(120, 130, 145, 0.32);
+  transition: background-color 140ms ease;
+}
+.bc-touchadj-switch > span {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 160ms var(--ease-out, cubic-bezier(.2, .9, .25, 1));
+}
+.bc-touchadj.is-on .bc-touchadj-switch { background: rgba(255, 255, 255, 0.34); }
+.bc-touchadj.is-on .bc-touchadj-switch > span { transform: translateX(12px); }
+
+@keyframes bcTouchAdjIn {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bcTouchAdjOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(8px) scale(.96); }
+}
+html[data-bc-anim='off'] .bc-touchadj,
+html[data-bc-anim='off'] .bc-touchadj.is-leaving { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bc-touchadj, .bc-touchadj.is-leaving { animation-duration: 1ms; }
+  .bc-touchadj-switch > span { transition: none; }
+}

@@ -6,6 +6,10 @@ import { startAnimGovernor } from '@lib/animGovernor';
 import { warmHomeBackground } from '@lib/preloadHomeBg';
 import { installHost } from '../adapter/index';
 import { installOverlayScrollbars } from '@lib/overlayScroll';
+import { bootNoTextSelect } from '@lib/uiPrefs';
+// v0.4.7 第 16 批⑧：桌面端本地字体 @font-face（网页版被 vite.web.config.ts 的 alias 换成空模块）
+import '@renderer/lib/fontFaces.desktop';
+import { installWebFonts } from '@lib/fonts';
 import './styles/01-foundation.css';
 import './styles/02-tabbar.css';
 import './styles/03-toolbar.css';
@@ -55,6 +59,34 @@ import './styles/40-v046-alttouch.css'; // v0.4.6 第 46 批：竖屏 Alt 模式
 import './styles/41-v046-settings-fix.css'; // v0.4.6 第 47 批：竖屏设置页塌陷修复
 import './styles/42-v046-propcards.css'; // v0.4.6 第 47 批：属性卡片统一样式 + 进退场动画
 import './styles/43-v046-selbox.css'; // v0.4.6 第 47 批：画布选中框（橙框 + 呼吸闪烁 / 多选只描边）
+import './styles/44-v047-pages.css'; // v0.4.7 第 4 批：页面栏（多页工程）
+import './styles/45-v047-settings.css'; // v0.4.7 第 5 批：设置页（导航等宽 + Windows 式入场）
+import './styles/46-v047-select.css'; // v0.4.7 第 5 批：自绘下拉选择框（替换原生 select）
+import './styles/47-v047-web.css'; // v0.4.7 第 5 批：网页版外壳（顶部菜单条 + 数据面板）
+import './styles/48-v047-backup.css'; // v0.4.7 第 7 批：整站备份面板（.bcbak，两端共用）
+import './styles/50-v047-assets.css'; // v0.4.7 第 8 批：素材库改版（两段折叠 / 无限滚动 / 右键菜单 / 预览）
+import './styles/51-v047-multipage.css'; // v0.4.7 第 8 批：多页项目 UI（标签标识 + 单→多弹层）
+import './styles/52-v047-motion.css'; // v0.4.7 第 9 批：统一进出场（遮罩/对话框/菜单/媒体）+ 网格增删动画
+import './styles/53-v047-pagecards.css'; // v0.4.7 第 9 批：页面卡片栏 + 会话页多页分组 + 放大进入
+import './styles/54-v047-assets2.css'; // v0.4.7 第 9 批：素材库第二轮（多选 / 嵌入蓝卡 / 首帧 / 波形）
+import './styles/55-v047-tabanim.css'; // v0.4.7 第 10 批：标签栏动效（浮入 / 向下退出 / 分裂 / 焦点）+ 左侧按钮
+// v0.4.7 第 20 批：属性面板「页面 → 页面信息」卡片（标题 / 描述 / 文件名 / favicon）
+// ⚠ 必须排在 58-v047-fonts.css **之前**：58 是全局字体兜底的最后一层，
+//   它之后加载的分片改字号会把"小字放大"的规则顶掉（58 的注释里写着这条约定）。
+import './styles/61-v047-pageinfo.css';
+// v0.4.7 第 16 批⑧：统一字体（Noto Sans SC / Noto Serif SC / Noto Sans Mono）+ 小字放大。
+// **必须排在最后**：它是全局兜底，得晚于所有分片的字号与 font-family 声明才能压得住。
+import './styles/58-v047-fonts.css';
+// v0.4.7 第 17 批：手机端适配（页栏设置项 / 三按钮横排到下方 / 素材三列 / 模板单列）
+// + 两个真机反馈（口袋按钮白字白底、会话页多页卡片的"当前页"焦点与新建页动画）。
+import './styles/59-v047-pt17.css';
+// v0.4.7 第 18 批：网站结构面板（页面/素材 → 导出文件夹结构）+ 导出到文件夹
+import './styles/60-v047-sitemap.css';
+// v0.4.7 第 20 批：全屏「网站结构」页（文件管理器 + 只读预览 + 代办菜单）。
+// 必须排在 58-v047-fonts 之前（那个分片要留最后）。
+import './styles/62-v047-sitex.css';
+// v0.4.7 第 6 轮：HTML 逆向导入（运行时画布 / 导入弹窗 / 素材栏 HTML 标记）
+import './styles/63-v047-import.css';
 
 // v0.4.5：动画性能总督（不可见即暂停 / 掉帧自动精简 / 尊重系统"减少动态效果"）。
 // 必须在渲染之前启动：它要往 <html> 上写 data-bc-anim，避免首帧先按完整动效画一遍。
@@ -72,6 +104,11 @@ startAnimGovernor();
  */
 installHost(__BC_VERSION__, __BC_STAGE__);
 
+// v0.4.7 第 16 批⑧：网页版靠 jsDelivr 外链拿 Noto 三套字体（桌面端在这里什么都不做，
+// 本地 @font-face 已经打进产物）。**必须在 installHost 之后**：data-bc-host 是它写的，
+// 早一步调用会被当成桌面端，网页版就永远没有字体。
+installWebFonts();
+
 // v0.4.5：**趁加载页还盖着**就把首页背景（图片/视频）预热起来。
 // 否则"进首页 → 才开始下载背景图"会有明显的空白延迟（用户反馈过）。
 // 放在 render 之前：它只是发请求，不阻塞首帧。
@@ -80,6 +117,10 @@ warmHomeBackground();
 // v0.4.6：自绘滚动条（脱离文档流，不占布局宽度）。
 // 必须在首帧之前装：原生滚动条一旦先画出来再藏掉，会先"抽"一次。
 installOverlayScrollbars();
+
+// v0.4.7 第 13 批：用户的「页面文字不可被选中」开关。
+// 必须在渲染之前装好：晚一帧就会出现"首屏能选中、之后才不能"的怪状态。
+bootNoTextSelect();
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

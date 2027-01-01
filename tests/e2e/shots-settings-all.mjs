@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 设置页「逐个设置项」全量截图
 //
 // 用户原话：「整个设置需要你写全量截图的脚本，然后慢慢看设置每个设置项的截图，
@@ -146,7 +147,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
@@ -158,7 +159,7 @@ async function main() {
     const w = BrowserWindow.getAllWindows()[0];
     w.setMinimumSize(300, 400);
     w.setContentSize(412, 860);
-    w.center();
+    
   });
   await ensureEditor(win);
   await sleep(500);
@@ -169,7 +170,7 @@ async function main() {
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
       w.setContentSize(1280, 800);
-      w.center();
+      
     });
     await sleep(700);
     console.log('=== 宽屏 1280×800 ===');

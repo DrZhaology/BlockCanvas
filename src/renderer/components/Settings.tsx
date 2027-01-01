@@ -12,10 +12,19 @@ import { TIPS, TIPS_KEY, setTipsEnabled } from './CanvasOverlays';
 import { readSelHighlight, writeSelHighlight } from '@lib/selHighlight';
 import { useDrawerSide, DRAWER_SIDE_LABELS } from '@lib/drawerSide';
 import { usePortraitPrefs, setPortraitPrefs } from '@lib/portraitPrefs';
+import { useNoTextSelect, setNoTextSelect } from '@lib/uiPrefs';
+import { useMenuTrigger, setMenuTrigger } from '@lib/menuPrefs';
 import { useShellLayout } from '@lib/shellMode';
 import { withNavTransition } from '@lib/navTransition';
+import { showToast } from '@lib/toast';
 import { appAlert, appConfirm } from '@lib/appConfirm';
 import type { DataPathsInfo, StorageStatsInfo, StorageBreakdownInfo, StorageCategoryId } from '../global';
+import { Select } from '@comp/ui/Select';
+import { readCanvasDefaults, writeCanvasDefaults } from '@lib/canvasDefaults';
+import { WebDataSection } from './WebDataSection';
+import { BackupPanel } from './BackupPanel';
+import { GlobalAssetsSection } from './assets/GlobalAssetsSection';
+import { InspectorCustomSettings } from './InspectorCustomSettings';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -29,11 +38,14 @@ function formatBytes(bytes: number): string {
 
 export type SettingsSection =
   | 'personalization'
+  | 'canvas'
+  | 'assets'
   | 'editor'
   | 'storage'
   | 'toolbar'
   | 'extensions'
   | 'portrait'
+  | 'webdata'
   | 'about';
 
 interface Props {
@@ -88,12 +100,39 @@ export function Settings(props: Props) {
   };
   // 竖屏那三条开关（显示第二条栏 / 长按判定 / 图层面板高度）—— 真实生效，不是摆设
   const ptPrefs = usePortraitPrefs();
+  /** v0.4.7 第 13 批：页面文字不可选中的开关 */
+  const noTextSelect = useNoTextSelect();
+  const menuTrigger = useMenuTrigger();
   const [paths, setPaths] = useState<DataPathsInfo | null>(null);
   const [storageStats, setStorageStats] = useState<StorageStatsInfo | null>(null);
   const [breakdown, setBreakdown] = useState<StorageBreakdownInfo | null>(null);
   const [cleaningCache, setCleaningCache] = useState(false);
   const [cleaningId, setCleaningId] = useState<string>('');
   const [appVersion, setAppVersion] = useState<string>('');
+  /** v0.4.7：「画布默认」一节的全局开关（存 localStorage，新建画布时同步读到） */
+  const [canvasDefs, setCanvasDefs] = useState(() => readCanvasDefaults());
+  /** 网页版宿主（数据在 IndexedDB 里，需要专门一节讲清楚 + 备份/清空） */
+  const isWeb = typeof document !== 'undefined' && document.documentElement.getAttribute('data-bc-host') === 'browser';
+  /** 「应用到当前标签页」的即时反馈（点完要看得见发生了什么，用户反馈过"按了没反应"） */
+  const [applyMsg, setApplyMsg] = useState('');
+  /** v0.4.7 第 13 批：文件关联状态（便携版没有安装器，得程序自己写 HKCU） */
+  const [assoc, setAssoc] = useState<Awaited<ReturnType<typeof window.bc.assocStatus>> | null>(null);
+
+  useEffect(() => {
+    window.bc.getLocalVersion().then(setAppVersion).catch(() => {});
+    window.bc.assocStatus?.().then(setAssoc).catch(() => { /* 浏览器版没有 */ });
+  }, []);
+
+  const registerAssoc = async () => {
+    const r = await window.bc.assocRegister?.();
+    if (r?.status) setAssoc(r.status);
+    showToast(r?.ok ? '已关联：双击 .bcproj / .bcbak 会打开本程序' : ('关联失败：' + (r?.error || '系统拒绝了这次写入')), r?.ok ? 'ok' : 'err');
+  };
+  const unregisterAssoc = async () => {
+    const s = await window.bc.assocUnregister?.();
+    if (s) setAssoc(s);
+    showToast('已取消文件关联', 'info');
+  };
 
   useEffect(() => {
     window.bc.getLocalVersion().then(setAppVersion).catch(() => {});
@@ -341,9 +380,25 @@ export function Settings(props: Props) {
     {
       title: '通用设置',
       items: [
-        { id: 'personalization', label: '个性化与外观', svg: 'palette', desc: '深浅主题、白边重置、同类高亮' },
-        { id: 'storage', label: '存储与自动备份', svg: 'database', desc: '备份周期、快照数量、便携 data/ 目录' },
-        { id: 'extensions', label: '扩展与插件中心', svg: 'puzzle', desc: '管理、启停、导入插件与模板资源包' },
+        { id: 'personalization', label: '个性化与外观', svg: 'palette', desc: '深浅主题、同类高亮、技巧提示' },
+        { id: 'canvas', label: '画布默认', svg: 'pageReset', desc: '新画布的默认行为：白边清零、标题段距重置' },
+        // v0.4.7 第 8 批：全局素材管理（底部面板里是"边做边用"，这里是"我的素材仓库"）
+        { id: 'assets', label: '素材库', svg: 'image', desc: '导入、预览、删除全局素材' },
+        /**
+         * 「存储与自动备份」是**桌面端专属**的（v0.4.7 第 8 批修）。
+         *
+         * 用户原话：「网页版的占用部分为空的时候，显示的是电脑桌面端的页面但是什么都没有」。
+         * 真因：网页版把这一项也列进了导航，点进去是桌面端那套「运行缓存 / 占用明细 /
+         * 自动备份策略 / 便携 data 目录」，而浏览器宿主里这些接口全返回空（没有 data 目录、
+         * 没有 Chromium 缓存可清），于是就成了一张什么都没有的桌面页面。
+         * 网页版的数据管理在「网页版数据」那一节，这里直接不列（不是禁用，是不出现）。
+         */
+        ...(isWeb
+          ? [{ id: 'webdata' as SettingsSection, label: '网页版数据', svg: 'database' as IconName, desc: '存在哪、会不会丢、备份与清空' }]
+          : [
+            { id: 'storage' as SettingsSection, label: '存储与自动备份', svg: 'database' as IconName, desc: '备份周期、快照数量、便携 data/ 目录' },
+            { id: 'extensions' as SettingsSection, label: '扩展与插件中心', svg: 'puzzle' as IconName, desc: '管理、启停、导入插件与模板资源包' }
+          ]),
         { id: 'about', label: '关于与系统', svg: 'info', desc: '版本号、开源协议与技术栈' }
       ]
     },
@@ -357,7 +412,7 @@ export function Settings(props: Props) {
     {
       title: '竖屏设置',
       items: [
-        { id: 'portrait', label: '竖屏与触摸', svg: 'phone', desc: '操作栏、长按判定、图层面板高度' }
+        { id: 'portrait', label: '竖屏与触摸', svg: 'phone', desc: '操作栏、长按判定、图层面板、多页横条' }
       ]
     }
   ];
@@ -512,7 +567,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">在画布上按住多久算"长按选中"。短一点更跟手，长一点更不容易手滑误选。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={String(ptPrefs.holdMs)}
                     onChange={(e) => setPortraitPrefs({ holdMs: Number(e.target.value) })}
@@ -520,7 +575,7 @@ export function Settings(props: Props) {
                     <option value="300">300 毫秒（灵敏）</option>
                     <option value="420">420 毫秒（默认）</option>
                     <option value="600">600 毫秒（防误触）</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -532,7 +587,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">竖屏的图层结构从屏幕下方升起，这块给它多高。越高看得越多，留给自己看画布的地方越少。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={String(ptPrefs.sheetVh)}
                     onChange={(e) => setPortraitPrefs({ sheetVh: Number(e.target.value) })}
@@ -540,7 +595,49 @@ export function Settings(props: Props) {
                     <option value="35">35%（多看画布）</option>
                     <option value="42">42%（默认）</option>
                     <option value="55">55%（多看层级）</option>
-                  </select>
+                  </Select>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 17 批：用户「多页工程的切换全部放到会话，保持画布整洁统一」
+                  → 顶部横条改成开关且默认关；关掉之后页面的看/切/增删都在「会话」页里做。 */}
+              <div className="fluent-group-title">多页项目</div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="layers" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">在画布上方显示多页横条</div>
+                  <div className="fluent-card-desc">打开后，多页项目在画布上方有一条能切页、双击改名、增删页面的横条。关掉（默认）则画布上只留内容，页面的切换与增删都进「会话」页——一个多页项目在那里是一张大卡片，里面每页一张小卡。</div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <label className="fluent-switch">
+                    <input
+                      type="checkbox"
+                      checked={ptPrefs.pageBar}
+                      onChange={(e) => setPortraitPrefs({ pageBar: e.target.checked })}
+                    />
+                    <span className="fluent-slider" />
+                  </label>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 17 批：三个板块按钮原本竖着贴在抽屉左边（58px 一条，还吃掉内容宽），
+                  用户要挪到下方；上方/下方给个开关。 */}
+              <div className="fluent-group-title">板块切换按钮</div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="grid" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">元素 / 模板 / 素材 按钮放在</div>
+                  <div className="fluent-card-desc">手机上这三个按钮是一条横排的切换栏，固定在面板的边上、不随内容滚动。默认在下方，单手拇指够得着；放到上方则贴住屏幕顶。</div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <Select
+                    className="fluent-select"
+                    value={ptPrefs.panelSide}
+                    onChange={(e) => setPortraitPrefs({ panelSide: e.target.value === 'top' ? 'top' : 'bottom' })}
+                  >
+                    <option value="bottom">屏幕下方（默认）</option>
+                    <option value="top">屏幕上方</option>
+                  </Select>
                 </div>
               </div>
             </>
@@ -557,7 +654,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">自动跟随 Windows 操作系统明暗，或手动指定浅色/深色主题。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={darkMode}
                     onChange={(e) => changeDarkMode(e.target.value as any)}
@@ -565,7 +662,7 @@ export function Settings(props: Props) {
                     <option value="auto">自动跟随系统 (推荐)</option>
                     <option value="dark">常驻深色模式 (Dark)</option>
                     <option value="light">常驻浅色模式 (Light)</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -598,7 +695,7 @@ export function Settings(props: Props) {
                   </div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={selStyle}
                     onChange={(e) => changeSelStyle(e.target.value as 'glow' | 'plain')}
@@ -606,7 +703,7 @@ export function Settings(props: Props) {
                   >
                     <option value="glow">橙色光晕 + 闪烁（醒目）</option>
                     <option value="plain">蓝色细线（原始）</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -631,23 +728,76 @@ export function Settings(props: Props) {
                 </div>
               </div>
 
-              <div className="fluent-group-title">公共 · 网页导出基础重置</div>
+              {/* v0.4.7 第 15 批：用户要的「顶部菜单触发方式」开关（默认悬停，可改点击） */}
               <div className="fluent-card">
-                <div className="fluent-card-icon"><Icon name="pageReset" /></div>
+                <div className="fluent-card-icon"><Icon name="menu" /></div>
                 <div className="fluent-card-info">
-                  <div className="fluent-card-title">去掉浏览器默认白边 (body margin reset)</div>
-                  <div className="fluent-card-desc">浏览器默认给页面四周留有 8px 白边。开启后画布与导出将贴边展示。</div>
+                  <div className="fluent-card-title">顶部菜单的触发方式</div>
+                  <div className="fluent-card-desc">
+                    悬停：鼠标停在「文件 / 编辑 / 视图…」上就展开，移到隔壁立刻切换（默认，速度最快）。
+                    点击：点一下才展开，不点不弹 —— 适合菜单栏就在画布上沿、容易误触的时候。
+                    两种方式都能用键盘操作（←/→ 切换、↓ 展开、Esc 收起）。
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <Select
+                    className="fluent-select"
+                    value={menuTrigger}
+                    onChange={(e) => setMenuTrigger(e.target.value === 'click' ? 'click' : 'hover')}
+                  >
+                    <option value="hover">悬停展开 (推荐)</option>
+                    <option value="click">点击展开</option>
+                  </Select>
+                </div>
+              </div>
+
+              {/* v0.4.7 第 13 批：用户明确要的开关 —— 开了以后页面上的文字怎么拖都选不中 */}
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="hand" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">页面文字不可被选中</div>
+                  <div className="fluent-card-desc">
+                    开启后，画布与预览里的文字用鼠标拖选、双击选词都选不中（像原生应用里的界面文字）。
+                    改名框、数值输入框这些要打字的地方不受影响；导入导出与编辑功能都不变。
+                    这个开关只影响你这台机器的操作习惯，不写进工程文件。
+                  </div>
                 </div>
                 <div className="fluent-card-ctrl">
                   <label className="fluent-switch">
                     <input
                       type="checkbox"
-                      checked={qc.resetMargin === '1'}
-                      onChange={(e) => {
-                        beginStyleEdit();
-                        setQuickCss({ resetMargin: e.target.checked ? '1' : '' });
-                        endStyleEdit();
-                      }}
+                      checked={noTextSelect}
+                      onChange={(e) => setNoTextSelect(e.target.checked)}
+                    />
+                    <span className="fluent-slider" />
+                  </label>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ——— 1b. 画布默认（v0.4.7 第 5 批：从"个性化"里搬出来统一管理） ——— */}
+          {active === 'canvas' && (
+            <>
+              <div className="fluent-group-title">新建画布的默认设置</div>
+              <div className="fluent-hint">
+                这里的开关只影响「以后新建的画布」（以及下面那颗「应用到当前标签页」按钮）。
+                每个工程自己的值仍然在右侧「页面」面板里，互不干扰 —— 也就是说
+                某个工程临时关掉不会改到别的工程。
+              </div>
+
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="pageReset" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">去掉浏览器默认白边 (body margin reset)</div>
+                  <div className="fluent-card-desc">浏览器默认给页面四周留 8px 白边。开启后画布与导出都贴边展示。</div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <label className="fluent-switch">
+                    <input
+                      type="checkbox"
+                      checked={canvasDefs.resetMargin}
+                      onChange={(e) => setCanvasDefs(writeCanvasDefaults({ resetMargin: e.target.checked }))}
                     />
                     <span className="fluent-slider" />
                   </label>
@@ -658,29 +808,76 @@ export function Settings(props: Props) {
                 <div className="fluent-card-icon"><Icon name="headingReset" /></div>
                 <div className="fluent-card-info">
                   <div className="fluent-card-title">重置标题/段落默认外边距 (CSS Reset)</div>
-                  <div className="fluent-card-desc">将 h1~h6、段落、列表自带的浏览器原始间距清零，还原真实网站排版。</div>
+                  <div className="fluent-card-desc">把 h1~h6、段落、列表自带的浏览器原始间距清零，还原真实网站排版。</div>
                 </div>
                 <div className="fluent-card-ctrl">
                   <label className="fluent-switch">
                     <input
                       type="checkbox"
-                      checked={qc.resetHeadingMargin === '1'}
-                      onChange={(e) => {
-                        beginStyleEdit();
-                        setQuickCss({ resetHeadingMargin: e.target.checked ? '1' : '' });
-                        endStyleEdit();
-                      }}
+                      checked={canvasDefs.resetHeadingMargin}
+                      onChange={(e) => setCanvasDefs(writeCanvasDefaults({ resetHeadingMargin: e.target.checked }))}
                     />
                     <span className="fluent-slider" />
                   </label>
                 </div>
               </div>
+
+              <div className="fluent-group-title">立即生效</div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="sparkle" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">把上面两项应用到当前标签页</div>
+                  <div className="fluent-card-desc">
+                    不想等下一个新画布？点一下这里，直接把**当前打开着的这个标签页**的这两项设成上面的值
+                    （可 Ctrl + Z 撤回）。其它标签页、以及每个工程页面里单独调过的其它设置都不受影响。
+                  </div>
+                  {/* v0.4.7 第 6 批：以前点完没有任何反馈（用户："现在按了没有任何提问"），
+                      这里给一条会自己消失的结果行，说明"改了哪两样、改成了什么"。 */}
+                  {applyMsg && (
+                    <div className="fluent-card-desc" data-applied="1" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                      {applyMsg}
+                    </div>
+                  )}
+                </div>
+                <div className="fluent-card-ctrl">
+                  <button
+                    type="button"
+                    className="fluent-action-btn"
+                    disabled={!scene.root}
+                    onClick={() => {
+                      beginStyleEdit();
+                      setQuickCss({
+                        resetMargin: canvasDefs.resetMargin ? '1' : '',
+                        resetHeadingMargin: canvasDefs.resetHeadingMargin ? '1' : ''
+                      });
+                      endStyleEdit();
+                      const parts = [
+                        canvasDefs.resetMargin ? '白边已清零' : '白边恢复默认',
+                        canvasDefs.resetHeadingMargin ? '标题段距已重置' : '标题段距恢复默认'
+                      ];
+                      setApplyMsg(`✓ 已应用到当前标签页：${parts.join('、')}（可 Ctrl + Z 撤回）`);
+                      window.setTimeout(() => setApplyMsg(''), 4000);
+                    }}
+                  >
+                    应用到当前标签页
+                  </button>
+                </div>
+              </div>
+
+              <div className="fluent-hint">
+                当前画布的两项实际状态：白边 {qc.resetMargin === '1' ? '已清零' : '仍保留'} ·
+                标题段距 {qc.resetHeadingMargin === '1' ? '已重置' : '仍保留'}。
+              </div>
             </>
           )}
+
+          {/* ——— 1c. 素材库（v0.4.7 第 8 批：全局素材管理） ——— */}
+          {active === 'assets' && <GlobalAssetsSection />}
 
           {/* ——— 2. 编辑器与画布 ——— */}
           {active === 'editor' && (
             <>
+              <InspectorCustomSettings />
               {/* v0.4.6（R6-9）：竖屏验收 —— 把窗口一键设成手机尺寸。
                   用户提到"电脑完全支持屏幕竖屏"，竖屏显示器就是现成的手机验收台；
                   但手动把窗口拖到 412×915 很难精确，所以给三个真机尺寸的按钮。 */}
@@ -724,7 +921,7 @@ export function Settings(props: Props) {
                   </div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={drawerSide}
                     onChange={(e) => setDrawerSide(e.target.value as never)}
@@ -732,7 +929,7 @@ export function Settings(props: Props) {
                     {DRAWER_SIDE_LABELS.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -744,14 +941,14 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">选择元素面板与画布的相对摆放位置（底部横向背包 / 左侧传统列栏）。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={layout}
                     onChange={(e) => onLayoutChange(e.target.value as any)}
                   >
                     <option value="bottom">底部横栏模式 (默认 · 画布最大化)</option>
                     <option value="left">左侧坚排模式 (传统侧边栏)</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -762,7 +959,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">自适应铺满当前窗口，或指定固定断点（桌面 1440px / 平板 768px / 手机 375px）。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={canvasWidth}
                     onChange={(e) => onCanvasWidthChange(e.target.value)}
@@ -771,7 +968,7 @@ export function Settings(props: Props) {
                     <option value="1440px">桌面电脑 (1440px)</option>
                     <option value="768px">平板设备 (768px)</option>
                     <option value="375px">移动手机 (375px)</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -787,7 +984,7 @@ export function Settings(props: Props) {
                   </div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={String(autoSaveSec)}
                     onChange={(e) => changeAutoSave(autoSaveOn, Number(e.target.value))}
@@ -798,7 +995,7 @@ export function Settings(props: Props) {
                     <option value="300">每 5 分钟</option>
                     <option value="600">每 10 分钟</option>
                     <option value="1800">每 30 分钟</option>
-                  </select>
+                  </Select>
                   <label className="fluent-switch">
                     <input
                       type="checkbox"
@@ -820,7 +1017,7 @@ export function Settings(props: Props) {
                   </div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={String(undoLimit)}
                     onChange={(e) => changeUndoLimit(Number(e.target.value))}
@@ -831,7 +1028,7 @@ export function Settings(props: Props) {
                     <option value="50">最近 50 步</option>
                     <option value="100">最近 100 步（默认）</option>
                     <option value="200">最近 200 步</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -901,7 +1098,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">控制元素面板中按钮的文字表现形式。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={elemLabelMode}
                     onChange={(e) => changeElemLabelMode(e.target.value as any)}
@@ -909,7 +1106,7 @@ export function Settings(props: Props) {
                     <option value="both">中文名称 + HTML 代码标签 (推荐)</option>
                     <option value="zh">仅中文友好名称</option>
                     <option value="tag">仅英文 HTML 代码标签 (&lt;div&gt;)</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
             </>
@@ -1026,7 +1223,7 @@ export function Settings(props: Props) {
                 <span>存储占用明细</span>
                 <HelpButton
                   title="这些分类是什么？"
-                  content={'【占用明细说明】：\n\n· 每一类都是**互斥**的，加起来正好等于总占用（不会出现"对不上账"）。\n· 标了「可清理」的三类只包含可再生成的临时文件，清掉不会丢任何数据。\n· 「界面偏好与会话」「项目工程文件」「历史快照」「扩展」属于你的数据，只能自己手动删。'}
+                  content={'【占用明细说明】：\n\n· 每一类都是「互斥」的，加起来正好等于总占用（不会出现"对不上账"）。\n· 标了「可清理」的三类只包含可再生成的临时文件，清掉不会丢任何数据。\n· 「界面偏好与会话」「项目工程文件」「历史快照」「扩展」属于你的数据，只能自己手动删。'}
                 />
               </div>
 
@@ -1101,7 +1298,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">系统在后台自动为你创建备份快照的频率周期。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={backupInterval}
                     onChange={(e) => changeBackupInterval(Number(e.target.value))}
@@ -1112,7 +1309,7 @@ export function Settings(props: Props) {
                     <option value={300000}>每 5 分钟</option>
                     <option value={600000}>每 10 分钟</option>
                     <option value={0}>关闭自动备份</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -1123,7 +1320,7 @@ export function Settings(props: Props) {
                   <div className="fluent-card-desc">每个项目专属保留的历史版本上限，超出后自动轮转覆盖最旧版本。</div>
                 </div>
                 <div className="fluent-card-ctrl">
-                  <select
+                  <Select
                     className="fluent-select"
                     value={maxSnapshots}
                     onChange={(e) => changeMaxSnapshots(Number(e.target.value))}
@@ -1133,7 +1330,7 @@ export function Settings(props: Props) {
                     <option value={15}>最多 15 份 (默认)</option>
                     <option value={30}>最多 30 份</option>
                     <option value={50}>最多 50 份 (大量历史)</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -1147,6 +1344,87 @@ export function Settings(props: Props) {
                   <button className="btn-primary btn-mini" onClick={onOpenWebManager}>
                     打开项目与备份列表
                   </button>
+                </div>
+              </div>
+
+              {/* 分组 4：整站备份（v0.4.7 第 7 批）—— 一个 .bcbak 装下整个数据区 */}
+              <div className="fluent-group-title">
+                <span>整站备份（.bcbak）</span>
+                <HelpButton
+                  title="整站备份是什么？"
+                  content={
+                    '【整站备份说明】：\n\n' +
+                    '· 一个 .bcbak 文件里装的是你的全部工程、应用配置与界面偏好，相当于把整个数据区打包带走。\n' +
+                    '· 默认不带历史快照（快照体积通常是工程本体的好几倍），需要时打开开关再导出。\n' +
+                    '· 缓存、日志、临时文件不进备份 —— 它们都能再生成。\n' +
+                    '· 网页版用的是同一种格式，两边可以互相导入。'
+                  }
+                />
+              </div>
+              <BackupPanel variant="export" />
+
+              {/* v0.4.7 第 13 批：导入从"设置页内联"改成全局弹窗，这里只留一个入口 */}
+              <div className="fluent-card backup-card backup-import-entry">
+                <div className="fluent-card-icon"><Icon name="importFolder" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">导入整站备份（.bcbak）</div>
+                  <div className="fluent-card-desc">
+                    在弹窗里先看清单、再选冲突处理方式，最后才真正写入。双击 .bcbak 文件也会直接打开这个弹窗。
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl">
+                  <button
+                    type="button"
+                    className="fluent-action-btn"
+                    onClick={() => window.dispatchEvent(new CustomEvent('bc:open-backup-import'))}
+                  >打开导入弹窗…</button>
+                </div>
+              </div>
+
+              {/* 分组 5：文件关联（v0.4.7 第 13 批）
+                  便携版没有安装器 → 关联不能靠打包配置，必须程序自己写 HKCU。 */}
+              <div className="fluent-group-title">
+                <span>文件关联</span>
+                <HelpButton
+                  title="为什么要手动关联？"
+                  content={
+                    '【文件关联说明】：\n\n' +
+                    '· 本程序是绿色便携版（解压即用、不写系统目录），没有安装过程，所以系统不会自动把 .bcproj / .bcbak 交给它。\n' +
+                    '· 点下面的按钮会把这两种文件关联到你现在运行的这份 exe（只写当前用户，不需要管理员权限）。\n' +
+                    '· 关联后：双击 .bcproj 直接进会话标签、双击 .bcbak 直接弹「导入整站备份」。\n' +
+                    '· 把程序挪到别的目录后要重新关联一次（关联记的是绝对路径）。'
+                  }
+                />
+              </div>
+              <div className="fluent-card">
+                <div className="fluent-card-icon"><Icon name="file" /></div>
+                <div className="fluent-card-info">
+                  <div className="fluent-card-title">
+                    {assoc && assoc.isOurs ? '已关联到本程序' : '把 .bcproj / .bcbak 交给 BlockCanvas 打开'}
+                  </div>
+                  <div className="fluent-card-desc">
+                    {assoc && !assoc.supported
+                      ? (assoc.note || '当前平台不需要这套注册表。')
+                      : assoc && assoc.isOurs
+                        ? `双击这两种文件会直接打开本程序。当前指向：${assoc.exePath}`
+                        : assoc && (assoc.bcprojCommand || assoc.bcbakCommand)
+                          ? `现在打开这两种文件的是另一个程序：${assoc.bcprojCommand || assoc.bcbakCommand}。点右边可改回由本程序打开。`
+                          : assoc
+                            ? '双击 .bcproj / .bcbak 目前不会打开本程序（系统还不知道该用谁）。'
+                            : '正在读取当前关联状态…'}
+                  </div>
+                </div>
+                <div className="fluent-card-ctrl" style={{ gap: 8 }}>
+                  {assoc?.supported && !assoc.isOurs && (
+                    <button type="button" className="btn-primary btn-mini" onClick={() => void registerAssoc()}>
+                      关联到本程序
+                    </button>
+                  )}
+                  {assoc?.supported && assoc.isOurs && (
+                    <button type="button" className="btn-secondary btn-mini" onClick={() => void unregisterAssoc()}>
+                      取消关联
+                    </button>
+                  )}
                 </div>
               </div>
             </>
@@ -1185,6 +1463,11 @@ export function Settings(props: Props) {
             <EmbeddedExtensionsSection onOpenDir={() => window.bc.openExtensionsDir()} />
           )}
 
+          {/* ——— 5b. 网页版数据（仅浏览器宿主） ——— */}
+          {active === 'webdata' && isWeb && (
+            <WebDataSection />
+          )}
+
           {/* ——— 6. 关于与系统 ——— */}
           {active === 'about' && (
             <>
@@ -1208,7 +1491,7 @@ export function Settings(props: Props) {
                   <span className="fluent-tech-tag">React 18</span>
                   <span className="fluent-tech-tag">TypeScript</span>
                   <span className="fluent-tech-tag">Zustand</span>
-                  <span className="fluent-tech-tag">MIT License</span>
+                  <span className="fluent-tech-tag">AGPL-3.0</span>
                 </div>
               </div>
             </>
@@ -1796,7 +2079,7 @@ function ToolbarManagerSection(props: { resetToolbar: () => void }) {
                 );
               })}
             </div>
-            <select
+            <Select
               className="tbman-grp-add"
               value=""
               onChange={(e) => { if (e.target.value) addToGroup(g.id, e.target.value); }}
@@ -1804,7 +2087,7 @@ function ToolbarManagerSection(props: { resetToolbar: () => void }) {
             >
               <option value="">＋ 加入按钮…</option>
               {ungrouped.map((it) => <option key={it.id} value={it.id}>{nameOf(it)}</option>)}
-            </select>
+            </Select>
             <button className="btn-mini tbman-grp-del" onClick={() => removeGroup(g.id)} title="删除工具组（成员回到各自停靠区）">删除组</button>
           </div>
         ))}

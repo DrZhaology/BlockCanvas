@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // ============================================================================
 // v0.4.6 · 截图验收（不是"看起来还行"，是逐屏取样 + 关键几何量）
 // ----------------------------------------------------------------------------
@@ -26,13 +27,13 @@ const main = async () => {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
   const errs = [];
   win.on('pageerror', (e) => errs.push(String(e.message)));
-  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900); w.center(); });
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1440, 900);  });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   // 首页下面还压着开机加载屏（MIN_VISIBLE_MS 900ms），要等它退场再截
   await win.waitForFunction(() => !document.querySelector('.bc-loading'), { timeout: 15000 }).catch(() => {});
@@ -106,7 +107,7 @@ const main = async () => {
     w.setMinimumSize(320, 400); w.setResizable(true);
     // ⚠ 先取消最大化：窗口处于最大化状态时 setSize 会被忽略（实测偶发"竖屏那张图其实是宽屏"）
     if (w.isMaximized()) w.unmaximize();
-    w.setSize(412, 860); w.center();
+    w.setSize(412, 860); 
   });
   await sleep(900);
   const narrow = await win.evaluate(() => {

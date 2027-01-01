@@ -10,7 +10,7 @@
 //   'unknown'（读不出来）**照常播放**，绝不因为探测失败误杀正常视频；
 //   只有 'unsupported' 才换成占位块。
 import { Icon } from '../Icon';
-import { useCodecVerdict, type CodecVerdict } from '@lib/codecGuard';
+import { useCodecVerdict, forcePlayCodec, type CodecVerdict } from '@lib/codecGuard';
 
 export type { CodecVerdict };
 
@@ -35,13 +35,15 @@ export function useVideoCodecGate(nodeType: string, srcAbs?: string, src?: strin
  * ⚠ 必须把 commonProps（data-bc-id / data-bc-sel / data-bc-cg / id）原样铺进来 ——
  *   少了 data-bc-id，选中、拖动、探针全都找不到它（踩过一次：元素在 DOM 里"消失"了）。
  */
-export function CodecBlockedNotice({ verdict, commonProps, className, style, onClick, title }: {
+export function CodecBlockedNotice({ verdict, commonProps, className, style, onClick, title, src }: {
   verdict: CodecVerdict;
   commonProps: Record<string, unknown>;
   className?: string;
   style?: React.CSSProperties;
   onClick?: (e: React.MouseEvent) => void;
   title?: string;
+  /** 探测时用的那个 src（点「仍要尝试播放」要用它把结论翻过来） */
+  src?: string;
 }) {
   const codes = verdict.codecs.length ? verdict.codecs.join(' / ') : '未知编码';
   // className 以 commonProps 里的为准（那是"用户类名"，导出也要一致），这里只追加编辑器类
@@ -55,8 +57,17 @@ export function CodecBlockedNotice({ verdict, commonProps, className, style, onC
       title={title ?? `这个视频的编码编辑器解不了（${codes}）：${verdict.advice || '建议转成 H.264（MP4）'}`}
     >
       <span className="bc-codec-blocked-ico" aria-hidden="true"><Icon name="video" size={18} /></span>
-      <span className="bc-codec-blocked-title">视频编码不支持</span>
-      <span className="bc-codec-blocked-desc">{codes} · 转成 H.264 后可预览</span>
+      <span className="bc-codec-blocked-title">视频编码不支持预览</span>
+      {/* 用户报过"网页版能播、这里说不支持" —— 把这件事写在脸上，别让人以为视频坏了 */}
+      <span className="bc-codec-blocked-desc">{codes} · 导出的网页里能播；想在画布预览就转成 H.264</span>
+      {src ? (
+        <button
+          type="button"
+          className="bc-codec-blocked-try"
+          onClick={(e) => { e.stopPropagation(); forcePlayCodec(src); }}
+          title="这台机器装了对应的解码器就能播；试不出来再点一次会回到这个提示"
+        >仍要尝试播放</button>
+      ) : null}
     </div>
   );
 }

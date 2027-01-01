@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // v0.4.6 · 外壳宽度六档扫描（拆轴 + CSS 方向翻转的验收网）
 //
 // 这个探针解决一个反复复发的问题：**竖屏总是在"新增了宽屏功能"之后崩**。
@@ -117,6 +118,8 @@ const measure = () => {
     appH: Math.round(document.querySelector('.app')?.getBoundingClientRect().height ?? 0),
     bar1H: Math.round(document.querySelector('.pt-bar1')?.getBoundingClientRect().height ?? 0),
     bar2H: Math.round(document.querySelector('.pt-bar2')?.getBoundingClientRect().height ?? 0),
+    // v0.4.7 第 4 批：页栏（多页工程）也在竖屏预算内 —— 它是真占高度的一行，不能不算
+    pageBarH: Math.round(document.querySelector('.page-bar')?.getBoundingClientRect().height ?? 0),
     hasTopBar: !!document.querySelector('.bc-titlebar') || !!document.querySelector('.project-tab-bar'),
     bad: bad.slice(0, 5),
     badCount: bad.length
@@ -130,7 +133,7 @@ async function main() {
   const SRC = resolve(ROOT, 'builtin-extensions');
   if (existsSync(SRC)) cpSync(SRC, resolve(DATA_DIR, 'extensions'), { recursive: true });
 
-  const env = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const env = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: ['.', '--disable-gpu', '--no-sandbox'], cwd: ROOT, executablePath: electronPath, env });
   const win = await app.firstWindow();
@@ -141,7 +144,7 @@ async function main() {
     const w = BrowserWindow.getAllWindows()[0];
     w.setMinimumSize(320, 480);
     w.setContentSize(1280, 800);
-    w.center();
+    
   });
   await win.waitForSelector('.empty-home', { timeout: 20000 });
   await sleep(700);
@@ -199,10 +202,12 @@ async function main() {
       // ⑭ 底部两条操作栏都在，且第一条够高（手指点得到）
       check(`${w}px 底部有两条操作栏（第一条 ≥48px）`,
         m.bar1H >= 48 && m.bar2H > 0, `bar1=${m.bar1H} bar2=${m.bar2H}`);
-      // ⑮ 画布 + 两条栏 = 整屏（不留空、不溢出）
-      check(`${w}px 画布 + 两条操作栏正好铺满一屏`,
-        Math.abs((m.wrapH + m.bar1H + m.bar2H) - m.appH) <= 3,
-        `wrap=${m.wrapH} + ${m.bar1H} + ${m.bar2H} vs app=${m.appH}`);
+      // ⑮ 画布 + 页栏 + 两条栏 = 整屏（不留空、不溢出）
+      //    v0.4.7：页栏（.page-bar）是多页工程新增的一行，必须计进预算 —— 以前只算两条操作栏，
+      //    加了页栏之后这条若不适配就会"永远差 26px"，看起来像布局坏了，其实是断言漏了一行。
+      check(`${w}px 画布 + 页栏 + 两条操作栏正好铺满一屏`,
+        Math.abs((m.wrapH + m.pageBarH + m.bar1H + m.bar2H) - m.appH) <= 3,
+        `wrap=${m.wrapH} + page=${m.pageBarH} + ${m.bar1H} + ${m.bar2H} vs app=${m.appH}`);
       // ⑧ 堆叠形态：面板是覆盖层（absolute）+ 默认收起 + 两个把手
       check(`${w}px 面板是覆盖层（position:absolute）`,
         m.elemPos === 'absolute' && m.rightPos === 'absolute',

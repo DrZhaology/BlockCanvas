@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // DOM 几何诊断：找出「导出前体检」按钮徽标 / 向导里被遮挡的元素（不依赖截图）
 import { resolve } from 'path';
 import { launchApp, sleep } from './cdp-launch.mjs';

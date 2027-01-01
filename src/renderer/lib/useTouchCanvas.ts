@@ -20,10 +20,16 @@
 //   单指按下后移动 >8px      → 平移画布（取消长按计时），松手后有惯性滑行
 //   双指                     → 缩放（锚点钉在手指底下）+ 跟手平移
 //
-// ⚠ 为什么按 data-shell='stack' 而不是 data-input='touch' 生效：
-//   竖屏是**交互模型**不同，不只是设备不同。窄窗口用鼠标时，"一滑就选中"同样烦人；
-//   而且我们的验收就是在桌面把窗口拉到 412×915 做的，按输入轴门控会让验收者看不到效果。
-//   宽屏（split）完全不受影响，桌面端一条老逻辑都不动。
+// ⚠ v0.4.8 拆轴（用户：「解除竖屏-触屏、横屏-鼠标的锁定」）：
+//   以前这一层只在 `data-shell='stack'`（窗口 <900px）挂载 —— 也就是说
+//   "横屏 + 触摸屏"这种组合永远拿不到手势：手指一滑是框选、双指是浏览器缩放。
+//   现在挂载条件与**输入设备**对齐，并且按**每一次事件的 pointerType** 分流：
+//     · `touchOnly = false`（窄窗外壳 stack）：任何指针都归本层管 —— 保持老行为，
+//       窄窗用鼠标时"一滑就选中"同样烦人，这条产品决定没变；
+//     · `touchOnly = true`（宽窗外壳 + 这台机器有手指）：**只接 touch/pen**，
+//       mouse 事件原样放过（宽屏鼠标用户一条老逻辑都不动）。
+//   判断来源：`lib/inputMode.ts` 的 `touchCapableNow()`（"有没有手指"），
+//   与"首选输入方式 / 布局宽度"都无关 —— 三个轴彻底分开。
 // ============================================================================
 import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
@@ -92,6 +98,11 @@ type PinchState = {
 
 export function useTouchCanvas(opts: {
   enabled: boolean;
+  /**
+   * v0.4.8：只接管**手指/笔**（mouse 事件原样放过）。
+   * 宽屏 + 触摸屏（平板横放、触摸笔记本）时用 true —— 那时鼠标仍是桌面语义。
+   */
+  touchOnly?: boolean;
   zoom: number;
   onZoomChange: (z: number) => void;
   minZoom?: number;
@@ -99,7 +110,7 @@ export function useTouchCanvas(opts: {
   /** Alt 模式：长按只做单选（按住下一个元素，上一个自动取消），不能多选 */
   altMode?: boolean;
 }) {
-  const { enabled, zoom, onZoomChange, minZoom = 0.1, maxZoom = 4, altMode = false } = opts;
+  const { enabled, touchOnly = false, zoom, onZoomChange, minZoom = 0.1, maxZoom = 4, altMode = false } = opts;
   // 用 ref 读最新值：监听只挂一次，不能因为 zoom 变化重挂（重挂会把进行中的手势打断）
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -108,6 +119,9 @@ export function useTouchCanvas(opts: {
   // Alt 模式同样用 ref：开关变一次就重挂监听会把进行中的手势打断
   const altRef = useRef(altMode);
   altRef.current = altMode;
+  // touchOnly 同理：切窗口宽度会变它，但进行中的手势不能被重挂打断
+  const touchOnlyRef = useRef(touchOnly);
+  touchOnlyRef.current = touchOnly;
 
   useEffect(() => {
     if (!enabled) return;
@@ -120,6 +134,13 @@ export function useTouchCanvas(opts: {
     let scroll0: Pt = { x: 0, y: 0 };
     let pinch: PinchState | null = null;
     const pts = new Map<number, Pt>();
+    /**
+     * 最近一次「手指按下」的时间（performance 时钟）。
+     * 宽屏 + 手指档要拦住手指抬起后的那个 click（"点一下就选中"是鼠标语义），
+     * 又不能把随后真正的鼠标点击一起拦掉 —— 所以只在"刚刚是手指"的时间窗内拦，
+     * 不用"上一次按下的类型"这种会被鼠标操作污染的状态。
+     */
+    let lastTouchAt = -1e9;
 
     /* ── 惯性滑行 ──────────────────────────────────────────────────────────
        单指平移松手后继续滑一小段（用户："画布上滚动的时候，有一些惯性最好"）。
@@ -355,6 +376,13 @@ export function useTouchCanvas(opts: {
     };
 
     const onDown = (e: PointerEvent) => {
+      /**
+       * v0.4.8：宽屏 + 触摸屏档只接手指/笔。
+       * ⚠ 必须在**任何副作用之前**返回：一旦这里多跑一行（pressDown=true / stopPropagation），
+       *   鼠标那套"点元素 = 选中 / Alt 悬停 = 盒模型"就会被悄悄掐掉。
+       */
+      if (touchOnlyRef.current && e.pointerType === 'mouse') return;
+      if (e.pointerType !== 'mouse') lastTouchAt = performance.now();
       pressDown = true;
       const w = wrap();      if (!w || !w.contains(e.target as Node)) return;
       /**
@@ -474,6 +502,13 @@ export function useTouchCanvas(opts: {
     const onClickCapture = (e: MouseEvent) => {
       const w = wrap();
       if (!w || !w.contains(e.target as Node)) return;
+      /**
+       * v0.4.8：宽屏鼠标档放行。
+       * click 本身没有 pointerType（是 MouseEvent），所以只认"刚刚有手指按过"这个时间窗：
+       *   手指抬起后 900ms 内的 click 属于这一下手指（拦住，选中只认长按）；
+       *   其它 click 一律是鼠标/触控板来的，交给画布原有逻辑。
+       */
+      if (touchOnlyRef.current && performance.now() - lastTouchAt > 900) return;
       e.stopPropagation();
       e.preventDefault();
     };

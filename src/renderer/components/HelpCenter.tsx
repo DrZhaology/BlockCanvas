@@ -12,6 +12,7 @@ import {
   type DocHit as Hit,
   type DocSection as Section
 } from '@lib/docSearch';
+import { isWebHost, fetchAllDocsFromCdn, retryDocsFromCdn } from '@lib/webDocs';
 export type { DocKey } from '@lib/docSearch';
 // README 里引用的截图：显式 import 进来后会被 vite 打进产物，
 // 于是**打包版**也能看到截图（否则 docs/ 不在 asar 里，图会全挂）。
@@ -349,6 +350,10 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
   const pendingJump = useRef<string>(initialTarget?.id ?? '');
   /** v0.4.5：跳转时要用黄色荧光笔标出的关键词（来自首页搜索） */
   const pendingKeyword = useRef<string>(initialTarget?.q ?? '');
+  /** v0.4.7：最近一次成功跳转的落点（内容被重建时用来把标记补回来，见下面 innerHTML 那个 effect） */
+  const lastJump = useRef<{ id: string; q: string; at: number } | null>(null);
+  /** v0.4.7：上一次写进 DOM 的 html（用来区分"文档换了"和"只是搜索词变了"） */
+  const lastHtml = useRef<string>('');
   /** 标题锚点 slug → 元素 id（文档里的 `[x](#锚点)` 靠它跳转） */
   const slugMap = useRef<Map<string, string>>(new Map());
 
@@ -378,6 +383,49 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
     });
     return () => { alive = false; };
   }, []);
+
+  /**
+   * 网页版（v0.4.7 第 13 批，第 16 批改语义）：三份文档不打包，改从 jsDelivr 读
+   * `github.com/DrZhaology/BlockCanvas` 仓库里的最新版。
+   *
+   * 第 16 批（用户）："直接把它们从单文件的 HTML 中删除…如果超时了很久、一直都在加载、
+   * 读不到，那么就直接放弃，显示无法查看" —— 所以**不再有内联兜底**：
+   * 拿不到就把 `webDocState` 置成 failed，正文位置显示失败卡片 + 重试。
+   * 桌面端（`isWebHost()` 为假）一步都不联网，行为与以前完全一致。
+   */
+  const [webDocState, setWebDocState] = useState<'idle' | 'loading' | 'done' | 'failed'>(
+    () => (isWebHost() ? 'loading' : 'idle')
+  );
+
+  const reloadWebDocs = useCallback(async (force = false) => {
+    if (!isWebHost()) return;
+    setWebDocState('loading');
+    try {
+      const got = force
+        ? await retryDocsFromCdn(DOCS)
+        : await fetchAllDocsFromCdn();
+      const patch = got as Partial<Record<DocKey, string>>;
+      if (patch && Object.keys(patch).length > 0) {
+        setMdMap((prev) => ({ ...prev, ...patch }));
+      }
+      // 当前这篇有没有拿到，决定要不要显示失败卡片（别的篇拿到了不影响这一篇）
+      const current = DOCS.find((d) => d.key === docKey);
+      const ok = Boolean(current && patch && patch[current.key]);
+      setWebDocState(ok ? 'done' : 'failed');
+    } catch {
+      setWebDocState('failed');
+    }
+    // docKey 变化时要重新判定"这一篇有没有拿到"，所以带着它
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docKey]);
+
+  useEffect(() => {
+    if (!isWebHost()) return;
+    void reloadWebDocs();
+  }, [reloadWebDocs]);
+
+  /** 网页版且这一篇一个字都没有 → 显示"无法查看"（桌面端永远不会走这里） */
+  const docUnavailable = isWebHost() && !String(mdMap[docKey] ?? '').trim();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -537,6 +585,8 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
   useEffect(() => {
     const root = docRef.current;
     if (!root) return;
+    const htmlChanged = lastHtml.current !== html;
+    lastHtml.current = html;
     root.innerHTML = html;
     postProcess(root);
     if (!query.trim()) { setHits(0); return; }
@@ -570,6 +620,28 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
       }
       t.parentNode?.replaceChild(frag, t);
     }
+    if (htmlChanged) {
+      /**
+       * v0.4.7：**落点标黄会被"文档热加载"冲掉**（这是真 bug，不是探针问题）。
+       *
+       * 开发态打开帮助中心时会异步 `getDoc()` 读三份文档的磁盘最新版（见下面的 effect），
+       * 读回来 → `mdMap` 变 → `html` 变 → 本 effect 重建 innerHTML —— 于是 60ms 后
+       * 打的 `.bc-doc-hit` 标记连同滚动位置一起被冲掉，用户看到的是"跳过来了但没标黄"。
+       * 文档越大（比如开发历程 5000 行）磁盘读+渲染越慢，这个竞态就越容易命中。
+       *
+       * 处理：内容被重建时，如果刚点过搜索结果（2.5 秒内），把标记和落点补回来。
+       * 只在 html 真的换了才补 —— 同一个 html 下的搜索词变化不该反复抢滚动。
+       */
+      const lj = lastJump.current;
+      if (lj && Date.now() - lj.at < 2500) {
+        const el = root.querySelector('#' + CSS.escape(lj.id)) as HTMLElement | null;
+        const sc = scrollRef.current;
+        if (el && sc) {
+          if (lj.q) markKeywordInSection([el, ...sectionBodyOf(el)], lj.q);
+          centerAndFlash(el, sc);
+        }
+      }
+    }
     setHits(count);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, html]);
@@ -585,6 +657,7 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
       const el = docRef.current?.querySelector('#' + CSS.escape(id)) as HTMLElement | null;
       const scroller = scrollRef.current;
       if (el && scroller) {
+        lastJump.current = { id, q: kw, at: Date.now() };
         // 先标黄（会影响行高，所以要**在滚动之前**做，否则落点会偏）
         if (kw) markKeywordInSection([el, ...sectionBodyOf(el)], kw);
         centerAndFlash(el, scroller);
@@ -780,7 +853,30 @@ export function HelpCenter({ initialDoc = 'manual', initialTarget = null, onBack
         {!stacked && tocBlock}
 
         <div className="help-scroll bc-scroll" ref={scrollRef}>
-          <div className="help-doc" ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
+          {/*
+            v0.4.7 第 16 批（用户："三份文档从单文件 HTML 里删掉，只走 CDN；超时读不到就直接放弃，
+            显示无法查看"）：网页版没有内联正文了，所以"拿不到"必须是一个**看得懂的失败态**
+            —— 白屏或空文档才是最糟的。桌面端永远走不到这个分支（它读本地/内联）。
+          */}
+          {docUnavailable ? (
+            <div className="help-doc-fail">
+              <div className="help-doc-fail-title">这份文档暂时打不开</div>
+              <div className="help-doc-fail-body">
+                网页版的文档不在本地打包，需要联网从 CDN 读取。当前没能取到（断网、CDN 超时或被拦截）。
+              </div>
+              <button
+                type="button"
+                className="help-doc-fail-retry"
+                onClick={() => { void reloadWebDocs(true); }}
+                disabled={webDocState === 'loading'}
+              >
+                {webDocState === 'loading' ? '正在重试…' : '重试'}
+              </button>
+            </div>
+          ) : (
+            /* key={docKey}：换文章才重挂载 → 播 190ms 入场；同一篇里翻目录/滚动不重播 */
+            <div className="help-doc" key={docKey} ref={docRef} dangerouslySetInnerHTML={{ __html: html }} />
+          )}
         </div>
       </div>
     </div>

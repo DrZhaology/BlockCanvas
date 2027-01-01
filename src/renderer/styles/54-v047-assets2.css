@@ -1,0 +1,452 @@
+/* ============================================================================
+   BlockCanvas · 素材库（第 9 批新增部分）
+   ----------------------------------------------------------------------------
+   只补这一轮新加的东西：多选条、嵌入蓝卡、视频首帧 + 播放角标、音频波形、
+   空态紧凑样式、菜单里的嵌入项、音频预览。
+   基础网格/卡片仍在 27-v045-ui.css 与 50-v047-assets.css。
+   ============================================================================ */
+
+.asset-gallery-actions { display: flex; align-items: center; gap: 6px; }
+.asset-gallery-actions .btn-mini.is-on { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); background: color-mix(in srgb, var(--accent, #1e88e5) 10%, transparent); }
+
+/* 多选条：浮在列表上方，不占额外高度（absolute 到 head 下面） */
+.asset-selbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 6px; padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent, #1e88e5) 35%, var(--border, #e2e8f0));
+  border-radius: var(--r-2, 10px);
+  background: color-mix(in srgb, var(--accent, #1e88e5) 10%, var(--bg-panel, #fff));
+  font-size: 12px;
+}
+.asset-selbar b { color: var(--accent, #1e88e5); }
+.asset-selbar .btn-mini.is-danger { color: #b91c1c; border-color: color-mix(in srgb, #b91c1c 40%, var(--border, #e2e8f0)); }
+
+/* 选中态 */
+.asset-item.is-selected { border-color: var(--accent, #1e88e5); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #1e88e5) 22%, transparent); }
+.asset-sel-tick {
+  position: absolute; top: 4px; right: 4px;
+  display: grid; place-items: center; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--accent, #1e88e5); color: #fff;
+}
+
+/* 嵌入工程文件的卡片：蓝色（用户要求"项目素材里的颜色不同，例如蓝色"） */
+.asset-item.is-embedded { border-color: #2563eb; background: color-mix(in srgb, #2563eb 7%, var(--bg-panel, #fff)); }
+.asset-item.is-embedded .asset-kind { color: #1d4ed8; font-weight: 600; }
+.asset-item.is-embedded::after {
+  content: '已嵌入';
+  position: absolute; left: 4px; top: 4px;
+  padding: 0 5px; border-radius: 999px;
+  background: #2563eb; color: #fff; font-size: 10px; line-height: 15px;
+}
+html[data-bc-dark] .asset-item.is-embedded { border-color: #3b82f6; background: color-mix(in srgb, #3b82f6 14%, #1b2231); }
+
+/* 菜单里的「嵌入 / 取消嵌入」 */
+.asset-menu-item.is-embed { color: #1d4ed8; }
+.asset-menu-item.is-embed:hover { background: color-mix(in srgb, #2563eb 10%, transparent); }
+html[data-bc-dark] .asset-menu-item.is-embed { color: #93c5fd; }
+
+/* 视频首帧 + 播放角标 */
+.asset-poster { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+.asset-play-badge {
+  position: absolute; left: 50%; top: 50%;
+  display: grid; place-items: center; width: 26px; height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: rgba(8, 12, 20, .58);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(8, 12, 20, .35);
+}
+.asset-play-badge.is-audio { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+
+/* 音频波形：64 根柱子平铺，取整块卡片高度 */
+.asset-wave {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1px; width: 100%; height: 100%; padding: 8px 6px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 6%, var(--panel-soft, #f1f5f9));
+}
+.asset-wave i {
+  flex: 1 1 0; min-width: 1px; max-width: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent, #1e88e5) 72%, transparent);
+}
+.asset-wave-skel {
+  position: absolute; left: 10%; right: 10%; bottom: 30%; height: 2px;
+  border-radius: 2px; background: color-mix(in srgb, var(--text-muted, #64748b) 35%, transparent);
+}
+
+/* 空态：更紧凑（用户要求） */
+.asset-empty-hint { display: block; color: var(--text-muted, #64748b); font-size: 11px; margin-top: 2px; }
+
+/* 音频预览 */
+.asset-preview-audio-art {
+  display: grid; place-items: center; width: 96px; height: 96px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .08);
+  color: #e5eaf3;
+  animation: bcAudioPulse 2.4s var(--ease-standard, ease-in-out) infinite;
+}
+@keyframes bcAudioPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, .12); }
+  50% { transform: scale(1.04); box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); }
+}
+.asset-preview-audio-name { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e5eaf3; font-size: 13px; }
+html[data-bc-anim='off'] .asset-preview-audio-art { animation: none; }
+
+/* 素材卡片要能挂角标（已存在 position:relative 的话这里补一层保险） */
+.asset-item { position: relative; }
+
+/* ============================================================================
+   v0.4.7 第 13 批
+   ① 卡片状态按"位置"分层（用户确认过口径）：左竖条 = 已嵌入、左上数字 = 多选序号、
+      右下数字 = 工程引用次数、中间 = 媒体角标；
+   ② 全站统一的多选条 + 「多选」按钮（不许过小）；
+   ③ 设置里"大图嵌入压缩阈值"的输入框组。
+   ============================================================================ */
+
+/* —— ① 已嵌入：整卡变蓝会把缩略图染色，改成左侧一条 3px 竖条 —— */
+.asset-item.is-embedded {
+  background: var(--bg-panel);
+  border-color: color-mix(in srgb, #2563eb 34%, var(--border, #e2e8f0));
+}
+.asset-item.is-embedded::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 2px;
+  background: #2563eb;
+  pointer-events: none;
+}
+/* 多选序号：从右上挪到左上（右下留给引用数） */
+.asset-sel-tick { left: 4px; right: auto; top: 4px; }
+
+/* —— ② 统一多选条 —— */
+.bc-selbar {
+  display: flex;
+  align-items: center;
+  /* v0.4.7 第 16 批（用户："左侧菜单的时候多选功能的按钮全部横向排列，全部会溢出菜单，外面完全看不到"）：
+     多选条里的按钮放不下就换行，绝不横向溢出到面板外（左侧布局面板只有 240~320px 宽）。 */
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent, #1e88e5) 32%, var(--border, #e2e8f0));
+  border-radius: var(--r-2, 10px);
+  background: color-mix(in srgb, var(--accent, #1e88e5) 7%, var(--bg-panel, #fff));
+  font-size: 12.5px;
+  animation: bcSelBarIn 180ms var(--ease-out, cubic-bezier(.2, 0, 0, 1)) both;
+}
+@keyframes bcSelBarIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.bc-selbar-count { color: var(--text-2, #475569); white-space: nowrap; }
+.bc-selbar-count b { color: var(--accent, #1e88e5); font-weight: 700; }
+.bc-selbar-extra,
+.bc-selbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+/* 第 16 批：窄面板里 `margin-left:auto` 会把右侧那组推到溢出，改成"放不下就换到下一行" */
+.bc-selbar-actions { margin-left: auto; }
+/* 左侧布局面板只有 200~320px 宽：按钮再小一档，7 颗才排得进 4 行（不然一路堆到面板外）。 */
+.workspace[data-layout='left'] .bc-sel-btn { height: 27px; padding: 0 7px; font-size: 11.5px; }
+
+/* v0.4.7 第 16 批：按钮统一放大一档（用户："有些按钮还是太小…"). 28 → 30。 */
+.bc-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-1, 8px);
+  background: var(--bg-panel, #fff);
+  color: var(--text-2, #475569);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.bc-sel-btn:hover:not(:disabled) {
+  border-color: var(--accent, #1e88e5);
+  background: var(--hover-accent, #eff6ff);
+  color: var(--accent, #1e88e5);
+}
+.bc-sel-btn:disabled { opacity: .45; cursor: default; }
+.bc-sel-btn.is-primary { border-color: var(--accent, #1e88e5); color: var(--accent, #1e88e5); }
+.bc-sel-btn.is-danger { border-color: color-mix(in srgb, #b91c1c 36%, var(--border, #e2e8f0)); color: #b91c1c; }
+.bc-sel-btn.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, #b91c1c 8%, var(--bg-panel, #fff));
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+/* 「多选」入口：用户要求"按钮不得过小"，所以不复用 11px 的 btn-mini */
+.bc-sel-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-1, 8px);
+  background: var(--bg-panel, #fff);
+  color: var(--text-2, #475569);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
+              border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              color var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.bc-sel-toggle:hover {
+  border-color: var(--accent, #1e88e5);
+  background: var(--hover-accent, #eff6ff);
+  color: var(--accent, #1e88e5);
+}
+.asset-global-selbar { margin-bottom: 8px; }
+
+/* —— ③ 压缩阈值：输入框 + 单位合成一个"字段"，不再各自裸奔 —— */
+.asset-threshold-ctrl { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.asset-threshold-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-1, 8px);
+  background: var(--bg-panel, #fff);
+  transition: border-color var(--dur-fast, 120ms) var(--ease-out, ease),
+              box-shadow var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+.asset-threshold-field:focus-within {
+  border-color: var(--accent, #1e88e5);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #1e88e5) 16%, transparent);
+}
+.asset-threshold-input {
+  width: 58px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+}
+.asset-threshold-input:focus { outline: none; }
+.asset-threshold-unit { color: var(--text-3, #94a3b8); font-size: 11.5px; letter-spacing: .02em; }
+
+html[data-bc-anim='off'] .bc-selbar { animation: none; }
+
+/* ============================================================================
+   v0.4.7 第 14 批 · 素材卡片与信息卡
+   ----------------------------------------------------------------------------
+   ① 网格列数由设置决定（底部默认 8 / 左侧默认 2），用 `--asset-cols` 撑满整行，
+      右侧不再永远留一块"塞不下下一张卡"的空白；
+   ② 卡片左下显示**文件名**（类型改由缩略图 + 主题色区分），放不下省略号；
+   ③ 视频=靛蓝、音频=青绿的主题色，一眼能分清；
+   ④ 已嵌入不再用"左侧蓝竖条"（用户说丑），改成淡蓝卡底 + 「已嵌入」角标；
+   ⑤ 末尾「＋」导入卡；
+   ⑥ 悬停信息卡（.bc-info-card）与元素面板讲解卡同一类外观。
+   ============================================================================ */
+
+.asset-gallery-grid[data-cols] {
+  grid-template-columns: repeat(var(--asset-cols, 8), minmax(0, 1fr));
+  justify-content: stretch;
+  /* v0.4.7 第 15 批：卡片一律撑满自己那一格（不要再被居中 + 写死宽度限制住） */
+  justify-items: stretch;
+}
+/* 左侧布局里卡片是窄列，圆角/内边距收一点，别把文件名挤没 */
+.asset-gallery-grid.asset-cols-left .asset-item { padding: 4px; border-radius: 12px; }
+.asset-gallery-grid.asset-cols-bottom .asset-item { max-width: none; }
+
+/* v0.4.7 第 15 批：左栏最窄宽度下也要能用 —— 溢出链一路 `min-width:0`，
+   文件名/尺寸靠省略号收，绝不让卡片把容器撑出横向滚动条。 */
+.asset-gallery,
+.asset-grid-wrap,
+.asset-gallery-grid,
+.asset-grid-wrap.asset-cols-left,
+.asset-grid-wrap.asset-cols-bottom { min-width: 0; }
+.asset-gallery-grid .asset-item { min-width: 0; }
+.asset-meta { min-width: 0; overflow: hidden; }
+.asset-item .asset-size { flex: 0 0 auto; }
+
+/* ② 文件名 */
+.asset-meta { min-width: 0; }
+/* v0.4.7 打磨批（用户："底部素材栏多选时候文字下偏"）：
+   文件名(11.5px)与大小(10px)原来各自按行高排版，字号不同 → 视觉基线错开、整行看着往下沉。
+   统一按**基线**对齐并锁一个固定行高，多选/非多选、有没有角标都不再改变文字位置。 */
+.asset-meta { align-items: baseline; min-height: 16px; }
+.asset-meta .asset-kind,
+.asset-meta .asset-size { line-height: 16px; }
+.asset-kind {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-2, #475569);
+}
+.asset-size { font-size: 10px; }
+
+/* ③ 媒体主题色：边框 + 缩略区底色（不动图片本身的颜色） */
+.asset-item.is-video { border-color: color-mix(in srgb, #6366f1 34%, var(--border, #e2e8f0)); }
+.asset-item.is-video .asset-thumb { background: color-mix(in srgb, #6366f1 10%, var(--panel-soft, #f1f5f9)); }
+.asset-item.is-video .asset-kind { color: #4f46e5; }
+.asset-item.is-audio { border-color: color-mix(in srgb, #0d9488 34%, var(--border, #e2e8f0)); }
+.asset-item.is-audio .asset-thumb { background: color-mix(in srgb, #0d9488 9%, var(--panel-soft, #f1f5f9)); }
+.asset-item.is-audio .asset-kind { color: #0f766e; }
+html[data-bc-dark] .asset-item.is-video { border-color: rgba(99, 102, 241, .55); }
+html[data-bc-dark] .asset-item.is-audio { border-color: rgba(13, 148, 136, .55); }
+
+/* ④ 已嵌入：淡蓝卡底（去掉左侧竖条） */
+.asset-item.is-embedded {
+  background: color-mix(in srgb, #2563eb 5%, var(--bg-panel, #fff));
+  border-color: color-mix(in srgb, #2563eb 30%, var(--border, #e2e8f0));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #2563eb 12%, transparent);
+}
+.asset-item.is-embedded::before { display: none; }
+/* v0.4.7 第 15 批（用户："已嵌入的角标样式坏了，蓝色胶囊变得特别高"）：
+   根因是这条伪元素只有 `left/bottom` 定位、没有固定高度也没有 `nowrap` ——
+   卡片一窄（左栏 2 列时约 100px），「已嵌入」三个字被挤成三行，
+   绝对定位的盒子按三行撑高，看起来就是一个很高的蓝色胶囊。
+   现在：定高 + 不换行 + 最大宽度夹住（超宽省略），跟卡片宽度无关。 */
+.asset-item.is-embedded::after {
+  content: '已嵌入';
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: block;
+  max-width: calc(100% - 8px);
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #2563eb 88%, #fff);
+  color: #fff;
+  font-size: 9px;
+  line-height: 15px;
+  height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: .02em;
+  pointer-events: none;
+}
+html[data-bc-dark] .asset-item.is-embedded {
+  background: color-mix(in srgb, #3b82f6 14%, #1b2231);
+  border-color: rgba(59, 130, 246, .55);
+}
+
+/* ⑤ 末尾「＋」导入卡 */
+.asset-add-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-muted, #64748b) 34%, transparent);
+  background: transparent;
+  color: var(--text-muted, #64748b);
+}
+.asset-add-card:hover {
+  border-color: var(--accent, #1e88e5);
+  color: var(--accent, #1e88e5);
+  background: var(--hover-accent, rgba(30, 136, 229, .08));
+}
+.asset-add-card .asset-thumb {
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.asset-add-card .asset-kind { color: inherit; font-size: 10.5px; text-align: center; }
+/* v0.4.7 第 15 批：空段里那张唯一的加号卡片（没有缩略图内容，但仍占一格） */
+.asset-add-card.is-empty-slot { min-height: 92px; }
+.asset-add-card.is-empty-slot .asset-thumb {
+  aspect-ratio: auto;
+  height: 46px;
+  max-height: 46px;
+}
+
+/* v0.4.7 第 16 批（用户："导入素材的这个大卡片按钮和下方那个提示的边框重叠了…
+   把插入按钮放在最左侧，右边写一下这个提示；插入了图片提示就消失，按钮继续在"）：
+   空态 = 一行：[加号卡片][提示文字]。提示不再单独画一个带边框的框（那就是"重叠"的来源），
+   有素材之后这一整行消失，加号卡片退回网格末尾。 */
+.asset-empty-row {
+  display: flex;
+  align-items: center;
+  /* 窄面板（左侧布局 200~320px）放不下"卡片 + 右侧文字"→ 让提示整块掉到下一行 */
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.asset-empty-row .asset-add-card.is-empty-slot {
+  flex: 0 0 132px;
+  width: 132px;
+  max-width: none;
+}
+.asset-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* 有 140px 就并排，不够就整块换行占满一行（否则窄面板里被挤成一行一两个字） */
+  flex: 1 1 140px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+}
+.asset-empty-copy .asset-empty-title { color: var(--text-2, #475569); }
+.asset-empty-copy .asset-empty-hint { font-size: 11.5px; line-height: 1.45; }
+
+/* ⑥ 悬停信息卡（素材 / 元素面板共用这一类） */
+.bc-info-card {
+  position: fixed;
+  z-index: 6400;
+  width: 264px;
+  padding: 9px 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--r-3, 14px);
+  background: var(--bg-panel, #fff);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .07);
+  pointer-events: none;
+  font-size: 11.5px;
+  color: var(--text-2, #475569);
+}
+html[data-bc-dark] .bc-info-card { background: #1b2231; border-color: #2a3444; color: #c8d3e2; }
+.bc-info-card-title {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  color: var(--text, #0f172a);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-bc-dark] .bc-info-card-title { color: #e8edf6; border-bottom-color: #2a3444; }
+.bc-info-card-row {
+  display: flex;
+  gap: 8px;
+  line-height: 1.65;
+}
+.bc-info-card-row b {
+  flex: 0 0 34px;
+  color: var(--text-muted, #64748b);
+  font-weight: 500;
+}
+.bc-info-card-row > :last-child {
+  min-width: 0;
+  word-break: break-all;
+}

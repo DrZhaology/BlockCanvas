@@ -1,3 +1,7 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
+// v0.4.7 第 20 批：所有探针子进程一律"不抢焦点 + 不进任务栏 + 留在屏幕外"。
+// 以前是每个探针自己设 BC_NO_FOCUS，漏一个就会在用户屏幕上弹一个窗口。
+process.env['BC_NO_FOCUS'] = '1';
 // BlockCanvas · 探针批量运行器（v0.4.5 第 11 批）
 //
 // 背景：`pnpm test:probe` 以前是几十个 `node xxx.mjs && node yyy.mjs && …` 串起来的。
@@ -100,9 +104,9 @@ const PROBES = [
   // v0.4.6 会话缩略图保真度：iframe 里必须有"有底色/边框且有尺寸"的 div，
   // 且设计变量（scene.tokens）要解析出来（曾经因为只传 root，缩略图里只剩文字）
   'probe-session-thumb',
-  // v0.4.6 绗?47 鎵癸細灞炴€у崱鐗囪繘閫€鍦哄姩鐢?+ 鏍峰紡缁熶竴 + 浣撴鐨勫叧绯婚€夋嫨鍣ㄨ鍒?
+  // v0.4.6 第 47 批：属性卡片进退场动画 + 样式统一 + 整体的关系选择器机制
   'probe-prop-card-anim',
-  // v0.4.6 绗?47 鎵癸細瀹氫綅鍔╂墜鍦?relative / sticky 涓嬪亸绉婚噺蹇呴』鐪嬪緱瑙?
+  // v0.4.6 第 47 批：定位助手在 relative / sticky 下偏移量必须看得见
   'probe-pos-helper',
   // 图片插入链路：空图有盒子但不锁比例 / 有图按真实比例 / 只写 border-width 也看得见
   'probe-img-border',
@@ -112,7 +116,55 @@ const PROBES = [
   'probe-web',
   // v0.4.6 R6-3：CSS 域约束（主域登记 / 前缀归位 / 重复不超基线）
   'probe-css-domains',
-  'probe-ui-overflow'
+  'probe-ui-overflow',
+  // v0.4.7 第 4 批：多页工程 —— 页栏（切页 / 改名 / 增删 / 撤销）+ 存读往返 + 多页导出
+  'probe-v047-pages',
+  'probe-v047-export',
+  // v0.4.7 第 7 批：整站备份 .bcbak（默认不带快照 / 可选全量 / 三种冲突策略 / 未知目录不丢）
+  'probe-v047-backup',
+  // v0.4.7 第 8 批：素材库改版（两段 / 无限滚动 / 右键预览与删除 / 设置里的管理器）+ 标签单多页标识
+  'probe-v047-assets',
+  // v0.4.7 第 12 批：标签长按拖动排序 / 动作按钮让位 / 页标签分裂入场 / 返回不闪
+  'probe-v047-tabdrag',
+  // v0.4.7 第 13 批：UI 规范（toast 居中 / 统一多选 / 预览返回 / 阈值字段 / 右键菜单跟鼠标）
+  'probe-v047-ui13',
+  // v0.4.7 第 16 批：元素面板两套布局几何（底部竖页签 + 常驻操作条 / 左侧横页签 + 不溢出的多选条）
+  'probe-v047-panel16',
+  // v0.4.7 第 16 批：统一三套字体（界面 Sans / 文档 Serif / 代码 Mono / 画布回落系统字体）
+  'probe-v047-fonts',
+  // v0.4.7 第 13 批：全量右键菜单审计（跟鼠标 / 不溢出 / 有进出场 / 挂 body）
+  'probe-v047-ctx13',
+  // v0.4.7 第 13 批：文件关联（便携版自己写 HKCU；测完还原用户原有设置）
+  'probe-v047-assoc',
+  // v0.4.7 第 17 批：手机端适配契约（页栏开关 / 三板块按钮位置 / 素材三列 / 模板单列 /
+  // 会话页当前页焦点 + 新建页动画 / 返回首页）
+  'probe-v047-pt17',
+  // v0.4.7 第 18 批：网站结构（页面/素材目录结构 + a 标签相对链接 + 导出文件夹 + 覆盖清理）
+  'probe-v047-site',
+  // v0.4.7 第 20 批：网站结构升级成**全屏文件管理器页**（.sitex-*）—— 顶栏/地址栏/新建菜单/
+  // 双击改名与进入/剪切粘贴/撤销还原/列宽拖动/预览 iframe/代办菜单/键盘与画布隔离
+  'probe-v047-sitex',
+  // v0.4.7 第 19 批：性能（选中框只许动 outline/opacity，不许动 filter）+ 元素讲解卡 500ms/不瞬移
+  'probe-perf-select',
+  'probe-elem-tip',
+  // v0.4.7 第 21 批：素材/会话/壁纸跨端跨机可迁移（桌面↔网页、换机、.bcbak 往返）。
+  // ⚠ 依赖 dist-web/index.html：改过网页适配层后先 `pnpm build:web` 再跑这一条。
+  'probe-v047-portability',
+  // v0.4.8：横屏 + 触摸（布局轴 / 首选输入轴 / "有没有手指"轴彻底分开，
+  // 手指手势在 1280px 宽窗下也生效，鼠标语义一条不动）
+  'probe-v047-touch-landscape',
+  'probe-v047-touch-resize',
+  'probe-v047-freeplace',
+  'probe-v047-embed',
+  // v0.4.7 第 7 轮：HTML 逆向导入（原探针 + 根相对路径/原页面样式基线回归）
+  'probe-v047-import',
+  'probe-v047-import-url',
+  // v0.4.7 第 23 批：多页预览（只读导出目录 + 本机静态服务器 + 自动端口）
+  'probe-v047-multi-preview',
+  // v0.4.7 第 23 批收尾：全局素材零复制 / 自愈与冻结 / 缩略图 / 面板顺序 / 选中框行为
+  'probe-v047-finish',
+  // v0.4.8：多页项目导出二级菜单（选择文件夹→导出 / 切换文件夹全屏弹窗 / 全屏进度 / 干净目录）
+  'probe-v048-exportui'
 ];
 
 const args = process.argv.slice(2);

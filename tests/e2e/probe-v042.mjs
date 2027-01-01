@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // BlockCanvas · v0.4.2 UI 交互探针
 // 用 Playwright 驱动真实 Electron 窗口，专测那些"看起来能用、实则别扭"的 UI 交互：
 //   1. 二级工具组：默认折叠（剪贴/复制/粘贴、电脑/平板/手机），悬浮展开组内工具
@@ -55,7 +56,7 @@ async function main() {
 
   // 注意：若宿主环境带 ELECTRON_RUN_AS_NODE=1，Electron 会退化成纯 Node，
   // 表现为 Playwright "Process failed to launch!"，这里显式剔除。
-  const childEnv = { ...process.env, BC_NO_FOCUS: '1', BC_DATA_DIR: DATA_DIR };
+  const childEnv = { ...process.env, BC_DATA_DIR: DATA_DIR };
   delete childEnv.ELECTRON_RUN_AS_NODE;
 
   const app = await electron.launch({
@@ -382,6 +383,10 @@ async function main() {
     const tab = win.locator('.project-tab-bar .tab-item.active').first();
     await tab.hover({ timeout: 4000 }).catch(() => {});
     await sleep(150);
+    // v0.4.7 第 14 批：未保存标签的 × 只在指针进到指示槽（圆点本身）时才出现，
+    // 浮在卡片别处保持圆点 —— 所以这里必须先 hover 槽位，再点关闭叉。
+    await tab.locator('.tab-indicator-slot').hover({ timeout: 4000 }).catch(() => {});
+    await sleep(120);
     await tab.locator('.tab-close-btn').click({ timeout: 4000 }).catch(() => {});
   };
   // v0.4.6：关闭标签的二次确认从 native confirm 换成应用内确认卡
@@ -407,7 +412,7 @@ async function main() {
   const tabsBase = await tabCount();
 
   // 7.1 新建空标签：撤销栈必须从零开始（旧行为会沿用上一个标签的历史 → Ctrl+Z 串台）
-  await win.locator('.tab-add-btn').first().click({ timeout: 4000 });
+  await win.locator('.tab-add-inline').first().click({ timeout: 4000 });
   await sleep(350);
   const freshTab = await sceneProbe();
   ok('新开空标签的撤销栈是空的（不再继承上一个标签的撤销历史）',
@@ -422,7 +427,7 @@ async function main() {
     `tabs=${await tabCount()}/${tabsBase} dialogs=${dialogs.length} guard=${await closeGuardOpen()}`);
 
   // 7.3 有内容 + 未保存 → 点 × 必须二次确认
-  await win.locator('.tab-add-btn').first().click({ timeout: 4000 });
+  await win.locator('.tab-add-inline').first().click({ timeout: 4000 });
   await sleep(350);
   // v0.4.6：确认的判据是"有内容且未保存"。空页面（哪怕是画了又删回来）直接关 ——
   // 真的没东西可丢，弹窗只会变成噪音。所以这里造一个**留着的**元素。

@@ -8,9 +8,9 @@
 
    三条硬约束：
      1. 只作用于 `data-shell='stack'`（≤899px）。宽屏一条都不出现。
-     2. 报两条栏是 `.app` 的**普通 flex 子项**，不是浮层 ——
-        内容区自己缩，永远不会盖住画布底部（这是手机浏览器的做法）。
-     3. 第一条栏在每个视图都在，左端在编辑器里是撤销/重做、在子页面里是返回。
+     2. 两条栏是 `.app` 的**普通 flex 子项**，不是浮层 —— 内容区自己缩，
+        永远不会盖住画布底部（手机浏览器的做法）。
+     3. 第一条栏每个视图都在，左端在编辑器里是撤销/重做、在子页面里是返回。
    ========================================================================== */
 
 /* ── 竖屏顶部：什么也不留 ─────────────────────────────────────────────────
@@ -121,13 +121,6 @@
 .pt-btn:active:not(:disabled) { transform: scale(0.94); background: var(--bg-hover, rgba(0, 0, 0, 0.06)); }
 .pt-btn:disabled { opacity: 0.35; cursor: default; }
 .pt-btn.is-open { background: var(--bg-hover, rgba(0, 0, 0, 0.06)); }
-
-.pt-btn-label {
-  font-size: 10.5px;
-  line-height: 1;
-  letter-spacing: 0.2px;
-  opacity: 0.85;
-}
 
 /* ── 第一条栏的 SVG 变换（用户："第一层工具栏可以上方的 SVG 丝滑变换，不要闪烁像刷新一下"）──
    ① 「三」→「×」：三根线各自位移 + 旋转，是同一批线条在动（真形变，不换图）；
@@ -865,8 +858,12 @@
   from { opacity: 1; transform: translateX(0); }
   to   { opacity: 0; transform: translateX(30px); }
 }
+/* v0.4.7 第 5 批：**页面根不再自己位移**。
+   用户：「设置页面的进入不要用板块那套动画，现在是右侧内容闪一下，
+   改成类似 Windows 设置的内容从右侧轻微划上来」。位移交给内容层（侧栏 + 正文），
+   页面底色先落地 → 不会有"背景跟着闪"的空档。见 45-v047-settings.css。 */
 .app[data-shell='stack'] .fluent-settings-page {
-  animation: bcPageInRight 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+  animation: none;
 }
 .app[data-shell='stack'] .pc-page,
 .app[data-shell='stack'] .help-center,
@@ -950,19 +947,6 @@ html[data-vtslide] .app[data-shell='stack'] .bc-preview-view {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.help-drawer-close {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
 }
 .help-drawer-close:active { background: var(--bg-hover, rgba(0, 0, 0, 0.08)); color: var(--text); }
 /* 抽屉里的文档页签：竖着排、每个 44px，比横滑好点
@@ -1157,9 +1141,7 @@ html[data-vtslide] .app[data-shell='stack'] .bc-preview-view {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(12, 18, 28, 0.42);
-  backdrop-filter: blur(2px);
-  animation: bcFadeIn 140ms var(--ease-out, ease);
+  /* 背景交给全局遮罩单例（lib/overlay.ts）—— 这里只负责居中与布局 */
 }
 .bc-confirm {
   width: min(360px, 100%);
@@ -1168,7 +1150,6 @@ html[data-vtslide] .app[data-shell='stack'] .bc-preview-view {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
-  animation: bcConfirmIn 160ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1));
 }
 .bc-confirm-title { font-size: 14.5px; font-weight: 600; line-height: 1.4; }
 .bc-confirm-body { margin-top: 6px; font-size: 12.5px; color: var(--text-muted); }
@@ -1534,23 +1515,14 @@ html[data-vtslide] .app[data-shell='stack'] .bc-preview-view {
 /* ============================================================================
    附：设置页**内部**的两级切换动画（列表 ⇄ 详情）
    ----------------------------------------------------------------------------
-   用户原话：「设置页面进入时会多闪烁一次。而且我说的设置页面的动画，是点进的一个大设置项后，
-     右边相当于页面从右边划入，退出时从右边从左往右划出。你只貌似做了进入设置页面的动画，
-     不是设置页面内部的动画。」
-
-   为什么上一版是"只有进、没有出"：
-     列表 → 详情是 `setState` 换子树，**旧内容当场被卸载** ——
-     它没有机会播自己的退场，屏幕上看就是"新页滑进来、旧页凭空没了"。
-   现在用 View Transitions（lib/navTransition.ts）：
-     · 出发前给 .fluent-settings-page 挂 `view-transition-name: bc-set`，
-       浏览器自己给旧内容拍快照 → 退场动画作用在快照上，真 DOM 早已换成新的；
-     · 只给**内容区**挂名字 → 底下两条操作栏不参与，不会跟着闪
-       （用户：「下方的工具栏不要死板的闪烁一下」）；
-     · `data-vtset="fwd|back"` 决定四段动画往哪边播。
-
-   ⚠ 「多闪烁一次」的真因也在这里：以前**页面级** bcPageInRight（整页从右滑入）和
-   **列表级** setListIn（列表从左侧滑入）会同时播，方向还相反 —— 看起来就是闪一下。
-   现在页面级只负责"从编辑器进设置"这一趟；进来之后的列表 ⇄ 详情全交给下面的命名转场。
+   用户：「设置页面进入时会多闪烁一次……点进设置项后右边从右划入、退出时划回去。」
+   ① "只有进、没有出"：列表 → 详情是 setState 换子树，旧内容当场卸载、没机会播退场。
+      现在交给 View Transitions（lib/navTransition.ts）：给 .fluent-settings-page 挂
+      `view-transition-name: bc-set`，浏览器对旧内容拍快照 → 退场作用在快照上；
+      只给**内容区**挂名字，底下两条操作栏不参与（用户：「下方工具栏不要闪烁」）；
+      `data-vtset="fwd|back"` 决定四段动画往哪边播。
+   ② 「多闪一次」的真因：页面级 bcPageInRight（整页右滑入）与列表级 setListIn（左滑入）
+      同时播、方向相反。现在页面级只管"编辑器 → 设置"这一趟，其余全归命名转场。
    ========================================================================== */
 /* 参与转场的元素：只此一个（名字唯一，浏览器要求全文档唯一） */
 .fluent-settings-page.bc-vt-nav { view-transition-name: bc-set; }
@@ -1596,13 +1568,16 @@ html[data-vtset] .app[data-shell='stack'] .fluent-settings-page .fluent-cards-co
 }
 
 /* 不支持 View Transitions（或系统开了"减少动态效果"）时的降级：
-   至少让新内容从右侧淡入，别硬切。 */
-.fluent-settings-page[data-level='detail'] .fluent-content {
-  animation: setSlideInRight 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
-}
-@supports (view-transition-name: none) {
-  .fluent-settings-page.bc-vt-nav[data-level='detail'] .fluent-content,
-  .fluent-settings-page.bc-vt-nav[data-level='list'] .set-list { animation: none; }
+   至少让新内容从右侧淡入，别硬切。
+
+   ⚠ v0.4.7 第 5 批修掉「进入设置项会闪两下」：以前无条件挂 setSlideInRight、再用
+   `.bc-vt-nav` 在转场期间压掉它；但标记 460ms 就摘，而 animation 是按属性变化重新计的
+   （`.fluent-content` 一直挂着，`[data-level]` 一变就重播），于是先看到正确的 VT 划入、
+   再看到一次多余的滑入。现在改成**能力判定**（@supports）—— VT 可用时规则根本不存在。 */
+@supports not (view-transition-name: none) {
+  .fluent-settings-page[data-level='detail'] .fluent-content {
+    animation: setSlideInRight 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fluent-settings-page[data-level='detail'] .fluent-content { animation: none; }

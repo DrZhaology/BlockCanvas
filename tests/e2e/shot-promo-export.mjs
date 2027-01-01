@@ -1,3 +1,4 @@
+import './quiet-window.mjs'; // 唯一安静开关：模块内把 BC_NO_FOCUS=1 写进 process.env（新脚本照抄这一行即可）
 // 验收：走正式「导出 HTML」通道（BC_AUTO_EXPORT_DIR），然后检查行内 CSS + 全页截图
 import { createRequire } from 'module';
 import { resolve } from 'path';
